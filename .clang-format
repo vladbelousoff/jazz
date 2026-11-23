@@ -1,0 +1,67 @@
+Language: C
+BasedOnStyle: LLVM
+
+TabWidth: 2
+ContinuationIndentWidth: 2
+BracedInitializerIndentWidth: 2
+IndentCaseLabels: true
+
+AlignConsecutiveBitFields: Consecutive
+AlignConsecutiveMacros: Consecutive
+AlignEscapedNewlines: LeftWithLastLine
+AlignOperands: AlignAfterOperator
+
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
+AllowShortBlocksOnASingleLine: Empty
+AllowShortEnumsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortRecordOnASingleLine: Empty
+
+ColumnLimit: 0
+BreakAfterAttributes: Always
+BreakAfterOpenBracketBracedList: true
+BreakAfterReturnType: All
+BreakBeforeCloseBracketBracedList: true
+BreakBeforeBinaryOperators: NonAssignment
+
+Cpp11BracedListStyle: FunctionCall
+PackArguments:
+  BinPack: UseBreakAfter
+  BreakAfter: 8
+PackParameters:
+  BinPack: UseBreakAfter
+  BreakAfter: 8
+
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterEnum: true
+  AfterFunction: true
+  AfterStruct: true
+  AfterUnion: true
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+
+KeepEmptyLines:
+  AtEndOfFile: true
+  AtStartOfBlock: false
+  AtStartOfFile: false
+RemoveEmptyLinesInUnwrappedLines: true
+
+SpaceBeforeParens: Custom
+SpaceBeforeParensOptions:
+  AfterControlStatements: true
+  AfterForeachMacros: false
+  AfterIfMacros: true
+SpacesBeforeTrailingComments: 2
+
+PointerAlignment: Left
+
+SortIncludes:
+  Enabled: false
+
+EnumTrailingComma: Insert
+ForEachMacros:
+  - jz_list_for_each
+  - jz_list_for_each_safe
+InsertNewlineAtEOF: true
