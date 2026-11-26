@@ -145,6 +145,7 @@ jz_delete_at(const char* file, size_t line, void* ptr)
 int
 jz_memory_init(void)
 {
+  jz_list_init(&jz_memory_allocated);
   return 0;
 }
 
