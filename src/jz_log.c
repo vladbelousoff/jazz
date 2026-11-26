@@ -17,7 +17,8 @@ jz_log_printf(jz_log_lvl lvl,
   if (lvl != JZ_LOG_INF) {
     char time_buf[16];
     off = snprintf(buf, sizeof(buf), "%s|%s %s:%u ",
-                   jz_log_lvl_str(time_buf, sizeof(time_buf)),
+                   jz_log_lvl_str(lvl),
+                   jz_timestamp(time_buf, sizeof(time_buf)),
                    jz_path_basename(file), line);
   }
 

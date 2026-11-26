@@ -1,0 +1,180 @@
+#include "jz_memory.h"
+
+#if JZ_DEBUG
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "jz_list.h"
+#include "jz_log.h"
+
+typedef union
+{
+  struct
+  {
+    jz_list_entry link;
+    const char* file;
+    size_t line;
+    size_t size;
+  };
+  max_align_t align;
+} jz_memory_header;
+
+static jz_list_head jz_memory_allocated;
+
+static inline jz_memory_header*
+jz_memory_header_of(void* ptr)
+{
+  return (jz_memory_header*)((char*)ptr - sizeof(jz_memory_header));
+}
+
+static inline void*
+jz_memory_payload_of(jz_memory_header* header)
+{
+  return (char*)header + sizeof(jz_memory_header);
+}
+
+static inline int
+jz_memory_block_size(size_t size, size_t* out)
+{
+  if (size <= SIZE_MAX - sizeof(jz_memory_header)) {
+    *out = sizeof(jz_memory_header) + size;
+    return 1;
+  }
+
+  return 0;
+}
+
+static inline void
+jz_memory_track(jz_memory_header* header, const char* file, size_t line, size_t size)
+{
+  header->file = file;
+  header->line = line;
+  header->size = size;
+  jz_list_add_tail(&jz_memory_allocated, &header->link);
+}
+
+void*
+jz_malloc_at(const char* file, size_t line, size_t size)
+{
+  size_t total;
+
+  if (size == 0)
+    size = 1;
+
+  if (!jz_memory_block_size(size, &total))
+    return NULL;
+
+  jz_memory_header* header = (jz_memory_header*)malloc(total);
+  if (!header)
+    return NULL;
+
+  jz_memory_track(header, file, line, size);
+  return jz_memory_payload_of(header);
+}
+
+void*
+jz_calloc_at(const char* file, size_t line, size_t count, size_t size)
+{
+  size_t total;
+
+  if (count != 0 && size > SIZE_MAX / count)
+    return NULL;
+
+  size_t requested = count * size;
+  if (requested == 0)
+    requested = 1;
+
+  if (!jz_memory_block_size(requested, &total))
+    return NULL;
+
+  jz_memory_header* header = (jz_memory_header*)calloc(1, total);
+  if (!header)
+    return NULL;
+
+  jz_memory_track(header, file, line, requested);
+  return jz_memory_payload_of(header);
+}
+
+void*
+jz_resize_at(const char* file, size_t line, void* ptr, size_t size)
+{
+  size_t total;
+
+  if (!ptr)
+    return jz_malloc_at(file, line, size);
+
+  if (size == 0)
+    size = 1;
+
+  if (!jz_memory_block_size(size, &total))
+    return NULL;
+
+  jz_memory_header* header = jz_memory_header_of(ptr);
+  jz_list_remove(&header->link);
+
+  jz_memory_header* resized = (jz_memory_header*)realloc(header, total);
+  if (!resized) {
+    jz_list_add_tail(&jz_memory_allocated, &header->link);
+    return NULL;
+  }
+
+  jz_memory_track(resized, file, line, size);
+  return jz_memory_payload_of(resized);
+}
+
+void*
+jz_delete_at(const char* file, size_t line, void* ptr)
+{
+  if (!ptr) {
+    jz_log(JZ_LOG_ERR,
+           "trying to deallocate memory but got a null pointer @ %s:%zu",
+           jz_path_basename(file), line);
+    return ptr;
+  }
+
+  jz_memory_header* header = jz_memory_header_of(ptr);
+  jz_list_remove(&header->link);
+  free(header);
+
+  return NULL;
+}
+
+#endif
+
+int
+jz_memory_init(void)
+{
+  return 0;
+}
+
+void
+jz_memory_free(void)
+{
+  jz_memory_report();
+
+#if JZ_DEBUG
+  jz_list_entry* entry;
+  jz_list_entry* safe;
+  jz_list_for_each_safe(entry, safe, &jz_memory_allocated) {
+    jz_memory_header* header = jz_container_of(entry, jz_memory_header, link);
+    jz_list_remove(&header->link);
+    free(header);
+  }
+#endif
+}
+
+void
+jz_memory_report(void)
+{
+#if JZ_DEBUG
+  jz_list_entry* entry;
+  jz_list_for_each(entry, &jz_memory_allocated) {
+    jz_memory_header* header = jz_container_of(entry, jz_memory_header, link);
+    jz_log(JZ_LOG_ERR, "leak: %zu bytes @ %s:%zu",
+           header->size, jz_path_basename(header->file),
+           header->line);
+  }
+#endif
+}
+

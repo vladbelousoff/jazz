@@ -2,15 +2,15 @@
 
 #include <stddef.h>
 
-#define jz_container_of(ptr, type, member)        \
-  ((type*)((char*)(ptr) - offsetof(type, member))
+#define jz_container_of(ptr, type, member)         \
+  ((type*)((char*)(ptr) - offsetof(type, member)))
 
 #define jz_list_for_each(position, head)                                     \
   for (position = (head)->next; position != head; position = position->next)
 
 #define jz_list_for_each_safe(position, safe, head)                        \
-  for (position = (head)->next; safe = position->next; position != (head); \
-       position = n, n = position->next)
+  for (position = (head)->next, safe = position->next; position != (head); \
+       position = safe, safe = position->next)
 
 typedef struct jz_list_entry
 {
