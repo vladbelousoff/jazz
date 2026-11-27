@@ -1,14 +1,21 @@
 #include "jz.h"
 
+#include "jz_memory.h"
+
 static int
 jz_core_init(void)
 {
+  int res = jz_memory_init();
+  if (res)
+    return res;
+
   return 0;
 }
 
 static void
 jz_core_free(void)
 {
+  jz_memory_free();
 }
 
 int

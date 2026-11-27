@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_library(jz STATIC
   src/jz.c
+  src/jz_lexer.c
   src/jz_log.c
   src/jz_memory.c)
 target_include_directories(jz PUBLIC include)
