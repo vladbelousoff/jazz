@@ -33,7 +33,7 @@ jz_list_empty(const jz_list_head* head)
   return head->next == head;
 }
 
-static void
+static inline void
 _jz_list_insert(jz_list_entry* _new,
                 jz_list_entry* prev,
                 jz_list_entry* next)
