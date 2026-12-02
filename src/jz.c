@@ -47,7 +47,7 @@ jz_exec(const char* input)
     jz_token* token = jz_container_of(entry, jz_token, link);
     char buffer[256];
     jz_log(JZ_LOG_INF, "%s",
-           jz_token_sprintf(token, buffer, sizeof(buffer)));
+           jz_token_format(token, buffer, sizeof(buffer)));
   }
 
   jz_token_list_free(&tokens);

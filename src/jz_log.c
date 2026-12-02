@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 void
-jz_log_printf(jz_log_lvl lvl,
+jz_log_printf(jz_log_level lvl,
 #if JZ_DEBUG
               const char* file, unsigned line,
 #endif
@@ -17,7 +17,7 @@ jz_log_printf(jz_log_lvl lvl,
   if (lvl != JZ_LOG_INF) {
     char time_buf[16];
     off = snprintf(buf, sizeof(buf), "%s|%s %s:%u ",
-                   jz_log_lvl_str(lvl),
+                   jz_log_level_name(lvl),
                    jz_timestamp(time_buf, sizeof(time_buf)),
                    jz_path_basename(file), line);
   }

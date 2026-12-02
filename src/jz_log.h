@@ -9,7 +9,7 @@ typedef enum
   JZ_LOG_DBG,
   JZ_LOG_WRN,
   JZ_LOG_ERR,
-} jz_log_lvl;
+} jz_log_level;
 
 static inline const char*
 jz_path_basename(const char* path)
@@ -33,8 +33,8 @@ jz_timestamp(char* buf, size_t buf_size)
   return buf;
 }
 
-static const char*
-jz_log_lvl_str(jz_log_lvl lvl)
+static inline const char*
+jz_log_level_name(jz_log_level lvl)
 {
   static const char* names[] = {
     [JZ_LOG_INF] = "INF",
@@ -47,7 +47,7 @@ jz_log_lvl_str(jz_log_lvl lvl)
 }
 
 void
-jz_log_printf(jz_log_lvl lvl,
+jz_log_printf(jz_log_level lvl,
 #if JZ_DEBUG
               const char* file, unsigned line,
 #endif
