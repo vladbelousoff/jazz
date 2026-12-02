@@ -1,6 +1,10 @@
 #pragma once
 
 #include <stddef.h>
+#include <string.h>
+
+#define jz_container_of(ptr, type, member)         \
+  ((type*)((char*)(ptr) - offsetof(type, member)))
 
 /*
  * jz_countof(arr) - number of elements in a static array.
@@ -39,3 +43,15 @@ jz__countof(T (&)[N]) noexcept
 #define jz_countof(arr) (sizeof(arr) / sizeof((arr)[0]))
 
 #endif
+
+static inline const char*
+jz_path_basename(const char* path)
+{
+  const char* p = strrchr(path, '/');
+#if defined(_WIN32)
+  const char* backslash = strrchr(path, '\\');
+  if (backslash && (!p || backslash > p))
+    p = backslash;
+#endif
+  return p ? p + 1 : path;
+}

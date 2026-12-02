@@ -1,12 +1,11 @@
 #pragma once
 
-#include <stddef.h>
+#include <stdbool.h>
 
-#define jz_container_of(ptr, type, member)         \
-  ((type*)((char*)(ptr) - offsetof(type, member)))
+#include "jz_util.h"
 
-#define jz_list_for_each(position, head)                                     \
-  for (position = (head)->next; position != head; position = position->next)
+#define jz_list_for_each(position, head)                                       \
+  for (position = (head)->next; position != (head); position = position->next)
 
 #define jz_list_for_each_safe(position, safe, head)                        \
   for (position = (head)->next, safe = position->next; position != (head); \
@@ -27,39 +26,39 @@ jz_list_init(jz_list_head* head)
   head->next = head;
 }
 
-static inline int
-jz_list_empty(const jz_list_head* head)
+static inline bool
+jz_list_is_empty(const jz_list_head* head)
 {
   return head->next == head;
 }
 
 static inline void
-_jz_list_insert(jz_list_entry* _new,
+jz__list_insert(jz_list_entry* entry,
                 jz_list_entry* prev,
                 jz_list_entry* next)
 {
-  next->prev = _new;
-  _new->next = next;
-  _new->prev = prev;
-  prev->next = _new;
+  next->prev = entry;
+  entry->next = next;
+  entry->prev = prev;
+  prev->next = entry;
 }
 
 static inline void
-jz_list_add_head(jz_list_entry* head,
+jz_list_add_head(jz_list_head* head,
                  jz_list_entry* entry)
 {
-  _jz_list_insert(entry, head, head->next);
+  jz__list_insert(entry, head, head->next);
 }
 
 static inline void
-jz_list_add_tail(jz_list_entry* head,
+jz_list_add_tail(jz_list_head* head,
                  jz_list_entry* entry)
 {
-  _jz_list_insert(entry, head->prev, head);
+  jz__list_insert(entry, head->prev, head);
 }
 
 static inline void
-_jz_list_remove(jz_list_entry* prev,
+jz__list_remove(jz_list_entry* prev,
                 jz_list_entry* next)
 {
   next->prev = prev;
@@ -67,8 +66,7 @@ _jz_list_remove(jz_list_entry* prev,
 }
 
 static inline void
-jz_list_remove(const jz_list_entry* entry)
+jz_list_remove(jz_list_entry* entry)
 {
-  _jz_list_remove(entry->prev, entry->next);
+  jz__list_remove(entry->prev, entry->next);
 }
-

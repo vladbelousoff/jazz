@@ -5,52 +5,51 @@
 #include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_token.h"
+#include "jz_util.h"
 
-static int
+static bool
 jz_core_init(void)
 {
-  int res = jz_memory_init();
-  if (res)
-    return res;
+  if (!jz_memory_init())
+    return false;
 
-  return 0;
+  return true;
 }
 
 static void
-jz_core_free(void)
+jz_core_shutdown(void)
 {
-  jz_memory_free();
+  jz_memory_shutdown();
 }
 
 int
-jz_main(int argc, char** argv, int (*cb_main)(int, char**))
+jz_main(int argc, char** argv, int (*main_fn)(int, char**))
 {
-  int retval = jz_core_init();
-  if (retval == 0) {
-    retval = cb_main(argc, argv);
-    jz_core_free();
-  }
+  if (!jz_core_init())
+    return 1;
+
+  int retval = main_fn(argc, argv);
+  jz_core_shutdown();
 
   return retval;
 }
 
-int
+bool
 jz_exec(const char* input)
 {
   jz_token_list tokens;
   if (!jz_tokenize(&tokens, input)) {
-    return 0;
+    return false;
   }
 
   jz_list_entry* entry;
-  jz_list_for_each(entry, &tokens.tokens) {
+  jz_list_for_each(entry, &tokens.head) {
     jz_token* token = jz_container_of(entry, jz_token, link);
     char buffer[256];
     jz_log(JZ_LOG_INF, "%s",
            jz_token_format(token, buffer, sizeof(buffer)));
   }
 
-  jz_token_list_free(&tokens);
-  return 1;
+  jz_token_list_clear(&tokens);
+  return true;
 }
-

@@ -7,6 +7,7 @@
 
 #include "jz_list.h"
 #include "jz_log.h"
+#include "jz_util.h"
 
 typedef union
 {
@@ -20,7 +21,7 @@ typedef union
   max_align_t align;
 } jz_memory_header;
 
-static jz_list_head jz_memory_allocated;
+static jz_list_head jz_memory_live_blocks;
 
 static inline jz_memory_header*
 jz_memory_header_of(void* ptr)
@@ -51,7 +52,7 @@ jz_memory_track(jz_memory_header* header, const char* file, size_t line, size_t 
   header->file = file;
   header->line = line;
   header->size = size;
-  jz_list_add_tail(&jz_memory_allocated, &header->link);
+  jz_list_add_tail(&jz_memory_live_blocks, &header->link);
 }
 
 void*
@@ -97,7 +98,7 @@ jz_calloc_at(const char* file, size_t line, size_t count, size_t size)
 }
 
 void*
-jz_resize_at(const char* file, size_t line, void* ptr, size_t size)
+jz_realloc_at(const char* file, size_t line, void* ptr, size_t size)
 {
   size_t total;
 
@@ -115,7 +116,7 @@ jz_resize_at(const char* file, size_t line, void* ptr, size_t size)
 
   jz_memory_header* resized = (jz_memory_header*)realloc(header, total);
   if (!resized) {
-    jz_list_add_tail(&jz_memory_allocated, &header->link);
+    jz_list_add_tail(&jz_memory_live_blocks, &header->link);
     return NULL;
   }
 
@@ -124,7 +125,7 @@ jz_resize_at(const char* file, size_t line, void* ptr, size_t size)
 }
 
 void*
-jz_delete_at(const char* file, size_t line, void* ptr)
+jz_free_at(const char* file, size_t line, void* ptr)
 {
   if (!ptr) {
     jz_log(JZ_LOG_ERR,
@@ -142,24 +143,24 @@ jz_delete_at(const char* file, size_t line, void* ptr)
 
 #endif
 
-int
+bool
 jz_memory_init(void)
 {
 #if JZ_DEBUG
-  jz_list_init(&jz_memory_allocated);
+  jz_list_init(&jz_memory_live_blocks);
 #endif
-  return 0;
+  return true;
 }
 
 void
-jz_memory_free(void)
+jz_memory_shutdown(void)
 {
   jz_memory_report();
 
 #if JZ_DEBUG
   jz_list_entry* entry;
   jz_list_entry* safe;
-  jz_list_for_each_safe(entry, safe, &jz_memory_allocated) {
+  jz_list_for_each_safe(entry, safe, &jz_memory_live_blocks) {
     jz_memory_header* header = jz_container_of(entry, jz_memory_header, link);
     jz_list_remove(&header->link);
     free(header);
@@ -172,7 +173,7 @@ jz_memory_report(void)
 {
 #if JZ_DEBUG
   jz_list_entry* entry;
-  jz_list_for_each(entry, &jz_memory_allocated) {
+  jz_list_for_each(entry, &jz_memory_live_blocks) {
     jz_memory_header* header = jz_container_of(entry, jz_memory_header, link);
     jz_log(JZ_LOG_ERR, "leak: %zu bytes @ %s:%zu",
            header->size, jz_path_basename(header->file),

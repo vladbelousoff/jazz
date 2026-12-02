@@ -1,9 +1,8 @@
 #pragma once
 
+#include <stdbool.h>
+
 #include "jz_token.h"
 
-int
+bool
 jz_tokenize(jz_token_list* out, const char* input);
-
-void
-jz_token_list_free(jz_token_list* list);

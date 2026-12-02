@@ -2,9 +2,10 @@
 
 #define jz_malloc(size)        jz_malloc_at(__FILE__, __LINE__, (size))
 #define jz_calloc(count, size) jz_calloc_at(__FILE__, __LINE__, (count), (size))
-#define jz_resize(ptr, size)   jz_resize_at(__FILE__, __LINE__, (ptr), (size))
-#define jz_delete(ptr)         jz_delete_at(__FILE__, __LINE__, (ptr))
+#define jz_realloc(ptr, size)  jz_realloc_at(__FILE__, __LINE__, (ptr), (size))
+#define jz_free(ptr)           jz_free_at(__FILE__, __LINE__, (ptr))
 
+#include <stdbool.h>
 #include <stdlib.h>
 
 #if JZ_DEBUG
@@ -16,10 +17,10 @@ void*
 jz_calloc_at(const char* file, size_t line, size_t count, size_t size);
 
 void*
-jz_resize_at(const char* file, size_t line, void* ptr, size_t size);
+jz_realloc_at(const char* file, size_t line, void* ptr, size_t size);
 
 void*
-jz_delete_at(const char* file, size_t line, void* ptr);
+jz_free_at(const char* file, size_t line, void* ptr);
 
 #else
 
@@ -40,7 +41,7 @@ jz_calloc_at(const char* file, size_t line, size_t count, size_t size)
 }
 
 static inline void*
-jz_resize_at(const char* file, size_t line, void* ptr, size_t size)
+jz_realloc_at(const char* file, size_t line, void* ptr, size_t size)
 {
   (void)file;
   (void)line;
@@ -48,7 +49,7 @@ jz_resize_at(const char* file, size_t line, void* ptr, size_t size)
 }
 
 static inline void*
-jz_delete_at(const char* file, size_t line, void* ptr)
+jz_free_at(const char* file, size_t line, void* ptr)
 {
   (void)file;
   (void)line;
@@ -58,12 +59,11 @@ jz_delete_at(const char* file, size_t line, void* ptr)
 
 #endif
 
-int
+bool
 jz_memory_init(void);
 
 void
-jz_memory_free(void);
+jz_memory_shutdown(void);
 
 void
 jz_memory_report(void);
-

@@ -2,45 +2,46 @@
 
 #include <stdio.h>
 
+#include "jz_memory.h"
 #include "jz_util.h"
 
 // clang-format off
-const char* const jz_token_op_spellings[] = {
-  "+",  "-",  "*",  "/",  "%",  "=",
-  "+=", "-=", "*=", "/=", "%=",
-  "==", "!=", "<",  ">",  "<=", ">=",
-  "!",  "&&", "||",
-  ".",  ":",  ",",  ";",
+const char* const jz_token_punct_spellings[] = {
+  [JZ_TOKEN_PUNCT_PLUS]          = "+",
+  [JZ_TOKEN_PUNCT_MINUS]         = "-",
+  [JZ_TOKEN_PUNCT_STAR]          = "*",
+  [JZ_TOKEN_PUNCT_SLASH]         = "/",
+  [JZ_TOKEN_PUNCT_PERCENT]       = "%",
+  [JZ_TOKEN_PUNCT_EQUAL]         = "=",
+  [JZ_TOKEN_PUNCT_PLUS_EQUAL]    = "+=",
+  [JZ_TOKEN_PUNCT_MINUS_EQUAL]   = "-=",
+  [JZ_TOKEN_PUNCT_STAR_EQUAL]    = "*=",
+  [JZ_TOKEN_PUNCT_SLASH_EQUAL]   = "/=",
+  [JZ_TOKEN_PUNCT_PERCENT_EQUAL] = "%=",
+  [JZ_TOKEN_PUNCT_EQUAL_EQUAL]   = "==",
+  [JZ_TOKEN_PUNCT_BANG_EQUAL]    = "!=",
+  [JZ_TOKEN_PUNCT_LESS]          = "<",
+  [JZ_TOKEN_PUNCT_GREATER]       = ">",
+  [JZ_TOKEN_PUNCT_LESS_EQUAL]    = "<=",
+  [JZ_TOKEN_PUNCT_GREATER_EQUAL] = ">=",
+  [JZ_TOKEN_PUNCT_BANG]          = "!",
+  [JZ_TOKEN_PUNCT_AMP_AMP]       = "&&",
+  [JZ_TOKEN_PUNCT_PIPE_PIPE]     = "||",
+  [JZ_TOKEN_PUNCT_DOT]           = ".",
+  [JZ_TOKEN_PUNCT_COLON]         = ":",
+  [JZ_TOKEN_PUNCT_COMMA]         = ",",
+  [JZ_TOKEN_PUNCT_SEMICOLON]     = ";",
+  [JZ_TOKEN_PUNCT_LPAREN]        = "(",
+  [JZ_TOKEN_PUNCT_RPAREN]        = ")",
+  [JZ_TOKEN_PUNCT_LBRACKET]      = "[",
+  [JZ_TOKEN_PUNCT_RBRACKET]      = "]",
+  [JZ_TOKEN_PUNCT_LBRACE]        = "{",
+  [JZ_TOKEN_PUNCT_RBRACE]        = "}",
 };
 // clang-format on
 
-const size_t jz_token_op_spellings_count = jz_countof(jz_token_op_spellings);
-
-static const char*
-jz_token_op_spelling(jz_token_op op)
-{
-  return jz_token_op_spellings[op];
-}
-
-static const char*
-jz_token_bracket_spelling(jz_token_bracket bracket)
-{
-  switch (bracket) {
-    case JZ_TOKEN_BRACKET_LPAREN:
-      return "(";
-    case JZ_TOKEN_BRACKET_RPAREN:
-      return ")";
-    case JZ_TOKEN_BRACKET_LSQUARE:
-      return "[";
-    case JZ_TOKEN_BRACKET_RSQUARE:
-      return "]";
-    case JZ_TOKEN_BRACKET_LCURLY:
-      return "{";
-    case JZ_TOKEN_BRACKET_RCURLY:
-      return "}";
-  }
-  return "?";
-}
+const size_t jz_token_punct_spellings_count =
+  jz_countof(jz_token_punct_spellings);
 
 const char*
 jz_token_format(const jz_token* token, char* buffer, size_t size)
@@ -69,12 +70,9 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
     case JZ_TOKEN_NUMBER:
       snprintf(out, left, "NUMBER(%d)", (int)token->number);
       break;
-    case JZ_TOKEN_OPERATOR:
-      snprintf(out, left, "OPERATOR(%s)", jz_token_op_spelling(token->op));
-      break;
-    case JZ_TOKEN_BRACKET:
-      snprintf(out, left, "BRACKET(%s)",
-               jz_token_bracket_spelling(token->bracket));
+    case JZ_TOKEN_PUNCT:
+      snprintf(out, left, "PUNCT(%s)",
+               jz_token_punct_spellings[token->punct]);
       break;
     case JZ_TOKEN_EOF:
       snprintf(out, left, "EOF");
@@ -86,4 +84,16 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
   }
 
   return buffer;
+}
+
+void
+jz_token_list_clear(jz_token_list* list)
+{
+  jz_list_entry* entry;
+  jz_list_entry* safe;
+  jz_list_for_each_safe(entry, safe, &list->head) {
+    jz_token* token = jz_container_of(entry, jz_token, link);
+    jz_list_remove(&token->link);
+    jz_free(token);
+  }
 }

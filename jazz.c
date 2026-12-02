@@ -17,12 +17,12 @@ jazz_read_file(const char* path)
     goto fail;
   }
 
-  long long_size = ftell(f);
-  if (long_size < 0 || fseek(f, 0, SEEK_SET) != 0) {
+  long file_size = ftell(f);
+  if (file_size < 0 || fseek(f, 0, SEEK_SET) != 0) {
     goto fail;
   }
 
-  size_t size = (size_t)long_size;
+  size_t size = (size_t)file_size;
   buffer = malloc(size + 1);
   if (!buffer) {
     goto fail;
@@ -57,7 +57,7 @@ jazz_main(int argc, char* argv[])
     return 1;
   }
 
-  int ok = jz_exec(input);
+  bool ok = jz_exec(input);
   free(input);
   return !ok;
 }

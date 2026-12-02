@@ -3,8 +3,10 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include "jz_util.h"
+
 void
-jz_log_printf(jz_log_level lvl,
+jz_log_printf(jz_log_level level,
 #if JZ_DEBUG
               const char* file, unsigned line,
 #endif
@@ -14,10 +16,10 @@ jz_log_printf(jz_log_level lvl,
   int off = 0;
 
 #if JZ_DEBUG
-  if (lvl != JZ_LOG_INF) {
+  if (level != JZ_LOG_INF) {
     char time_buf[16];
     off = snprintf(buf, sizeof(buf), "%s|%s %s:%u ",
-                   jz_log_level_name(lvl),
+                   jz_log_level_name(level),
                    jz_timestamp(time_buf, sizeof(time_buf)),
                    jz_path_basename(file), line);
   }
@@ -45,7 +47,6 @@ jz_log_printf(jz_log_level lvl,
   buf[pos] = '\n';
   buf[pos + 1] = 0;
 
-  FILE* stream = lvl == JZ_LOG_ERR ? stderr : stdout;
+  FILE* stream = level == JZ_LOG_ERR ? stderr : stdout;
   fputs(buf, stream);
 }
-

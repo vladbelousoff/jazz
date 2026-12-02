@@ -1,8 +1,9 @@
 #pragma once
 
-int
-jz_main(int argc, char** argv, int (*cb_main)(int, char**));
+#include <stdbool.h>
 
 int
+jz_main(int argc, char** argv, int (*main_fn)(int, char**));
+
+bool
 jz_exec(const char* input);
-
