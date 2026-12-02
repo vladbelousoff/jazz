@@ -47,3 +47,7 @@ typedef struct
 {
   jz_list_head tokens;
 } jz_token_list;
+
+const char*
+jz_token_sprintf(const jz_token* token, char* buffer, size_t size);
+

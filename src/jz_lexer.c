@@ -1,6 +1,7 @@
 #include "jz_lexer.h"
 
 #include "jz_list.h"
+#include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_token.h"
 
@@ -94,7 +95,8 @@ jz_lexer_cursor(const jz_lexer* lexer)
 static inline void
 jz_lexer_advance(jz_lexer* lexer)
 {
-  if (jz_newline(lexer->input[lexer->offset])) {
+  char c = *jz_lexer_cursor(lexer);
+  if (jz_newline(c)) {
     ++lexer->line;
     lexer->column = 1;
   } else {
@@ -103,42 +105,47 @@ jz_lexer_advance(jz_lexer* lexer)
   ++lexer->offset;
 }
 
-static inline size_t
-jz_lexer_skip_while(jz_lexer* lexer, int (*pred)(char c))
+static inline void
+jz_lexer_skip(jz_lexer* lexer, int (*pred)(char c))
 {
-  size_t start = lexer->offset;
-  while (lexer->input[lexer->offset] && pred(lexer->input[lexer->offset]))
+  for (;;) {
+    char c = *jz_lexer_cursor(lexer);
+    if (!c || !pred(c)) {
+      break;
+    }
     jz_lexer_advance(lexer);
-
-  return lexer->offset - start;
+  }
 }
 
 static inline jz_token*
 jz_lexer_scan(jz_lexer* lexer)
 {
   const char* cur = jz_lexer_cursor(lexer);
-
   if (!*cur) {
     return jz_token_new(JZ_TOKEN_EOF);
   }
 
   if (jz_alpha(*cur)) {
-    size_t length = jz_lexer_skip_while(lexer, jz_alnum);
+    jz_lexer_skip(lexer, jz_alnum);
+    size_t length = jz_lexer_cursor(lexer) - cur;
     return jz_token_new_ident(cur, length);
   }
 
   if (jz_digit(*cur)) {
-    size_t length = jz_lexer_skip_while(lexer, jz_digit);
+    jz_lexer_skip(lexer, jz_digit);
+    size_t length = jz_lexer_cursor(lexer) - cur;
     return jz_token_new_number(cur, length);
   }
 
+  jz_log(JZ_LOG_ERR, "unknown character: offset %zu [%zu:%zu]",
+         lexer->offset, lexer->line, lexer->column);
   return NULL;
 }
 
 static inline jz_token*
 jz_lexer_next(jz_lexer* lexer)
 {
-  (void)jz_lexer_skip_while(lexer, jz_whitespace);
+  jz_lexer_skip(lexer, jz_whitespace);
 
   size_t line = lexer->line;
   size_t column = lexer->column;
@@ -166,11 +173,14 @@ jz_tokenize(jz_token_list* out, const char* input)
 
   for (;;) {
     jz_token* token = jz_lexer_next(&lexer);
-    if (!token)
-      return -1;
-    jz_list_add_tail(&out->tokens, &token->link);
-    if (token->kind == JZ_TOKEN_EOF)
+    if (!token) {
       return 0;
+    }
+
+    jz_list_add_tail(&out->tokens, &token->link);
+    if (token->kind == JZ_TOKEN_EOF) {
+      return 1;
+    }
   }
 }
 
