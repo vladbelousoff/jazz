@@ -129,7 +129,7 @@ jz_free_at(const char* file, size_t line, void* ptr)
 {
   if (!ptr) {
     jz_log(JZ_LOG_ERR,
-           "trying to deallocate memory but got a null pointer @ %s:%zu",
+           "Attempted to free a null pointer at %s:%zu",
            jz_path_basename(file), line);
     return ptr;
   }
@@ -175,7 +175,7 @@ jz_memory_report(void)
   jz_list_entry* entry;
   jz_list_for_each(entry, &jz_memory_live_blocks) {
     jz_memory_header* header = jz_container_of(entry, jz_memory_header, link);
-    jz_log(JZ_LOG_ERR, "leak: %zu bytes @ %s:%zu",
+    jz_log(JZ_LOG_ERR, "Memory leak: %zu bytes allocated at %s:%zu",
            header->size, jz_path_basename(header->file),
            header->line);
   }

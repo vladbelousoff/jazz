@@ -176,8 +176,8 @@ jz_lexer_scan(jz_lexer* lexer)
     return jz_token_new_punct(punct);
   }
 
-  jz_log(JZ_LOG_ERR, "unknown character: offset %zu [%zu:%zu]",
-         lexer->offset, lexer->line, lexer->column);
+  jz_log(JZ_LOG_ERR, "Unexpected character at %zu:%zu (offset %zu)",
+         lexer->line, lexer->column, lexer->offset);
   return NULL;
 }
 
