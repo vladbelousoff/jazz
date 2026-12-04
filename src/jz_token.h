@@ -12,6 +12,7 @@ typedef enum
   JZ_TOKEN_KEYWORD,
   JZ_TOKEN_NUMBER,
   JZ_TOKEN_PUNCT,
+  JZ_TOKEN_STRING,
   JZ_TOKEN_EOF,
 } jz_token_kind;
 
@@ -71,6 +72,7 @@ typedef struct
     const char* keyword;
     int32_t number;
     jz_token_punct punct;
+    char* string;
   };
 } jz_token;
 

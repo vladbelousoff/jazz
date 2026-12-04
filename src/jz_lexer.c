@@ -147,6 +147,32 @@ jz_lexer_skip_while(jz_lexer* lexer, bool (*pred)(char c))
   }
 }
 
+static inline bool
+jz_is_quote(char c)
+{
+  return c == '"';
+}
+
+static inline bool
+jz_is_not_quote(char c)
+{
+  return !jz_is_quote(c);
+}
+
+static inline jz_token*
+jz_token_new_string(const char* start, size_t length)
+{
+  jz_token* token = jz_token_new(JZ_TOKEN_STRING);
+  if (token) {
+    char* string = jz_malloc(length + 1);
+    strncpy(string, start, length);
+    string[length] = 0;
+    token->string = string;
+  }
+
+  return token;
+}
+
 static inline jz_token*
 jz_lexer_scan(jz_lexer* lexer)
 {
@@ -174,6 +200,20 @@ jz_lexer_scan(jz_lexer* lexer)
       jz_lexer_advance(lexer);
     }
     return jz_token_new_punct(punct);
+  }
+
+  if (jz_is_quote(*cur)) {
+    jz_lexer_advance(lexer);
+    const char* start = jz_lexer_cursor(lexer);
+    jz_lexer_skip_while(lexer, jz_is_not_quote);
+    size_t length = jz_lexer_cursor(lexer) - start;
+    if (!*jz_lexer_cursor(lexer)) {
+      jz_log(JZ_LOG_ERR, "Unterminated string at %zu:%zu (offset %zu)",
+             lexer->line, lexer->column, lexer->offset);
+      return NULL;
+    }
+    jz_lexer_advance(lexer);
+    return jz_token_new_string(start, length);
   }
 
   jz_log(JZ_LOG_ERR, "Unexpected character at %zu:%zu (offset %zu)",

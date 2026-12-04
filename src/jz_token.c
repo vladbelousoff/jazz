@@ -84,6 +84,9 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
       snprintf(out, left, "PUNCT(%s)",
                jz_token_punct_spelling(token->punct));
       break;
+    case JZ_TOKEN_STRING:
+      snprintf(out, left, "STRING(\"%s\")", token->string);
+      break;
     case JZ_TOKEN_EOF:
       snprintf(out, left, "EOF");
       break;
@@ -104,6 +107,9 @@ jz_token_list_clear(jz_token_list* list)
   jz_list_for_each_safe(entry, safe, &list->head) {
     jz_token* token = jz_container_of(entry, jz_token, link);
     jz_list_remove(&token->link);
+    if (token->kind == JZ_TOKEN_STRING) {
+      jz_free(token->string);
+    }
     jz_free(token);
   }
 }
