@@ -49,8 +49,11 @@ typedef enum
   JZ_TOKEN_PUNCT_RBRACE,
 } jz_token_punct;
 
-extern const char* const jz_token_punct_spellings[];
-extern const size_t jz_token_punct_spellings_count;
+size_t
+jz_token_punct_count(void);
+
+const char*
+jz_token_punct_spelling(jz_token_punct punct);
 
 typedef struct
 {

@@ -5,7 +5,7 @@
 #include "jz_memory.h"
 #include "jz_util.h"
 
-const char* const jz_token_punct_spellings[] = {
+static const char* const jz_token_punct_spellings[] = {
   [JZ_TOKEN_PUNCT_PLUS] = "+",
   [JZ_TOKEN_PUNCT_MINUS] = "-",
   [JZ_TOKEN_PUNCT_STAR] = "*",
@@ -38,8 +38,20 @@ const char* const jz_token_punct_spellings[] = {
   [JZ_TOKEN_PUNCT_RBRACE] = "}",
 };
 
-const size_t jz_token_punct_spellings_count =
-  jz_countof(jz_token_punct_spellings);
+size_t
+jz_token_punct_count(void)
+{
+  return jz_countof(jz_token_punct_spellings);
+}
+
+const char*
+jz_token_punct_spelling(jz_token_punct punct)
+{
+  if ((size_t)punct >= jz_countof(jz_token_punct_spellings)) {
+    return "?";
+  }
+  return jz_token_punct_spellings[punct];
+}
 
 const char*
 jz_token_format(const jz_token* token, char* buffer, size_t size)
@@ -70,7 +82,7 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
       break;
     case JZ_TOKEN_PUNCT:
       snprintf(out, left, "PUNCT(%s)",
-               jz_token_punct_spellings[token->punct]);
+               jz_token_punct_spelling(token->punct));
       break;
     case JZ_TOKEN_EOF:
       snprintf(out, left, "EOF");
