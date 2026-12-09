@@ -60,7 +60,7 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
     return buffer;
   }
 
-  int n = snprintf(buffer, size, "[%zu:%zu] ", token->line, token->column);
+  int n = snprintf(buffer, size, "[%3zu:%-3zu] ", token->line, token->column);
   if (n < 0 || (size_t)n >= size) {
     return buffer;
   }
@@ -70,29 +70,32 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
 
   switch (token->kind) {
     case JZ_TOKEN_IDENT:
-      snprintf(out, left, "IDENT(%.*s)",
+      snprintf(out, left, "I %.*s",
                (int)token->ident.length,
                token->ident.start);
       break;
     case JZ_TOKEN_KEYWORD:
-      snprintf(out, left, "KEYWORD(%s)", token->keyword);
+      snprintf(out, left, "K %s",
+               token->keyword);
       break;
     case JZ_TOKEN_NUMBER:
-      snprintf(out, left, "NUMBER(%d)", (int)token->number);
+      snprintf(out, left, "N %d",
+               (int)token->number);
       break;
     case JZ_TOKEN_PUNCT:
-      snprintf(out, left, "PUNCT(%s)",
+      snprintf(out, left, "P %s",
                jz_token_punct_spelling(token->punct));
       break;
     case JZ_TOKEN_STRING:
-      snprintf(out, left, "STRING(\"%s\")", token->string);
+      snprintf(out, left, "S \"%s\"",
+               token->string);
       break;
     case JZ_TOKEN_EOF:
-      snprintf(out, left, "EOF");
+      snprintf(out, left, "~");
       break;
     case JZ_TOKEN_INVALID:
     default:
-      snprintf(out, left, "INVALID");
+      snprintf(out, left, "?");
       break;
   }
 
