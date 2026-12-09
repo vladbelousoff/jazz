@@ -136,7 +136,7 @@ jz_lexer_advance(jz_lexer* lexer)
 }
 
 static inline void
-jz_lexer_skip_while(jz_lexer* lexer, bool (*pred)(char c))
+jz_lexer_skip(jz_lexer* lexer, bool (*pred)(char c))
 {
   for (;;) {
     char c = *jz_lexer_cursor(lexer);
@@ -182,13 +182,13 @@ jz_lexer_scan(jz_lexer* lexer)
   }
 
   if (jz_is_ident_start(*cur)) {
-    jz_lexer_skip_while(lexer, jz_is_ident_char);
+    jz_lexer_skip(lexer, jz_is_ident_char);
     size_t length = jz_lexer_cursor(lexer) - cur;
     return jz_token_new_ident(cur, length);
   }
 
   if (jz_is_digit(*cur)) {
-    jz_lexer_skip_while(lexer, jz_is_digit);
+    jz_lexer_skip(lexer, jz_is_digit);
     size_t length = jz_lexer_cursor(lexer) - cur;
     return jz_token_new_number(cur, length);
   }
@@ -205,7 +205,7 @@ jz_lexer_scan(jz_lexer* lexer)
   if (jz_is_quote(*cur)) {
     jz_lexer_advance(lexer);
     const char* start = jz_lexer_cursor(lexer);
-    jz_lexer_skip_while(lexer, jz_is_not_quote);
+    jz_lexer_skip(lexer, jz_is_not_quote);
     size_t length = jz_lexer_cursor(lexer) - start;
     if (!*jz_lexer_cursor(lexer)) {
       jz_log(JZ_LOG_ERR, "Unterminated string at %zu:%zu (offset %zu)",
@@ -221,10 +221,29 @@ jz_lexer_scan(jz_lexer* lexer)
   return NULL;
 }
 
+static bool
+jz_is_not_newline(char c)
+{
+  return !jz_is_newline(c);
+}
+
+static inline bool
+jz_lexer_skip_comment(jz_lexer* lexer)
+{
+  const char* cur = jz_lexer_cursor(lexer);
+  if (cur[0] == '/' && cur[1] == '/') {
+    jz_lexer_skip(lexer, jz_is_not_newline);
+    return true;
+  }
+  return false;
+}
+
 static inline jz_token*
 jz_lexer_next(jz_lexer* lexer)
 {
-  jz_lexer_skip_while(lexer, jz_is_space);
+  do {
+    jz_lexer_skip(lexer, jz_is_space);
+  } while (jz_lexer_skip_comment(lexer));
 
   size_t line = lexer->line;
   size_t column = lexer->column;
