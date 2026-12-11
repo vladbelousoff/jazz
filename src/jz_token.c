@@ -78,9 +78,11 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
       snprintf(out, left, "K %s",
                token->keyword);
       break;
-    case JZ_TOKEN_NUMBER:
-      snprintf(out, left, "N %d",
-               (int)token->number);
+    case JZ_TOKEN_NUMBER_I32:
+      snprintf(out, left, "N %d", token->i32);
+      break;
+    case JZ_TOKEN_NUMBER_F32:
+      snprintf(out, left, "N %f", token->f32);
       break;
     case JZ_TOKEN_PUNCT:
       snprintf(out, left, "P %s",

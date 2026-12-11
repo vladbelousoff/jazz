@@ -10,7 +10,8 @@ typedef enum
   JZ_TOKEN_INVALID,
   JZ_TOKEN_IDENT,
   JZ_TOKEN_KEYWORD,
-  JZ_TOKEN_NUMBER,
+  JZ_TOKEN_NUMBER_I32,
+  JZ_TOKEN_NUMBER_F32,
   JZ_TOKEN_PUNCT,
   JZ_TOKEN_STRING,
   JZ_TOKEN_EOF,
@@ -70,7 +71,8 @@ typedef struct
       size_t length;
     } ident;
     const char* keyword;
-    int32_t number;
+    int32_t i32;
+    float f32;
     jz_token_punct punct;
     char* string;
   };

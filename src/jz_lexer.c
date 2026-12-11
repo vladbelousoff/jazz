@@ -5,7 +5,9 @@
 #include "jz_memory.h"
 #include "jz_token.h"
 
+#include <errno.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct
@@ -70,22 +72,41 @@ jz_token_new_ident(const char* start, size_t length)
 }
 
 static inline jz_token*
-jz_token_new_number(const char* start, size_t length)
+jz_token_new_number(const char* start, size_t length, bool is_float)
 {
-  int32_t value = 0;
-  for (size_t i = 0; i < length; ++i) {
-    int32_t digit = start[i] - '0';
-    if (value > (INT32_MAX - digit) / 10)
+  char buf[64];
+  if (length >= sizeof(buf)) {
+    return NULL;
+  }
+
+  memcpy(buf, start, length);
+  buf[length] = 0;
+
+  char* end;
+  errno = 0;
+
+  if (is_float) {
+    float f32 = strtof(buf, &end);
+    if (errno == ERANGE || end != buf + length) {
       return NULL;
-    value *= 10;
-    value += digit;
+    }
+
+    jz_token* token = jz_token_new(JZ_TOKEN_NUMBER_F32);
+    if (token) {
+      token->f32 = f32;
+    }
+    return token;
   }
 
-  jz_token* token = jz_token_new(JZ_TOKEN_NUMBER);
+  long i32 = strtol(buf, &end, 10);
+  if (errno == ERANGE || i32 > INT32_MAX || end != buf + length) {
+    return NULL;
+  }
+
+  jz_token* token = jz_token_new(JZ_TOKEN_NUMBER_I32);
   if (token) {
-    token->number = value;
+    token->i32 = (int32_t)i32;
   }
-
   return token;
 }
 
@@ -187,10 +208,22 @@ jz_lexer_scan(jz_lexer* lexer)
     return jz_token_new_ident(cur, length);
   }
 
-  if (jz_is_digit(*cur)) {
+  if (jz_is_digit(cur[0]) || (cur[0] == '.' && jz_is_digit(cur[1]))) {
     jz_lexer_skip(lexer, jz_is_digit);
+    bool is_float = false;
+    const char* dot = jz_lexer_cursor(lexer);
+    if (dot[0] == '.' && jz_is_digit(dot[1])) {
+      is_float = true;
+      jz_lexer_advance(lexer);
+      jz_lexer_skip(lexer, jz_is_digit);
+    }
     size_t length = jz_lexer_cursor(lexer) - cur;
-    return jz_token_new_number(cur, length);
+    jz_token* token = jz_token_new_number(cur, length, is_float);
+    if (!token) {
+      jz_log(JZ_LOG_ERR, "Invalid number literal at %zu:%zu (offset %zu)",
+             lexer->line, lexer->column, lexer->offset);
+    }
+    return token;
   }
 
   jz_token_punct punct;
