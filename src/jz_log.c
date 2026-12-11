@@ -16,7 +16,7 @@ jz_log_printf(jz_log_level level,
   int off = 0;
 
 #if JZ_DEBUG
-  if (level != JZ_LOG_INF) {
+  if (level != JZ_LOG_DBG) {
     char time_buf[16];
     off = snprintf(buf, sizeof(buf), "%s|%s %s:%u ",
                    jz_log_level_name(level),
