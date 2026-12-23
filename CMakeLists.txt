@@ -11,7 +11,8 @@ add_library(jz STATIC
   src/jz_lexer.c
   src/jz_log.c
   src/jz_memory.c
-  src/jz_token.c)
+  src/jz_token.c
+  src/jz_parser.c)
 target_include_directories(jz PUBLIC include)
 target_compile_definitions(jz PUBLIC JZ_DEBUG=$<CONFIG:Debug>)
 target_compile_definitions(jz PRIVATE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>)
