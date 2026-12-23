@@ -51,6 +51,26 @@ jz_token_punct_spelling(jz_token_punct punct)
   return jz_token_punct_spellings[punct];
 }
 
+static const char* const jz_token_keyword_spellings[] = {
+  [JZ_TOKEN_KEYWORD_INVALID] = NULL,
+  [JZ_TOKEN_KEYWORD_LET] = "let",
+  [JZ_TOKEN_KEYWORD_STRUCT] = "struct",
+  [JZ_TOKEN_KEYWORD_IMPL] = "impl",
+  [JZ_TOKEN_KEYWORD_RETURN] = "return",
+};
+
+size_t
+jz_token_keyword_count(void)
+{
+  return jz_countof(jz_token_keyword_spellings);
+}
+
+const char*
+jz_token_keyword_spelling(jz_token_keyword keyword)
+{
+  return jz_token_keyword_spellings[keyword];
+}
+
 const char*
 jz_token_format(const jz_token* token, char* buffer, size_t size)
 {
@@ -74,7 +94,7 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
       break;
     case JZ_TOKEN_KEYWORD:
       snprintf(out, left, "K %s",
-               token->keyword);
+               jz_token_keyword_spelling(token->keyword));
       break;
     case JZ_TOKEN_NUMBER_I32:
       snprintf(out, left, "N %d", token->i32);

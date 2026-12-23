@@ -47,7 +47,7 @@ typedef struct
       union
       {
         jz_token_punct punct;
-        const char* keyword;
+        jz_token_keyword keyword;
       };
     } token;
     jz_rule_name rule;

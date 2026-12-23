@@ -72,6 +72,31 @@ jz_token_new_ident(const char* start, size_t length)
 }
 
 static inline jz_token*
+jz_token_new_keyword(jz_token_keyword keyword)
+{
+  jz_token* token = jz_token_new(JZ_TOKEN_KEYWORD);
+  if (token) {
+    token->keyword = keyword;
+  }
+
+  return token;
+}
+
+static inline jz_token_keyword
+jz_match_keyword(const char* start, size_t length)
+{
+  size_t count = jz_token_keyword_count();
+  for (size_t i = 1; i < count; ++i) {
+    const char* spelling = jz_token_keyword_spelling((jz_token_keyword)i);
+    if (strlen(spelling) == length && memcmp(start, spelling, length) == 0) {
+      return (jz_token_keyword)i;
+    }
+  }
+
+  return JZ_TOKEN_KEYWORD_INVALID;
+}
+
+static inline jz_token*
 jz_token_new_number(const char* start, size_t length, bool is_float)
 {
   char buf[64];
@@ -205,6 +230,10 @@ jz_lexer_scan(jz_lexer* lexer)
   if (jz_is_ident_start(*cur)) {
     jz_lexer_skip(lexer, jz_is_ident_char);
     size_t length = jz_lexer_cursor(lexer) - cur;
+    jz_token_keyword keyword = jz_match_keyword(cur, length);
+    if (keyword != JZ_TOKEN_KEYWORD_INVALID) {
+      return jz_token_new_keyword(keyword);
+    }
     return jz_token_new_ident(cur, length);
   }
 

@@ -58,7 +58,7 @@ static const jz_grammar_rule jz_grammar[] = {
         .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
         .token = {
           .token_kind = JZ_TOKEN_KEYWORD,
-          .keyword = "let",
+          .keyword = JZ_TOKEN_KEYWORD_LET,
         },
         .repeat = JZ_GRAMMAR_REPEAT_ONCE,
       },

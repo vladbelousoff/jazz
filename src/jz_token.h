@@ -58,6 +58,21 @@ jz_token_punct_count(void);
 const char*
 jz_token_punct_spelling(jz_token_punct punct);
 
+typedef enum
+{
+  JZ_TOKEN_KEYWORD_INVALID,
+  JZ_TOKEN_KEYWORD_LET,
+  JZ_TOKEN_KEYWORD_STRUCT,
+  JZ_TOKEN_KEYWORD_IMPL,
+  JZ_TOKEN_KEYWORD_RETURN,
+} jz_token_keyword;
+
+size_t
+jz_token_keyword_count(void);
+
+const char*
+jz_token_keyword_spelling(jz_token_keyword keyword);
+
 typedef struct
 {
   jz_list_entry link;
@@ -71,7 +86,7 @@ typedef struct
       const char* start;
       size_t length;
     } ident;
-    const char* keyword;
+    jz_token_keyword keyword;
     int32_t i32;
     float f32;
     jz_token_punct punct;
