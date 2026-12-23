@@ -19,6 +19,7 @@ typedef enum
 
 typedef enum
 {
+  JZ_TOKEN_PUNCT_INVALID,
   JZ_TOKEN_PUNCT_PLUS,
   JZ_TOKEN_PUNCT_MINUS,
   JZ_TOKEN_PUNCT_STAR,

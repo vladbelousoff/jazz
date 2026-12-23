@@ -126,7 +126,7 @@ jz_match_punct(const char* s, jz_token_punct* out)
 {
   size_t best = 0;
   size_t count = jz_token_punct_count();
-  for (size_t i = 0; i < count; ++i) {
+  for (size_t i = 1; i < count; ++i) {
     const char* spelling = jz_token_punct_spelling((jz_token_punct)i);
     size_t length = strlen(spelling);
     if (length > best && strncmp(s, spelling, length) == 0) {

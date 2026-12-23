@@ -6,6 +6,7 @@
 #include "jz_util.h"
 
 static const char* const jz_token_punct_spellings[] = {
+  [JZ_TOKEN_PUNCT_INVALID] = NULL,
   [JZ_TOKEN_PUNCT_PLUS] = "+",
   [JZ_TOKEN_PUNCT_MINUS] = "-",
   [JZ_TOKEN_PUNCT_STAR] = "*",
@@ -47,9 +48,6 @@ jz_token_punct_count(void)
 const char*
 jz_token_punct_spelling(jz_token_punct punct)
 {
-  if ((size_t)punct >= jz_countof(jz_token_punct_spellings)) {
-    return "?";
-  }
   return jz_token_punct_spellings[punct];
 }
 
