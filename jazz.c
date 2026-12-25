@@ -1,4 +1,5 @@
 #include "jz.h"
+#include "src/jz_util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,7 +49,7 @@ static int
 jazz_main(int argc, char* argv[])
 {
   if (argc < 2) {
-    fprintf(stderr, "Usage: %s <file>\n", argv[0]);
+    fprintf(stderr, "Usage: %s <file>\n", jz_path_basename(argv[0]));
     return 1;
   }
 
