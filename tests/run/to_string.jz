@@ -1,0 +1,47 @@
+struct Vec2 {
+  x: float,
+  y: float,
+}
+
+struct Custom {
+  value: int,
+}
+
+struct Custom impl {
+  toString() -> string {
+    return "custom " + self.value.toString();
+  }
+}
+
+struct Field {
+  toString: (int) -> int,
+}
+
+enum State {
+  Idle,
+}
+
+twice(n: int) -> int {
+  return n * 2;
+}
+
+let point = Vec2 { x: 1.0, y: 2.5 };
+let name = "Ada";
+println(1.toString() + "|" + (-7).toString());
+println(0.5.toString() + "|" + 2.0.toString() + "|" + 0.1.toString());
+println((1.0 / 0.0).toString());
+println(true.toString() + "|" + false.toString());
+println(State.Idle.toString());
+println(twice.toString());
+println(name.toString());
+println("a \ b".toString() == "a \ b");
+println([1, 2].toString());
+println(["a", "b"].toString() == ["a", "b"].toJson());
+println(["a": 1].toString());
+println(point.toString());
+println([point].toString() + name);
+println(((null as ?int) ?? 3).toString());
+
+println(Custom { value: 1 }.toString());
+println(Custom { value: 1 });
+println(Field { toString: twice }.toString(21));

@@ -38,6 +38,7 @@ typedef enum
   JZ_OP_MUL_F32,
   JZ_OP_DIV_F32,
   JZ_OP_MOD_F32,
+  JZ_OP_ADD_STRING,
   JZ_OP_EQ_I32,
   JZ_OP_LT_I32,
   JZ_OP_LE_I32,

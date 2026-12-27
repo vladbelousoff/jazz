@@ -1,5 +1,5 @@
-Error at 19:11: `+` needs two ints or two floats, not int and float
-Error at 20:13: `+` needs two ints or two floats, not string and string
+Error at 19:11: `+` needs two ints, two floats or two strings, not int and float
+Error at 20:13: `-` needs two ints or two floats, not string and string
 Error at 21:9: `!` needs a bool, not int
 Error at 22:13: Items must have the same type, not int and string
 Error at 23:9: The type of null is not known here
@@ -23,3 +23,6 @@ Error at 41:9: int can't be called
 Error at 42:33: Vec2 has no method `length`
 Error at 43:10: Dictionary keys must be int, bool, string or an enum, not float
 Error at 44:24: The field is already set
+Error at 45:13: `+` needs two ints, two floats or two strings, not string and int
+Error at 46:14: `+` needs two ints, two floats or two strings, not string and ?string
+Error at 47:15: `+` needs two ints, two floats or two strings, not bool and bool

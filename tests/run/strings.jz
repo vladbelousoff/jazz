@@ -1,0 +1,46 @@
+struct Player {
+  name: string,
+}
+
+greet(name: string) -> string {
+  return "Hello, " + name + "!";
+}
+
+twice(text: string) -> string {
+  return text + text;
+}
+
+repeat(text: string, times: int) -> string {
+  if times == 0 {
+    return "";
+  }
+  return text + repeat(text, times - 1);
+}
+
+wrap(items: [string]) -> [string] {
+  let open = "<";
+  return [..items, open + items[0] + ">", open];
+}
+
+let name = "Ada";
+let player = Player { name: name + " " + "Lovelace" };
+println(greet(name));
+println(greet(player.name));
+println(player);
+println(twice(name));
+println(twice(twice("ab")));
+println(repeat("xyz", 4));
+println(wrap(["a", "b"]));
+println(name);
+
+println("" + "");
+println("" + "a" == "a" + "");
+println("a" + "b" == "ab");
+println("a" + "b" != "ba");
+println(["ab": 1]["a" + "b"]);
+println("hp: " + 42.toString());
+println((null as ?string ?? "no") + "body");
+for letter in ["a", "b"] {
+  println(name + letter);
+}
+"un" + "used";

@@ -116,6 +116,12 @@ jz_value_clear(jz_value* value)
   }
 }
 
+static inline jz_string_object*
+jz_value_string(jz_value value)
+{
+  return value.object;
+}
+
 static inline jz_array_object*
 jz_value_array(jz_value value)
 {
@@ -133,6 +139,9 @@ jz_value_struct(jz_value value)
 {
   return value.object;
 }
+
+bool
+jz_string_concat(jz_value a, jz_value b, jz_value* out);
 
 /*
  * The functions that change an object copy it first when it is shared. They
@@ -180,5 +189,16 @@ jz_value_equal(jz_value a, jz_value b, bool* equal);
 bool
 jz_value_fits(jz_value value, const jz_type* type);
 
-void
+/* Strings stay as they are. Arrays, dictionaries and structs become JSON */
+bool
+jz_value_to_string(jz_value value, jz_value* out);
+
+/*
+ * These print the same text with a single write to the stream, so that threads
+ * can't break up each other's output.
+ */
+bool
 jz_value_print(FILE* stream, jz_value value);
+
+bool
+jz_value_println(FILE* stream, jz_value value);

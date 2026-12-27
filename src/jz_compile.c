@@ -313,10 +313,14 @@ jz_compile_unary(jz_compiler* compiler, const jz_expr* expr, int dest)
 }
 
 static jz_opcode
-jz_arithmetic_opcode(jz_binary_op op, bool is_float)
+jz_arithmetic_opcode(jz_binary_op op, const jz_type* type)
 {
+  bool is_float = type->kind == JZ_TYPE_FLOAT;
   switch (op) {
     case JZ_BINARY_ADD:
+      if (type->kind == JZ_TYPE_STRING) {
+        return JZ_OP_ADD_STRING;
+      }
       return is_float ? JZ_OP_ADD_F32 : JZ_OP_ADD_I32;
     case JZ_BINARY_SUB:
       return is_float ? JZ_OP_SUB_F32 : JZ_OP_SUB_I32;
@@ -347,7 +351,7 @@ jz_compile_binary(jz_compiler* compiler, const jz_expr* expr, int dest)
                 && (type->kind == JZ_TYPE_INT || type->kind == JZ_TYPE_FLOAT);
   jz_opcode op = is_equality && !is_number
                  ? JZ_OP_EQ
-                 : jz_arithmetic_opcode(kind, type->kind == JZ_TYPE_FLOAT);
+                 : jz_arithmetic_opcode(kind, type);
 
   int top = compiler->top;
   jz_operand lhs = jz_compile_operand(compiler, expr->binary.lhs);

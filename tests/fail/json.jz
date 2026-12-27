@@ -1,0 +1,15 @@
+enum JsonIndent {
+  Tabs,
+}
+
+nothing() {
+}
+
+let list = [1];
+let a = list.toJson(2);
+let b = list.toJson(null, 1);
+let c = (null as ?int).toJson();
+let d = nothing().toJson();
+let e = toJson(list);
+let f = list.toJson;
+let g = unknown.toJson();

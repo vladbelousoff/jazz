@@ -1,0 +1,53 @@
+struct Vec2 {
+  x: float,
+  y: float,
+}
+
+struct Custom {
+  value: int,
+}
+
+struct Custom impl {
+  toJson() -> string {
+    return "custom";
+  }
+}
+
+struct Field {
+  toJson: (int) -> int,
+}
+
+enum State {
+  Idle,
+}
+
+twice(n: int) -> int {
+  return n * 2;
+}
+
+encode(items: [Vec2], indent: ?JsonIndent) -> string {
+  return items.toJson(indent);
+}
+
+let points = [Vec2 { x: 1.0, y: 2.5 }];
+println(points);
+println(points.toJson());
+println(points.toJson(JsonIndent.TwoSpaces));
+println(points.toJson(indent: JsonIndent.FourSpaces));
+println(encode(points, null));
+println(encode(points, JsonIndent.TwoSpaces));
+println(["a": [1, 2], "b": []].toJson(JsonIndent.TwoSpaces));
+
+println(points.toJson() == encode(points, null));
+println([points.toJson()]);
+println("a \ b".toJson());
+println([1].toJson(JsonIndent.TwoSpaces).toJson());
+println(1.toJson());
+println(0.5.toJson());
+println(true.toJson());
+println(State.Idle.toJson());
+println([].toJson(JsonIndent.TwoSpaces));
+
+println(Custom { value: 1 }.toJson());
+println(Custom { value: 1 });
+println(Field { toJson: twice }.toJson(21));

@@ -181,9 +181,9 @@ jz_is_quote(char c)
 }
 
 static inline bool
-jz_is_not_quote(char c)
+jz_is_string_char(char c)
 {
-  return !jz_is_quote(c);
+  return !jz_is_quote(c) && !jz_is_newline(c);
 }
 
 static inline jz_token
@@ -250,9 +250,9 @@ jz_lexer_scan(jz_lexer* lexer)
   if (jz_is_quote(*cur)) {
     jz_lexer_advance(lexer);
     const char* start = jz_lexer_cursor(lexer);
-    jz_lexer_skip(lexer, jz_is_not_quote);
+    jz_lexer_skip(lexer, jz_is_string_char);
     size_t length = jz_lexer_cursor(lexer) - start;
-    if (!*jz_lexer_cursor(lexer)) {
+    if (!jz_is_quote(*jz_lexer_cursor(lexer))) {
       jz_log(JZ_LOG_ERR, "Unterminated string at %zu:%zu (offset %zu)",
              lexer->line, lexer->column, lexer->offset);
       return jz_token_make(JZ_TOKEN_INVALID);

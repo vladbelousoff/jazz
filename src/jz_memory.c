@@ -7,6 +7,7 @@
 
 #include "jz_list.h"
 #include "jz_log.h"
+#include "jz_mutex.h"
 #include "jz_util.h"
 
 typedef union
@@ -21,7 +22,9 @@ typedef union
   max_align_t align;
 } jz_memory_header;
 
+/* Shared by all threads */
 static jz_list_head jz_memory_live_blocks;
+static jz_mutex jz_memory_mutex = JZ_MUTEX_INIT;
 
 static inline jz_memory_header*
 jz_memory_header_of(void* ptr)
@@ -47,6 +50,22 @@ jz_memory_block_size(size_t size, size_t* out)
 }
 
 static inline void
+jz_memory_link(jz_memory_header* header)
+{
+  jz_mutex_lock(&jz_memory_mutex);
+  jz_list_add_tail(&jz_memory_live_blocks, &header->link);
+  jz_mutex_unlock(&jz_memory_mutex);
+}
+
+static inline void
+jz_memory_unlink(jz_memory_header* header)
+{
+  jz_mutex_lock(&jz_memory_mutex);
+  jz_list_remove(&header->link);
+  jz_mutex_unlock(&jz_memory_mutex);
+}
+
+static inline void
 jz_memory_track(jz_memory_header* header,
                 const char* file,
                 size_t line,
@@ -55,7 +74,7 @@ jz_memory_track(jz_memory_header* header,
   header->file = file;
   header->line = line;
   header->size = size;
-  jz_list_add_tail(&jz_memory_live_blocks, &header->link);
+  jz_memory_link(header);
 }
 
 void*
@@ -115,11 +134,11 @@ jz_realloc_at(const char* file, size_t line, void* ptr, size_t size)
     return NULL;
 
   jz_memory_header* header = jz_memory_header_of(ptr);
-  jz_list_remove(&header->link);
+  jz_memory_unlink(header);
 
   jz_memory_header* resized = (jz_memory_header*)realloc(header, total);
   if (!resized) {
-    jz_list_add_tail(&jz_memory_live_blocks, &header->link);
+    jz_memory_link(header);
     return NULL;
   }
 
@@ -138,7 +157,7 @@ jz_free_at(const char* file, size_t line, void* ptr)
   }
 
   jz_memory_header* header = jz_memory_header_of(ptr);
-  jz_list_remove(&header->link);
+  jz_memory_unlink(header);
   free(header);
 
   return NULL;
@@ -163,11 +182,13 @@ jz_memory_shutdown(void)
 #if JZ_DEBUG
   jz_list_entry* entry;
   jz_list_entry* safe;
+  jz_mutex_lock(&jz_memory_mutex);
   jz_list_for_each_safe(entry, safe, &jz_memory_live_blocks) {
     jz_memory_header* header = jz_container_of(entry, jz_memory_header, link);
     jz_list_remove(&header->link);
     free(header);
   }
+  jz_mutex_unlock(&jz_memory_mutex);
 #endif
 }
 
@@ -176,12 +197,14 @@ jz_memory_report(void)
 {
 #if JZ_DEBUG
   jz_list_entry* entry;
+  jz_mutex_lock(&jz_memory_mutex);
   jz_list_for_each(entry, &jz_memory_live_blocks) {
     jz_memory_header* header = jz_container_of(entry, jz_memory_header, link);
     jz_log(JZ_LOG_ERR, "Memory leak: %zu bytes allocated at %s:%zu",
            header->size, jz_path_basename(header->file),
            header->line);
   }
+  jz_mutex_unlock(&jz_memory_mutex);
 #endif
 }
 

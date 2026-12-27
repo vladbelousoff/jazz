@@ -3,6 +3,7 @@
 #include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_value.h"
+#include "jz_value_json.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -44,6 +45,20 @@ struct jz_vm
 };
 
 static bool
+jz_vm_print(jz_vm* vm,
+            const jz_value* args,
+            size_t arg_count,
+            jz_value* result,
+            void* user)
+{
+  (void)vm;
+  (void)arg_count;
+  (void)result;
+  (void)user;
+  return jz_value_print(stdout, args[0]);
+}
+
+static bool
 jz_vm_println(jz_vm* vm,
               const jz_value* args,
               size_t arg_count,
@@ -54,9 +69,39 @@ jz_vm_println(jz_vm* vm,
   (void)arg_count;
   (void)result;
   (void)user;
-  jz_value_print(stdout, args[0]);
-  fputc('\n', stdout);
-  return true;
+  return jz_value_println(stdout, args[0]);
+}
+
+/* The checker declares JsonIndent, so the order of its members is known */
+static bool
+jz_vm_to_json(jz_vm* vm,
+              const jz_value* args,
+              size_t arg_count,
+              jz_value* result,
+              void* user)
+{
+  (void)vm;
+  (void)arg_count;
+  (void)user;
+  jz_json_style style = JZ_JSON_COMPACT;
+  if (args[1].tag == JZ_TAG_ENUM) {
+    style = args[1].index == 0 ? JZ_JSON_TWO_SPACES : JZ_JSON_FOUR_SPACES;
+  }
+
+  return jz_value_json_string(args[0], style, result);
+}
+
+static bool
+jz_vm_to_string(jz_vm* vm,
+                const jz_value* args,
+                size_t arg_count,
+                jz_value* result,
+                void* user)
+{
+  (void)vm;
+  (void)arg_count;
+  (void)user;
+  return jz_value_to_string(args[0], result);
 }
 
 jz_vm*
@@ -71,7 +116,10 @@ jz_vm_new(void)
   vm->stack = jz_calloc(JZ_VM_STACK_SIZE, sizeof(*vm->stack));
   vm->frames = jz_malloc(JZ_VM_FRAMES_MAX * sizeof(*vm->frames));
   if (!vm->stack || !vm->frames
-      || !jz_vm_register(vm, "println", jz_vm_println, NULL)) {
+      || !jz_vm_register(vm, "print", jz_vm_print, NULL)
+      || !jz_vm_register(vm, "println", jz_vm_println, NULL)
+      || !jz_vm_register(vm, "any.toJson", jz_vm_to_json, NULL)
+      || !jz_vm_register(vm, "any.toString", jz_vm_to_string, NULL)) {
     jz_vm_free(vm);
     return NULL;
   }
@@ -370,6 +418,12 @@ jz_vm_loop(jz_vm* vm)
         break;
       case JZ_OP_MOD_F32:
         A = jz_vm_float(fmodf(B.f32, C.f32));
+        break;
+
+      case JZ_OP_ADD_STRING:
+        if (!jz_string_concat(B, C, &A)) {
+          OUT_OF_MEMORY;
+        }
         break;
 
       case JZ_OP_EQ_I32:

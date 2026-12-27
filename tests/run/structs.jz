@@ -51,3 +51,38 @@ println(Player { name: "Bob", position.x: 7.0 });
 println(Marker {});
 println(Node { value: 1, next: Node { value: 2 } });
 println(Handler { run: twice }.run(21));
+
+enum State {
+  Idle,
+  Running,
+}
+
+struct Everything {
+  state: State,
+  text: string,
+  run: (int) -> int,
+  nodes: [?Node],
+  by_name: [string: Vec2],
+  by_id: [int: bool],
+  by_flag: [bool: int],
+  by_state: [State: int],
+  none: [string: int],
+  infinite: float,
+  tenth: float,
+}
+
+println(Everything {
+  state: State.Running,
+  text: "back\slash",
+  run: twice,
+  nodes: [Node { value: 1 }, null],
+  by_name: ["origin": Vec2 { x: 0.0, y: 0.0 }],
+  by_id: [-7: true],
+  by_flag: [true: 1],
+  by_state: [State.Idle: 0],
+  none: [:],
+  infinite: 1.0 / 0.0,
+  tenth: 0.1,
+});
+println([Vec2 { x: 1.0 }]);
+println(["a": Marker {}]);

@@ -44,6 +44,7 @@ static const jz_opcode_info jz_opcodes[] = {
   [JZ_OP_MUL_F32] = {"mul_f32", JZ_LAYOUT_ABC},
   [JZ_OP_DIV_F32] = {"div_f32", JZ_LAYOUT_ABC},
   [JZ_OP_MOD_F32] = {"mod_f32", JZ_LAYOUT_ABC},
+  [JZ_OP_ADD_STRING] = {"add_string", JZ_LAYOUT_ABC},
   [JZ_OP_EQ_I32] = {"eq_i32", JZ_LAYOUT_ABC},
   [JZ_OP_LT_I32] = {"lt_i32", JZ_LAYOUT_ABC},
   [JZ_OP_LE_I32] = {"le_i32", JZ_LAYOUT_ABC},

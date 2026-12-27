@@ -1,9 +1,31 @@
+#define _POSIX_C_SOURCE 200809L /* For localtime_r */
+
 #include "jz_log.h"
 
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdio.h>
+#include <time.h>
 
 #include "jz_util.h"
+
+#if JZ_DEBUG
+static const char*
+jz_timestamp(char* buf, size_t buf_size)
+{
+  /* The result of localtime is shared by all threads */
+  time_t now = time(NULL);
+  struct tm tmv;
+#if defined(_WIN32)
+  bool ok = localtime_s(&tmv, &now) == 0;
+#else
+  bool ok = localtime_r(&now, &tmv) != NULL;
+#endif
+  if (!ok || strftime(buf, buf_size, "%H:%M:%S", &tmv) == 0)
+    return "";
+  return buf;
+}
+#endif
 
 void
 jz_log_printf(jz_log_level level,

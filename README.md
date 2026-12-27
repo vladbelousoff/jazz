@@ -23,6 +23,17 @@ ctest --test-dir build -C Debug
 - `jazz --bytecode file.jz` prints the instructions of the register machine
 - `jazz --ast file.jz` prints the syntax tree as JSON
 
+`println` prints any value and ends the line, `print` doesn't end it. Every
+value has a `toString` method that returns the same text. Arrays, dictionaries
+and structs become compact JSON. The `toJson` method turns any value into JSON,
+and can indent it:
+
+```
+println("hp: " + player.hp.toString());
+println(player.toJson());
+println(player.toJson(JsonIndent.TwoSpaces)); // Or FourSpaces
+```
+
 ## Embedding
 
 Hosts implement `external` functions and register them before running a script.

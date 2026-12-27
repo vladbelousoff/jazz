@@ -2,7 +2,9 @@
 
 #include "jz_bytecode.h"
 #include "jz_memory.h"
+#include "jz_value_json.h"
 
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -93,24 +95,54 @@ jz_object_destroy(jz_object* object)
   }
 }
 
-bool
-jz_new_string(const char* text, size_t length, jz_value* out)
+/* The caller fills in the text, only the terminator is set */
+static jz_string_object*
+jz_string_new(size_t length, jz_value* out)
 {
   if (length > SIZE_MAX - sizeof(jz_string_object) - 1) {
-    return false;
+    return NULL;
   }
 
   size_t size = sizeof(jz_string_object) + length + 1;
   jz_string_object* string = jz_object_new(size, JZ_TAG_STRING, out);
+  if (string) {
+    string->length = length;
+    string->data[length] = 0;
+  }
+
+  return string;
+}
+
+bool
+jz_new_string(const char* text, size_t length, jz_value* out)
+{
+  jz_string_object* string = jz_string_new(length, out);
   if (!string) {
     return false;
   }
 
-  string->length = length;
   if (length > 0) {
     memcpy(string->data, text, length);
   }
-  string->data[length] = 0;
+  return true;
+}
+
+bool
+jz_string_concat(jz_value a, jz_value b, jz_value* out)
+{
+  const jz_string_object* lhs = jz_value_string(a);
+  const jz_string_object* rhs = jz_value_string(b);
+  if (rhs->length > SIZE_MAX - lhs->length) {
+    return false;
+  }
+
+  jz_string_object* string = jz_string_new(lhs->length + rhs->length, out);
+  if (!string) {
+    return false;
+  }
+
+  memcpy(string->data, lhs->data, lhs->length);
+  memcpy(string->data + lhs->length, rhs->data, rhs->length);
   return true;
 }
 
@@ -648,9 +680,29 @@ jz_value_fits(jz_value value, const jz_type* type)
   }
 }
 
+static bool
+jz_string_format(jz_value* out, const char* fmt, ...)
+{
+  va_list ap;
+  va_start(ap, fmt);
+  int length = vsnprintf(NULL, 0, fmt, ap);
+  va_end(ap);
+
+  jz_string_object* string =
+    length < 0 ? NULL : jz_string_new((size_t)length, out);
+  if (!string) {
+    return false;
+  }
+
+  va_start(ap, fmt);
+  vsnprintf(string->data, string->length + 1, fmt, ap);
+  va_end(ap);
+  return true;
+}
+
 /* The shortest text that reads back as the same number */
-static void
-jz_float_print(FILE* stream, float value)
+static bool
+jz_float_to_string(float value, jz_value* out)
 {
   char text[32];
   for (int digits = 6; digits <= 9; ++digits) {
@@ -660,94 +712,80 @@ jz_float_print(FILE* stream, float value)
     }
   }
 
-  fputs(text, stream);
-  if (!strpbrk(text, ".en")) {
-    fputs(".0", stream);
-  }
+  return jz_string_format(out, "%s%s", text, strpbrk(text, ".en") ? "" : ".0");
 }
 
-static void
-jz_value_print_at(FILE* stream, jz_value value, int depth)
+bool
+jz_value_to_string(jz_value value, jz_value* out)
 {
-  if (depth > JZ_VALUE_MAX_DEPTH) {
-    fputs("...", stream);
-    return;
-  }
-
   switch (value.tag) {
     case JZ_TAG_BOOL:
-      fputs(value.boolean ? "true" : "false", stream);
-      break;
+      return jz_string_format(out, "%s", value.boolean ? "true" : "false");
     case JZ_TAG_INT:
-      fprintf(stream, "%d", value.i32);
-      break;
+      return jz_string_format(out, "%d", value.i32);
     case JZ_TAG_FLOAT:
-      jz_float_print(stream, value.f32);
-      break;
+      return jz_float_to_string(value.f32, out);
     case JZ_TAG_ENUM: {
       const jz_enum_info* info = value.info;
-      fprintf(stream, "%s.%s", info->name, info->members[value.index]);
-      break;
+      return jz_string_format(out, "%s.%s", info->name,
+                              info->members[value.index]);
     }
     case JZ_TAG_FUNCTION: {
       const jz_function* function = value.info;
-      fprintf(stream, "<function %s>", function->name);
-      break;
+      return jz_string_format(out, "<function %s>", function->name);
     }
-    case JZ_TAG_STRING: {
-      const jz_string_object* string = value.object;
-      const char* quote = depth > 0 ? "\"" : "";
-      fputs(quote, stream);
-      fwrite(string->data, 1, string->length, stream);
-      fputs(quote, stream);
-      break;
-    }
-    case JZ_TAG_ARRAY: {
-      const jz_array_object* array = jz_value_array(value);
-      fputc('[', stream);
-      for (size_t i = 0; i < array->count; ++i) {
-        fputs(i > 0 ? ", " : "", stream);
-        jz_value_print_at(stream, array->items[i], depth + 1);
-      }
-      fputc(']', stream);
-      break;
-    }
-    case JZ_TAG_DICT: {
-      const jz_dict_object* dict = jz_value_dict(value);
-      fputs(dict->count == 0 ? "[:" : "[", stream);
-      for (size_t i = 0; i < dict->count; ++i) {
-        fputs(i > 0 ? ", " : "", stream);
-        jz_value_print_at(stream, dict->entries[i].key, depth + 1);
-        fputs(": ", stream);
-        jz_value_print_at(stream, dict->entries[i].value, depth + 1);
-      }
-      fputc(']', stream);
-      break;
-    }
-    case JZ_TAG_STRUCT: {
-      const jz_struct_object* instance = jz_value_struct(value);
-      const jz_struct_info* info = instance->info;
-      fprintf(stream, "%s {", info->name);
-      for (size_t i = 0; i < info->field_count; ++i) {
-        fprintf(stream, "%s %s: ", i > 0 ? "," : "", info->field_names[i]);
-        jz_value_print_at(stream, instance->fields[i], depth + 1);
-      }
-      fputs(info->field_count > 0 ? " }" : "}", stream);
-      break;
-    }
+    case JZ_TAG_STRING:
+      *out = jz_value_copy(value);
+      return true;
+    case JZ_TAG_ARRAY:
+    case JZ_TAG_DICT:
+    case JZ_TAG_STRUCT:
+      return jz_value_json_string(value, JZ_JSON_COMPACT, out);
     case JZ_TAG_HANDLE: {
       const jz_handle_object* handle = value.object;
-      fprintf(stream, "<%s>", handle->info->name);
-      break;
+      return jz_string_format(out, "<%s>", handle->info->name);
     }
     default:
-      fputs("null", stream);
-      break;
+      return jz_string_format(out, "null");
   }
 }
 
-void
+bool
 jz_value_print(FILE* stream, jz_value value)
 {
-  jz_value_print_at(stream, value, 0);
+  jz_value text;
+  if (!jz_value_to_string(value, &text)) {
+    return false;
+  }
+
+  const jz_string_object* string = jz_value_string(text);
+  bool ok =
+    fwrite(string->data, 1, string->length, stream) == string->length;
+  jz_value_clear(&text);
+  return ok;
+}
+
+bool
+jz_value_println(FILE* stream, jz_value value)
+{
+  jz_value text;
+  if (!jz_value_to_string(value, &text)) {
+    return false;
+  }
+
+  const jz_string_object* string = jz_value_string(text);
+  size_t size = string->length + 1;
+  char* line = jz_malloc(size);
+  if (line) {
+    memcpy(line, string->data, string->length);
+    line[string->length] = '\n';
+  }
+  jz_value_clear(&text);
+  if (!line) {
+    return false;
+  }
+
+  bool ok = fwrite(line, 1, size, stream) == size;
+  jz_free(line);
+  return ok;
 }

@@ -30,6 +30,7 @@ typedef struct
   };
 } jz_value;
 
+/* Every thread needs its own machine, and can't share values with others */
 typedef struct jz_vm jz_vm;
 
 /*

@@ -17,7 +17,7 @@ nothing() {
 }
 
 let a = 1 + 2.0;
-let b = "a" + "b";
+let b = "a" - "b";
 let c = !1;
 let d = [1, "two"];
 let e = null;
@@ -42,3 +42,6 @@ let v = 1();
 let w = Vec2 { x: 1.0, y: 2.0 }.length();
 let x = [1.5: 1];
 let y = Vec2 { x: 1.0, x: 2.0, y: 2.0 };
+let z = "a" + 1;
+let aa = "a" + (null as ?string);
+let bb = true + true;

@@ -33,9 +33,11 @@ add_library(jz STATIC
   src/jz_grammar.c
   src/jz_types.c
   src/jz_value.c
+  src/jz_value_json.c
   src/jz_vm.c)
 target_include_directories(jz PUBLIC include)
-target_link_libraries(jz PRIVATE yyjson)
+find_package(Threads REQUIRED)
+target_link_libraries(jz PRIVATE yyjson Threads::Threads)
 if(UNIX)
   target_link_libraries(jz PRIVATE m)
 endif()

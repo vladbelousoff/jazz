@@ -55,3 +55,7 @@ index(dict: [int: int], n: int) -> [int: int] {
 let table = index([:], 500);
 println(table[7 * 321]);
 println(table[1]);
+println(names);
+println([State.Idle, State.Running]);
+println(["b": [1.5, 2.0], "a": []]);
+println([true: "yes", false: "back\slash"]);

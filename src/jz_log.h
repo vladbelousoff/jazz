@@ -1,7 +1,6 @@
 #pragma once
 
 #include <stddef.h>
-#include <time.h>
 
 typedef enum
 {
@@ -10,16 +9,6 @@ typedef enum
   JZ_LOG_WRN,
   JZ_LOG_ERR,
 } jz_log_level;
-
-static inline const char*
-jz_timestamp(char* buf, size_t buf_size)
-{
-  time_t now = time(NULL);
-  struct tm* tmv = localtime(&now);
-  if (!tmv || strftime(buf, buf_size, "%H:%M:%S", tmv) == 0)
-    return "";
-  return buf;
-}
 
 static inline const char*
 jz_log_level_name(jz_log_level level)

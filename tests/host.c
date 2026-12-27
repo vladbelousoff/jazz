@@ -234,6 +234,7 @@ host_main(int argc, char** argv)
                              "let texture = loadTexture();\n"
                              "let same = [texture, texture];\n"
                              "expect(same[1].width() == 64);\n"
+                             "expect(texture.toString() == \"<Texture>\");\n"
                              "expect(twice([1, 2]) == [2, 4]);\n"),
               "handles and arrays");
   ok &= check(image.releases == 1, "the handle is released once");

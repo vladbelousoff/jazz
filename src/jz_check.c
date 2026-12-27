@@ -90,6 +90,8 @@ typedef struct
   size_t global_count;
   jz_hir_function* functions;
   size_t function_count;
+  const jz_hir_function* to_json;
+  const jz_hir_function* to_string;
   jz_pending_body* bodies;
   jz_pending_body** last_body;
   jz_struct_decl** last_struct;
@@ -820,10 +822,13 @@ jz_check_binary(jz_checker* checker, const jz_ast_node* node)
     }
   } else if (lhs->type != rhs->type
              || (lhs->type->kind != JZ_TYPE_INT
-                 && lhs->type->kind != JZ_TYPE_FLOAT)) {
-    jz_check_error(checker, op,
-                   "`%s` needs two ints or two floats, not %s and %s",
-                   spelling, lhs_text, rhs_text);
+                 && lhs->type->kind != JZ_TYPE_FLOAT
+                 && (kind != JZ_BINARY_ADD
+                     || lhs->type->kind != JZ_TYPE_STRING))) {
+    jz_check_error(checker, op, "`%s` needs two %s, not %s and %s", spelling,
+                   kind == JZ_BINARY_ADD ? "ints, two floats or two strings"
+                                         : "ints or two floats",
+                   lhs_text, rhs_text);
     return jz_expr_error(checker, op);
   }
 
@@ -1059,6 +1064,25 @@ jz_check_args(jz_checker* checker,
   return ok;
 }
 
+/* The methods that every value has. The members of a struct come first */
+static const jz_hir_function*
+jz_find_any_method(const jz_checker* checker,
+                   const jz_type* type,
+                   const jz_token* name)
+{
+  size_t field;
+  if (type->kind == JZ_TYPE_ERROR || type->kind == JZ_TYPE_VOID
+      || type->kind == JZ_TYPE_OPTIONAL
+      || (type->kind == JZ_TYPE_STRUCT
+          && jz_find_field(type->struct_info, name, &field))) {
+    return NULL;
+  }
+
+  return jz_ident_is(name, "toJson")   ? checker->to_json
+       : jz_ident_is(name, "toString") ? checker->to_string
+                                       : NULL;
+}
+
 static jz_expr*
 jz_check_call(jz_checker* checker, const jz_ast_node* node)
 {
@@ -1078,6 +1102,10 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
         function = method->function;
         self = object;
       }
+    }
+    if (!function) {
+      function = jz_find_any_method(checker, object->type, token);
+      self = function ? object : NULL;
     }
     if (!function) {
       size_t field;
@@ -1127,6 +1155,13 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
   expr->call.arg_count = count;
   if (self) {
     expr->call.args[0] = (jz_call_arg){.value = self, .slot = 0};
+  }
+
+  if (function == checker->to_json && jz_list_is_empty(&node->call.args)) {
+    jz_expr* compact =
+      jz_expr_new(checker, JZ_EXPR_NULL, token, &jz_type_null);
+    expr->call.args[1] = (jz_call_arg){.value = compact, .slot = 1};
+    return expr;
   }
 
   jz_check_args(checker, node, token, function, type,
@@ -1837,6 +1872,17 @@ jz_check_declare_struct(jz_checker* checker,
   checker->last_struct = &decl->next;
 }
 
+static const jz_type*
+jz_check_add_enum(jz_checker* checker, jz_enum_info* info)
+{
+  jz_enum_decl* decl = jz_check_new(checker, jz_enum_decl, 1);
+  decl->info = info;
+  decl->type = jz_check_require(checker, jz_type_enum(checker->types, info));
+  decl->next = checker->enums;
+  checker->enums = decl;
+  return decl->type;
+}
+
 static void
 jz_check_declare_enum(jz_checker* checker, const jz_ast_node* node)
 {
@@ -1867,11 +1913,7 @@ jz_check_declare_enum(jz_checker* checker, const jz_ast_node* node)
     info->members[info->member_count++] = jz_check_name(checker, child->token);
   }
 
-  jz_enum_decl* decl = jz_check_new(checker, jz_enum_decl, 1);
-  decl->info = info;
-  decl->type = jz_check_require(checker, jz_type_enum(checker->types, info));
-  decl->next = checker->enums;
-  checker->enums = decl;
+  jz_check_add_enum(checker, info);
 }
 
 static void
@@ -2176,20 +2218,58 @@ jz_check_impl(jz_checker* checker, const jz_ast_node* node)
   checker->self = NULL;
 }
 
-static void
-jz_check_declare_println(jz_checker* checker, const jz_token* token)
+static jz_hir_function*
+jz_check_declare_builtin(jz_checker* checker,
+                         const jz_token* token,
+                         const char* name,
+                         const jz_local* params,
+                         size_t param_count,
+                         const jz_type* result)
 {
-  static const jz_type* const params[] = {&jz_type_any};
-
-  jz_hir_function* function =
-    jz_check_add_function(checker, "println", token);
+  const jz_type** types = jz_check_new(checker, const jz_type*, param_count);
+  jz_hir_function* function = jz_check_add_function(checker, name, token);
   function->external = true;
   function->builtin = true;
-  function->params = jz_check_new(checker, jz_local, 1);
-  function->params[0] = (jz_local){.name = "value", .type = params[0]};
-  function->param_count = 1;
+  function->params = jz_check_new(checker, jz_local, param_count);
+  function->param_count = param_count;
+  for (size_t i = 0; i < param_count; ++i) {
+    function->params[i] = params[i];
+    types[i] = params[i].type;
+  }
+
   function->type = jz_check_require(
-    checker, jz_type_function(checker->types, params, 1, &jz_type_void));
+    checker, jz_type_function(checker->types, types, param_count, result));
+  return function;
+}
+
+static void
+jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
+{
+  const jz_local value = {.name = "value", .type = &jz_type_any};
+  jz_check_declare_builtin(checker, token, "print", &value, 1, &jz_type_void);
+  jz_check_declare_builtin(checker, token, "println", &value, 1,
+                           &jz_type_void);
+
+  jz_enum_info* info = jz_check_new_static(checker, jz_enum_info, 1);
+  info->name = "JsonIndent";
+  info->members = jz_check_new_static(checker, const char*, 2);
+  info->members[info->member_count++] = "TwoSpaces";
+  info->members[info->member_count++] = "FourSpaces";
+  const jz_type* indent = jz_check_add_enum(checker, info);
+
+  /* No name in a script has a dot, so only method calls can find it */
+  const jz_local params[] = {
+    {.name = "self", .type = &jz_type_any},
+    {
+      .name = "indent",
+      .type = jz_check_require(checker,
+                               jz_type_optional(checker->types, indent)),
+    },
+  };
+  checker->to_json = jz_check_declare_builtin(
+    checker, token, "any.toJson", params, 2, &jz_type_string);
+  checker->to_string = jz_check_declare_builtin(
+    checker, token, "any.toString", params, 1, &jz_type_string);
 }
 
 static void
@@ -2250,7 +2330,7 @@ jz_check_program(jz_checker* checker,
                  jz_hir_program* out)
 {
   const jz_token* start = jz_node_token(root);
-  jz_check_declare_println(checker, start);
+  jz_check_declare_builtins(checker, start);
 
   jz_list_entry* entry;
   jz_list_for_each(entry, &root->children) {
