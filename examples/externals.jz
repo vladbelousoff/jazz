@@ -1,0 +1,14 @@
+struct Player {
+  name: string,
+  hp: int = 100,
+}
+
+// Things implemented by the host
+external struct Texture;
+
+struct Texture impl {
+  external width() -> int;
+}
+
+external playSound(name: string);
+external loadPlayer(path: string) -> Player;

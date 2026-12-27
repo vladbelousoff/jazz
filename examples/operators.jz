@@ -1,0 +1,16 @@
+let x = 42.0;
+let y = 2;
+let paused = false;
+
+// Arithmetic
+let sum = 1 + 2 - 3;
+let product = 4 * 5 / 6 % 7;
+let grouped = (1 + 2) * -3;
+
+// Casts
+let ratio = y as float / x;
+
+// Comparison and logic
+let inRange = y >= 0 && y <= 10 || y == 42;
+let outside = y < 0 || y > 10;
+let running = !paused && y != 0;

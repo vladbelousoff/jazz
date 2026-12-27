@@ -1,0 +1,7 @@
+// Basic assignments
+let x = 42.0;
+let y = 2;
+let alive = true;
+let paused = false;
+let name = "Hero";
+let maxHealth = 100;

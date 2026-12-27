@@ -60,6 +60,7 @@ jazz_main(int argc, char* argv[])
 
   bool ok = jz_exec(input);
   free(input);
+
   return !ok;
 }
 

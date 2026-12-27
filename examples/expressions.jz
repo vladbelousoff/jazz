@@ -1,0 +1,93 @@
+// Everything the expressions below rely on
+struct Vec2 {
+  x: float,
+  y: float,
+}
+
+struct Player {
+  name: string,
+  hp: int = 100,
+  position: Vec2,
+}
+
+struct Vec2 impl {
+  dot(other: Vec2) -> float {
+    return self.x * other.x + self.y * other.y;
+  }
+
+  dist2(other: Vec2) -> float {
+    let dx = self.x - other.x;
+    let dy = self.y - other.y;
+    return dx * dx + dy * dy;
+  }
+}
+
+trait Damageable {
+  isAlive() -> bool;
+  damage(amount: int) -> Self;
+}
+
+struct Player impl Damageable {
+  isAlive() -> bool {
+    return self.hp > 0;
+  }
+
+  damage(amount: int) -> Self {
+    return Player { ..self, hp: self.hp - amount };
+  }
+}
+
+external loadPlayer(path: string) -> Player;
+
+move(player: Player, dx: float) -> Player {
+  return Player { ..player, position.x: player.position.x + dx };
+}
+
+apply(value: int, f: (int) -> int) -> int {
+  return f(value);
+}
+
+addFive(value: int) -> int {
+  return value + 5;
+}
+
+addTen(value: int) -> int {
+  return value + 10;
+}
+
+chooseAdder(big: bool) -> (int) -> int {
+  if big {
+    return addTen;
+  }
+  return addFive;
+}
+
+let x = 42.0;
+let y = 2;
+let paused = false;
+let maxHealth = 100;
+let ids = [1, 2, 3];
+let player = Player {
+  name: "Ada",
+  position: Vec2 { x: 2.0, y: 3.0 },
+};
+let moved = Player {
+  ..player,
+  position.x: player.position.x + 1.0,
+};
+let nobody = null as ?Player;
+
+// Complex expressions
+let distance = player.position.dist2(moved.position) * 0.5 + x;
+let nested = apply(apply(y + 1, addFive) * 2, chooseAdder(ids[0] > 3));
+let curried = chooseAdder(true)(addFive(y) * 2) % 7;
+let combined = apply(apply(y, addFive) * -y, addTen);
+let chained = move(player.damage(ids[1] * 10), -x / 2.0).damage(5).position.x;
+let fallback = (nobody ?? player).damage(5).hp - maxHealth / 4;
+let facing = Vec2 { x: 1.0, y: -0.5 }.dot(moved.position) >= 0.0;
+let scaled = -(moved.hp - addFive(y)) as float * x + player.position.x;
+let party = [player, ..[moved, nobody ?? loadPlayer("bob.save")]];
+let secondHp = [player, moved][y - 1].damage(amount: curried + 1).hp;
+let canFight = player.isAlive()
+  && !(paused || moved.damage(y * 10).hp < maxHealth / 2)
+  && (facing || distance <= x * x);

@@ -1,0 +1,36 @@
+struct Player {
+  name: string,
+  hp: int = 100,
+}
+
+let maxHealth = 100;
+let paused = false;
+
+// Conditions
+healthLabel(player: Player) -> string {
+  if player.hp <= 0 {
+    return "dead";
+  } else if player.hp < maxHealth {
+    return "hurt";
+  } else {
+    return "healthy";
+  }
+}
+
+// Loops
+printNames(names: [string]) {
+  if paused {
+    return;
+  }
+
+  for name in names {
+    if name == "" {
+      continue;
+    }
+    println(name);
+  }
+
+  while true {
+    break;
+  }
+}

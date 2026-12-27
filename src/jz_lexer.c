@@ -1,6 +1,5 @@
 #include "jz_lexer.h"
 
-#include "jz_list.h"
 #include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_token.h"
@@ -48,37 +47,26 @@ jz_is_ident_char(char c)
   return jz_is_ident_start(c) || jz_is_digit(c);
 }
 
-static inline jz_token*
-jz_token_new(jz_token_kind kind)
+static inline jz_token
+jz_token_make(jz_token_kind kind)
 {
-  jz_token* token = jz_malloc(sizeof(jz_token));
-  if (token) {
-    token->kind = kind;
-  }
+  return (jz_token){.kind = kind};
+}
 
+static inline jz_token
+jz_token_make_ident(const char* start, size_t length)
+{
+  jz_token token = jz_token_make(JZ_TOKEN_IDENT);
+  token.ident.start = start;
+  token.ident.length = length;
   return token;
 }
 
-static inline jz_token*
-jz_token_new_ident(const char* start, size_t length)
+static inline jz_token
+jz_token_make_keyword(jz_token_keyword keyword)
 {
-  jz_token* token = jz_token_new(JZ_TOKEN_IDENT);
-  if (token) {
-    token->ident.start = start;
-    token->ident.length = length;
-  }
-
-  return token;
-}
-
-static inline jz_token*
-jz_token_new_keyword(jz_token_keyword keyword)
-{
-  jz_token* token = jz_token_new(JZ_TOKEN_KEYWORD);
-  if (token) {
-    token->keyword = keyword;
-  }
-
+  jz_token token = jz_token_make(JZ_TOKEN_KEYWORD);
+  token.keyword = keyword;
   return token;
 }
 
@@ -96,12 +84,12 @@ jz_match_keyword(const char* start, size_t length)
   return JZ_TOKEN_KEYWORD_INVALID;
 }
 
-static inline jz_token*
-jz_token_new_number(const char* start, size_t length, bool is_float)
+static inline jz_token
+jz_token_make_number(const char* start, size_t length, bool is_float)
 {
   char buf[64];
   if (length >= sizeof(buf)) {
-    return NULL;
+    return jz_token_make(JZ_TOKEN_INVALID);
   }
 
   memcpy(buf, start, length);
@@ -113,36 +101,29 @@ jz_token_new_number(const char* start, size_t length, bool is_float)
   if (is_float) {
     float f32 = strtof(buf, &end);
     if (errno == ERANGE || end != buf + length) {
-      return NULL;
+      return jz_token_make(JZ_TOKEN_INVALID);
     }
 
-    jz_token* token = jz_token_new(JZ_TOKEN_NUMBER_F32);
-    if (token) {
-      token->f32 = f32;
-    }
+    jz_token token = jz_token_make(JZ_TOKEN_NUMBER_F32);
+    token.f32 = f32;
     return token;
   }
 
   long i32 = strtol(buf, &end, 10);
   if (errno == ERANGE || i32 > INT32_MAX || end != buf + length) {
-    return NULL;
+    return jz_token_make(JZ_TOKEN_INVALID);
   }
 
-  jz_token* token = jz_token_new(JZ_TOKEN_NUMBER_I32);
-  if (token) {
-    token->i32 = (int32_t)i32;
-  }
+  jz_token token = jz_token_make(JZ_TOKEN_NUMBER_I32);
+  token.i32 = (int32_t)i32;
   return token;
 }
 
-static inline jz_token*
-jz_token_new_punct(jz_token_punct punct)
+static inline jz_token
+jz_token_make_punct(jz_token_punct punct)
 {
-  jz_token* token = jz_token_new(JZ_TOKEN_PUNCT);
-  if (token) {
-    token->punct = punct;
-  }
-
+  jz_token token = jz_token_make(JZ_TOKEN_PUNCT);
+  token.punct = punct;
   return token;
 }
 
@@ -205,26 +186,28 @@ jz_is_not_quote(char c)
   return !jz_is_quote(c);
 }
 
-static inline jz_token*
-jz_token_new_string(const char* start, size_t length)
+static inline jz_token
+jz_token_make_string(const char* start, size_t length)
 {
-  jz_token* token = jz_token_new(JZ_TOKEN_STRING);
-  if (token) {
-    char* string = jz_malloc(length + 1);
-    strncpy(string, start, length);
-    string[length] = 0;
-    token->string = string;
+  char* string = jz_malloc(length + 1);
+  if (!string) {
+    return jz_token_make(JZ_TOKEN_INVALID);
   }
 
+  memcpy(string, start, length);
+  string[length] = 0;
+
+  jz_token token = jz_token_make(JZ_TOKEN_STRING);
+  token.string = string;
   return token;
 }
 
-static inline jz_token*
+static inline jz_token
 jz_lexer_scan(jz_lexer* lexer)
 {
   const char* cur = jz_lexer_cursor(lexer);
   if (!*cur) {
-    return jz_token_new(JZ_TOKEN_EOF);
+    return jz_token_make(JZ_TOKEN_EOF);
   }
 
   if (jz_is_ident_start(*cur)) {
@@ -232,9 +215,9 @@ jz_lexer_scan(jz_lexer* lexer)
     size_t length = jz_lexer_cursor(lexer) - cur;
     jz_token_keyword keyword = jz_match_keyword(cur, length);
     if (keyword != JZ_TOKEN_KEYWORD_INVALID) {
-      return jz_token_new_keyword(keyword);
+      return jz_token_make_keyword(keyword);
     }
-    return jz_token_new_ident(cur, length);
+    return jz_token_make_ident(cur, length);
   }
 
   if (jz_is_digit(cur[0]) || (cur[0] == '.' && jz_is_digit(cur[1]))) {
@@ -247,8 +230,8 @@ jz_lexer_scan(jz_lexer* lexer)
       jz_lexer_skip(lexer, jz_is_digit);
     }
     size_t length = jz_lexer_cursor(lexer) - cur;
-    jz_token* token = jz_token_new_number(cur, length, is_float);
-    if (!token) {
+    jz_token token = jz_token_make_number(cur, length, is_float);
+    if (token.kind == JZ_TOKEN_INVALID) {
       jz_log(JZ_LOG_ERR, "Invalid number literal at %zu:%zu (offset %zu)",
              lexer->line, lexer->column, lexer->offset);
     }
@@ -261,7 +244,7 @@ jz_lexer_scan(jz_lexer* lexer)
     for (size_t i = 0; i < punct_length; ++i) {
       jz_lexer_advance(lexer);
     }
-    return jz_token_new_punct(punct);
+    return jz_token_make_punct(punct);
   }
 
   if (jz_is_quote(*cur)) {
@@ -272,15 +255,15 @@ jz_lexer_scan(jz_lexer* lexer)
     if (!*jz_lexer_cursor(lexer)) {
       jz_log(JZ_LOG_ERR, "Unterminated string at %zu:%zu (offset %zu)",
              lexer->line, lexer->column, lexer->offset);
-      return NULL;
+      return jz_token_make(JZ_TOKEN_INVALID);
     }
     jz_lexer_advance(lexer);
-    return jz_token_new_string(start, length);
+    return jz_token_make_string(start, length);
   }
 
   jz_log(JZ_LOG_ERR, "Unexpected character at %zu:%zu (offset %zu)",
          lexer->line, lexer->column, lexer->offset);
-  return NULL;
+  return jz_token_make(JZ_TOKEN_INVALID);
 }
 
 static bool
@@ -300,7 +283,7 @@ jz_lexer_skip_comment(jz_lexer* lexer)
   return false;
 }
 
-static inline jz_token*
+static inline jz_token
 jz_lexer_next(jz_lexer* lexer)
 {
   do {
@@ -310,19 +293,34 @@ jz_lexer_next(jz_lexer* lexer)
   size_t line = lexer->line;
   size_t column = lexer->column;
 
-  jz_token* token = jz_lexer_scan(lexer);
-  if (token) {
-    token->line = line;
-    token->column = column;
-  }
-
+  jz_token token = jz_lexer_scan(lexer);
+  token.line = line;
+  token.column = column;
   return token;
 }
 
-bool
-jz_tokenize(jz_token_list* out, const char* input)
+static inline bool
+jz_token_array_reserve_one(jz_token_array* tokens)
 {
-  jz_list_init(&out->head);
+  if (tokens->count < tokens->capacity) {
+    return true;
+  }
+
+  size_t capacity = tokens->capacity ? tokens->capacity * 2 : 64;
+  jz_token* items = jz_realloc(tokens->items, capacity * sizeof(jz_token));
+  if (!items) {
+    return false;
+  }
+
+  tokens->items = items;
+  tokens->capacity = capacity;
+  return true;
+}
+
+bool
+jz_tokenize(jz_token_array* out, const char* input)
+{
+  *out = (jz_token_array){0};
 
   jz_lexer lexer = {
     .input = input,
@@ -331,16 +329,18 @@ jz_tokenize(jz_token_list* out, const char* input)
     .column = 1,
   };
 
-  for (;;) {
-    jz_token* token = jz_lexer_next(&lexer);
-    if (!token) {
-      jz_token_list_clear(out);
-      return false;
+  while (jz_token_array_reserve_one(out)) {
+    jz_token token = jz_lexer_next(&lexer);
+    if (token.kind == JZ_TOKEN_INVALID) {
+      break;
     }
 
-    jz_list_add_tail(&out->head, &token->link);
-    if (token->kind == JZ_TOKEN_EOF) {
+    out->items[out->count++] = token;
+    if (token.kind == JZ_TOKEN_EOF) {
       return true;
     }
   }
+
+  jz_token_array_clear(out);
+  return false;
 }

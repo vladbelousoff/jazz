@@ -3,8 +3,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "jz_list.h"
-
 typedef enum
 {
   JZ_TOKEN_INVALID,
@@ -50,6 +48,10 @@ typedef enum
   JZ_TOKEN_PUNCT_RBRACKET,
   JZ_TOKEN_PUNCT_LBRACE,
   JZ_TOKEN_PUNCT_RBRACE,
+  JZ_TOKEN_PUNCT_DOT_DOT,
+  JZ_TOKEN_PUNCT_ARROW,
+  JZ_TOKEN_PUNCT_QUESTION,
+  JZ_TOKEN_PUNCT_QUESTION_QUESTION,
 } jz_token_punct;
 
 size_t
@@ -65,6 +67,21 @@ typedef enum
   JZ_TOKEN_KEYWORD_STRUCT,
   JZ_TOKEN_KEYWORD_IMPL,
   JZ_TOKEN_KEYWORD_RETURN,
+  JZ_TOKEN_KEYWORD_IMPORT,
+  JZ_TOKEN_KEYWORD_ENUM,
+  JZ_TOKEN_KEYWORD_TRAIT,
+  JZ_TOKEN_KEYWORD_EXTERNAL,
+  JZ_TOKEN_KEYWORD_IF,
+  JZ_TOKEN_KEYWORD_ELSE,
+  JZ_TOKEN_KEYWORD_FOR,
+  JZ_TOKEN_KEYWORD_IN,
+  JZ_TOKEN_KEYWORD_WHILE,
+  JZ_TOKEN_KEYWORD_BREAK,
+  JZ_TOKEN_KEYWORD_CONTINUE,
+  JZ_TOKEN_KEYWORD_AS,
+  JZ_TOKEN_KEYWORD_TRUE,
+  JZ_TOKEN_KEYWORD_FALSE,
+  JZ_TOKEN_KEYWORD_NULL,
 } jz_token_keyword;
 
 size_t
@@ -75,7 +92,6 @@ jz_token_keyword_spelling(jz_token_keyword keyword);
 
 typedef struct
 {
-  jz_list_entry link;
   jz_token_kind kind;
   size_t line;
   size_t column;
@@ -96,11 +112,13 @@ typedef struct
 
 typedef struct
 {
-  jz_list_head head;
-} jz_token_list;
+  jz_token* items;
+  size_t count;
+  size_t capacity;
+} jz_token_array;
 
 const char*
 jz_token_format(const jz_token* token, char* buffer, size_t size);
 
 void
-jz_token_list_clear(jz_token_list* list);
+jz_token_array_clear(jz_token_array* tokens);

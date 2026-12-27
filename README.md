@@ -8,4 +8,5 @@ Jazz is a functional embedded scripting language. Its core design principles are
 - Strictly typed
 - One obvious way to accomplish each task
 - Designed primarily for efficient gameplay programming
-- Everything is written in pure C with no dependencies
+- Everything is written in pure C with a single third-party dependency:
+  [yyjson](https://github.com/ibireme/yyjson)

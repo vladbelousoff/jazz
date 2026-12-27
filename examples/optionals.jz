@@ -1,0 +1,14 @@
+struct Player {
+  name: string,
+  hp: int = 100,
+}
+
+findPlayer(name: string) -> ?Player {
+  return null;
+}
+
+let player = Player { name: "Ada" };
+
+// Optionals
+let nobody = findPlayer("Bob");
+let someone = nobody ?? player;

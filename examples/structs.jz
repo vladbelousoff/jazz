@@ -1,0 +1,36 @@
+// Structs
+struct Vec2 {
+  x: float,
+  y: float,
+}
+
+struct Player {
+  name: string,
+  hp: int = 100,
+  position: Vec2,
+}
+
+struct Marker {}
+
+// Methods
+struct Vec2 impl {
+  dot(other: Vec2) -> float {
+    return self.x * other.x + self.y * other.y;
+  }
+
+  dist2(other: Vec2) -> float {
+    let dx = self.x - other.x;
+    let dy = self.y - other.y;
+    return dx * dx + dy * dy;
+  }
+}
+
+// Struct literals, spread and nested field updates
+let player = Player {
+  name: "Ada",
+  position: Vec2 { x: 2.0, y: 3.0 },
+};
+let moved = Player {
+  ..player,
+  position.x: player.position.x + 1.0,
+};

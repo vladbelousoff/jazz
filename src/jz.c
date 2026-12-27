@@ -1,11 +1,11 @@
 #include "jz.h"
 
+#include "jz_arena.h"
+#include "jz_ast_json.h"
 #include "jz_lexer.h"
-#include "jz_list.h"
-#include "jz_log.h"
 #include "jz_memory.h"
+#include "jz_parser.h"
 #include "jz_token.h"
-#include "jz_util.h"
 
 static bool
 jz_core_init(void)
@@ -37,19 +37,16 @@ jz_main(int argc, char** argv, int (*main_fn)(int, char**))
 bool
 jz_exec(const char* input)
 {
-  jz_token_list tokens;
+  jz_token_array tokens;
   if (!jz_tokenize(&tokens, input)) {
     return false;
   }
 
-  jz_list_entry* entry;
-  jz_list_for_each(entry, &tokens.head) {
-    jz_token* token = jz_container_of(entry, jz_token, link);
-    char buffer[256];
-    jz_log(JZ_LOG_INF, "%s",
-           jz_token_format(token, buffer, sizeof(buffer)));
-  }
+  jz_arena arena = {0};
+  jz_ast_node* program = jz_parse(&arena, &tokens);
+  bool ok = program && jz_ast_json_write(stdout, program);
 
-  jz_token_list_clear(&tokens);
-  return true;
+  jz_arena_free(&arena);
+  jz_token_array_clear(&tokens);
+  return ok;
 }

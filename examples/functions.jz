@@ -1,0 +1,46 @@
+struct Vec2 {
+  x: float,
+  y: float,
+}
+
+struct Player {
+  name: string,
+  hp: int = 100,
+  position: Vec2,
+}
+
+let player = Player {
+  name: "Ada",
+  position: Vec2 { x: 2.0, y: 3.0 },
+};
+
+// Functions and calls
+move(player: Player, dx: float) -> Player {
+  return Player { ..player, position.x: player.position.x + dx };
+}
+
+let positional = move(player, 5.0);
+let named = move(dx: 5.0, player: player);
+
+// Function types
+apply(value: int, f: (int) -> int) -> int {
+  return f(value);
+}
+
+double(value: int) -> int {
+  return value * 2;
+}
+
+negate(value: int) -> int {
+  return -value;
+}
+
+choose(negative: bool) -> (int) -> int {
+  if negative {
+    return negate;
+  }
+  return double;
+}
+
+let doubled = apply(10, double);
+let negated = choose(true)(10);

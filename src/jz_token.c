@@ -37,6 +37,10 @@ static const char* const jz_token_punct_spellings[] = {
   [JZ_TOKEN_PUNCT_RBRACKET] = "]",
   [JZ_TOKEN_PUNCT_LBRACE] = "{",
   [JZ_TOKEN_PUNCT_RBRACE] = "}",
+  [JZ_TOKEN_PUNCT_DOT_DOT] = "..",
+  [JZ_TOKEN_PUNCT_ARROW] = "->",
+  [JZ_TOKEN_PUNCT_QUESTION] = "?",
+  [JZ_TOKEN_PUNCT_QUESTION_QUESTION] = "??",
 };
 
 size_t
@@ -57,6 +61,21 @@ static const char* const jz_token_keyword_spellings[] = {
   [JZ_TOKEN_KEYWORD_STRUCT] = "struct",
   [JZ_TOKEN_KEYWORD_IMPL] = "impl",
   [JZ_TOKEN_KEYWORD_RETURN] = "return",
+  [JZ_TOKEN_KEYWORD_IMPORT] = "import",
+  [JZ_TOKEN_KEYWORD_ENUM] = "enum",
+  [JZ_TOKEN_KEYWORD_TRAIT] = "trait",
+  [JZ_TOKEN_KEYWORD_EXTERNAL] = "external",
+  [JZ_TOKEN_KEYWORD_IF] = "if",
+  [JZ_TOKEN_KEYWORD_ELSE] = "else",
+  [JZ_TOKEN_KEYWORD_FOR] = "for",
+  [JZ_TOKEN_KEYWORD_IN] = "in",
+  [JZ_TOKEN_KEYWORD_WHILE] = "while",
+  [JZ_TOKEN_KEYWORD_BREAK] = "break",
+  [JZ_TOKEN_KEYWORD_CONTINUE] = "continue",
+  [JZ_TOKEN_KEYWORD_AS] = "as",
+  [JZ_TOKEN_KEYWORD_TRUE] = "true",
+  [JZ_TOKEN_KEYWORD_FALSE] = "false",
+  [JZ_TOKEN_KEYWORD_NULL] = "null",
 };
 
 size_t
@@ -123,16 +142,16 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
 }
 
 void
-jz_token_list_clear(jz_token_list* list)
+jz_token_array_clear(jz_token_array* tokens)
 {
-  jz_list_entry* entry;
-  jz_list_entry* safe;
-  jz_list_for_each_safe(entry, safe, &list->head) {
-    jz_token* token = jz_container_of(entry, jz_token, link);
-    jz_list_remove(&token->link);
-    if (token->kind == JZ_TOKEN_STRING) {
-      jz_free(token->string);
+  for (size_t i = 0; i < tokens->count; ++i) {
+    if (tokens->items[i].kind == JZ_TOKEN_STRING) {
+      jz_free(tokens->items[i].string);
     }
-    jz_free(token);
   }
+
+  if (tokens->items) {
+    jz_free(tokens->items);
+  }
+  *tokens = (jz_token_array){0};
 }

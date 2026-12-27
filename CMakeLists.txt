@@ -6,8 +6,16 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+include(FetchContent)
+FetchContent_Declare(yyjson
+  URL https://github.com/ibireme/yyjson/archive/refs/tags/0.13.0.tar.gz
+  URL_HASH SHA256=34e0f62a2bc11ab20d601e8ca1cc2b2079503aa45119a19133d89d19b94a0fae)
+FetchContent_MakeAvailable(yyjson)
+
 add_library(jz STATIC
   src/jz.c
+  src/jz_arena.c
+  src/jz_ast_json.c
   src/jz_lexer.c
   src/jz_log.c
   src/jz_memory.c
@@ -15,6 +23,7 @@ add_library(jz STATIC
   src/jz_parser.c
   src/jz_grammar.c)
 target_include_directories(jz PUBLIC include)
+target_link_libraries(jz PRIVATE yyjson)
 target_compile_definitions(jz PUBLIC JZ_DEBUG=$<CONFIG:Debug>)
 target_compile_definitions(jz PRIVATE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>)
 
