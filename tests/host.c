@@ -1,0 +1,279 @@
+#include "jz.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct
+{
+  int32_t width;
+  int releases;
+} texture;
+
+static bool
+load_player(jz_vm* vm,
+            const jz_value* args,
+            size_t arg_count,
+            jz_value* result,
+            void* user)
+{
+  (void)user;
+  const char* path;
+  if (arg_count != 1 || !jz_get_string(args[0], &path, NULL)) {
+    jz_vm_error(vm, "A path is needed");
+    return false;
+  }
+
+  jz_value name;
+  jz_value position;
+  return jz_new_struct(vm, "Player", result)
+      && jz_new_struct(vm, "Vec2", &position)
+      && jz_struct_set(&position, "x", jz_float(1.0f))
+      && jz_struct_set(&position, "y", jz_float(2.0f))
+      && jz_struct_set(result, "position", position)
+      && jz_new_string(path, strlen(path), &name)
+      && jz_struct_set(result, "name", name)
+      && jz_struct_set(result, "hp", jz_int(50));
+}
+
+static bool
+load_nobody(jz_vm* vm,
+            const jz_value* args,
+            size_t arg_count,
+            jz_value* result,
+            void* user)
+{
+  (void)args;
+  (void)arg_count;
+  (void)user;
+  return jz_new_struct(vm, "Player", result);
+}
+
+static void
+texture_release(void* pointer)
+{
+  ++((texture*)pointer)->releases;
+}
+
+static bool
+texture_load(jz_vm* vm,
+             const jz_value* args,
+             size_t arg_count,
+             jz_value* result,
+             void* user)
+{
+  (void)args;
+  (void)arg_count;
+  return jz_new_handle(vm, "Texture", user, texture_release, result);
+}
+
+static bool
+texture_width(jz_vm* vm,
+              const jz_value* args,
+              size_t arg_count,
+              jz_value* result,
+              void* user)
+{
+  (void)vm;
+  (void)user;
+  void* pointer;
+  if (arg_count != 1 || !jz_get_handle(args[0], "Texture", &pointer)) {
+    return false;
+  }
+
+  *result = jz_int(((texture*)pointer)->width);
+  return true;
+}
+
+static bool
+twice(jz_vm* vm,
+      const jz_value* args,
+      size_t arg_count,
+      jz_value* result,
+      void* user)
+{
+  (void)vm;
+  (void)user;
+  size_t length;
+  if (arg_count != 1 || !jz_get_length(args[0], &length)
+      || !jz_new_array(result)) {
+    return false;
+  }
+
+  for (size_t i = 0; i < length; ++i) {
+    jz_value item;
+    int32_t number;
+    if (!jz_get_item(args[0], i, &item) || !jz_get_int(item, &number)
+        || !jz_array_push(result, jz_int(number * 2))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+static bool
+describe(jz_vm* vm,
+         const jz_value* args,
+         size_t arg_count,
+         jz_value* result,
+         void* user)
+{
+  (void)vm;
+  (void)user;
+  const char* kind = "other";
+  const char* text;
+  int32_t number;
+  size_t length;
+  jz_value hp;
+  if (arg_count != 1) {
+    return false;
+  }
+
+  if (jz_is_null(args[0])) {
+    kind = "null";
+  } else if (jz_get_int(args[0], &number)) {
+    kind = "int";
+  } else if (jz_get_string(args[0], &text, NULL)) {
+    kind = "string";
+  } else if (jz_get_length(args[0], &length)) {
+    kind = "array";
+  } else if (jz_get_field(args[0], "hp", &hp)) {
+    kind = "player";
+  }
+
+  return jz_new_string(kind, strlen(kind), result);
+}
+
+static bool
+expect(jz_vm* vm,
+       const jz_value* args,
+       size_t arg_count,
+       jz_value* result,
+       void* user)
+{
+  (void)result;
+  bool ok;
+  if (arg_count != 1 || !jz_get_bool(args[0], &ok) || !ok) {
+    jz_vm_error(vm, "The expectation failed");
+    return false;
+  }
+
+  ++*(int*)user;
+  return true;
+}
+
+static bool
+check(bool ok, const char* what)
+{
+  if (!ok) {
+    fprintf(stderr, "Failed: %s\n", what);
+  }
+
+  return ok;
+}
+
+static char*
+read_file(const char* path)
+{
+  FILE* file = fopen(path, "rb");
+  char* text = calloc(1, 1 << 16);
+  if (file && text) {
+    fread(text, 1, (1 << 16) - 1, file);
+  }
+  if (file) {
+    fclose(file);
+  }
+
+  return text;
+}
+
+static int
+host_main(int argc, char** argv)
+{
+  jz_vm* vm = jz_vm_new();
+  char* example = argc > 1 ? read_file(argv[1]) : NULL;
+  if (!vm || !example) {
+    return 1;
+  }
+
+  texture image = {.width = 64};
+  int expectations = 0;
+  bool ok = jz_vm_register(vm, "loadPlayer", load_player, NULL)
+         && jz_vm_register(vm, "loadTexture", texture_load, &image)
+         && jz_vm_register(vm, "Texture.width", texture_width, NULL)
+         && jz_vm_register(vm, "twice", twice, NULL)
+         && jz_vm_register(vm, "expect", expect, &expectations);
+
+  size_t length = strlen(example);
+  snprintf(example + length, (1 << 16) - length, "%s",
+           "external expect(ok: bool);\n"
+           "expect(distance == 42.5);\n"
+           "expect(nested == 21);\n"
+           "expect(curried == 3);\n"
+           "expect(combined == -4);\n"
+           "expect(chained == -19.0);\n"
+           "expect(fallback == 70);\n"
+           "expect(facing);\n"
+           "expect(scaled == -3904.0);\n"
+           "expect(party[1] == moved);\n"
+           "expect(party[2].name == \"bob.save\");\n"
+           "expect(secondHp == 96);\n"
+           "expect(canFight);\n"
+           "expect(loadPlayer(\"bob\").name == \"bob\");\n");
+  ok &= check(jz_vm_exec(vm, example), "expressions.jz");
+  ok &= check(expectations == 13, "every expectation runs");
+
+  ok &= check(jz_vm_exec(vm, "external struct Texture;\n"
+                             "struct Texture impl {\n"
+                             "  external width() -> int;\n"
+                             "}\n"
+                             "external loadTexture() -> Texture;\n"
+                             "external twice(items: [int]) -> [int];\n"
+                             "external expect(ok: bool);\n"
+                             "let texture = loadTexture();\n"
+                             "let same = [texture, texture];\n"
+                             "expect(same[1].width() == 64);\n"
+                             "expect(twice([1, 2]) == [2, 4]);\n"),
+              "handles and arrays");
+  ok &= check(image.releases == 1, "the handle is released once");
+
+  ok &= jz_vm_register(vm, "describe", describe, NULL)
+     && jz_vm_register(vm, "describeAll", describe, NULL);
+  ok &= check(jz_vm_exec(vm, "struct Player { hp: int = 100 }\n"
+                             "external describe(value: any) -> string;\n"
+                             "external describeAll(items: [any]) -> string;\n"
+                             "external expect(ok: bool);\n"
+                             "expect(describe(null) == \"null\");\n"
+                             "expect(describe(1) == \"int\");\n"
+                             "expect(describe(value: \"a\") == \"string\");\n"
+                             "expect(describe([[1]]) == \"array\");\n"
+                             "expect(describe(Player {}) == \"player\");\n"
+                             "expect(describe(1.5) == \"other\");\n"
+                             "expect(describeAll([1, 2]) == \"array\");\n"
+                             "expect(describeAll([\"a\"]) == \"array\");\n"
+                             "expect(describeAll([]) == \"array\");\n"
+                             "let f = describe;\n"
+                             "expect(f(1) == \"int\");\n"),
+              "any");
+
+  const char* wrong = "struct Player { name: string }\n"
+                      "external loadPlayer(path: string) -> Player;\n"
+                      "loadPlayer(\"bob\");\n";
+  ok &= check(!jz_vm_exec(vm, wrong), "missing structs are reported");
+  ok &= jz_vm_register(vm, "loadPlayer", load_nobody, NULL);
+  ok &= check(!jz_vm_exec(vm, wrong), "missing fields are reported");
+  ok &= check(!jz_vm_exec(vm, "external expect(ok: int);\nexpect(1);\n"),
+              "wrong argument types are reported");
+  ok &= check(jz_vm_exec(vm, "let x = 1;"), "the machine still works");
+
+  free(example);
+  jz_vm_free(vm);
+  return !ok;
+}
+
+int
+main(int argc, char** argv)
+{
+  return jz_main(argc, argv, host_main);
+}

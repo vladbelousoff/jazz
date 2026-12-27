@@ -1,0 +1,194 @@
+#pragma once
+
+#include "jz_types.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/*
+ * The checked program: names are resolved, every expression has a type, and
+ * named arguments, methods and defaults are ordinary calls. The checker builds
+ * it from the syntax tree, the compiler turns it into bytecode.
+ */
+
+typedef struct jz_expr jz_expr;
+typedef struct jz_stmt jz_stmt;
+typedef struct jz_hir_function jz_hir_function;
+
+typedef struct
+{
+  const char* name;
+  const jz_type* type;
+  uint32_t use_count;
+  /* The rest belongs to the compiler */
+  uint32_t uses_left;
+  uint32_t borrow_count;
+  uint8_t reg;
+  int loop_depth;
+} jz_local;
+
+typedef enum
+{
+  JZ_EXPR_ERROR,
+  JZ_EXPR_NULL,
+  JZ_EXPR_BOOL,
+  JZ_EXPR_INT,
+  JZ_EXPR_FLOAT,
+  JZ_EXPR_STRING,
+  JZ_EXPR_ENUM,
+  JZ_EXPR_FUNCTION,
+  JZ_EXPR_LOCAL,
+  JZ_EXPR_GLOBAL,
+  JZ_EXPR_NOT,
+  JZ_EXPR_NEGATE,
+  JZ_EXPR_CONVERT,
+  JZ_EXPR_BINARY,
+  JZ_EXPR_AND,
+  JZ_EXPR_OR,
+  JZ_EXPR_COALESCE,
+  JZ_EXPR_FIELD,
+  JZ_EXPR_INDEX,
+  JZ_EXPR_CALL,
+  JZ_EXPR_STRUCT,
+  JZ_EXPR_ARRAY,
+  JZ_EXPR_DICT,
+} jz_expr_kind;
+
+typedef enum
+{
+  JZ_BINARY_ADD,
+  JZ_BINARY_SUB,
+  JZ_BINARY_MUL,
+  JZ_BINARY_DIV,
+  JZ_BINARY_MOD,
+  JZ_BINARY_EQ,
+  JZ_BINARY_NE,
+  JZ_BINARY_LT,
+  JZ_BINARY_LE,
+  JZ_BINARY_GT,
+  JZ_BINARY_GE,
+} jz_binary_op;
+
+/* Listed in the order they are evaluated */
+typedef struct
+{
+  jz_expr* value;
+  size_t slot;
+} jz_call_arg;
+
+typedef struct
+{
+  const uint8_t* path; /* Field indices, more than one for nested fields */
+  size_t path_length;
+  jz_expr* value;
+} jz_field_init;
+
+typedef struct
+{
+  bool spread;
+  jz_expr* key;
+  jz_expr* value;
+} jz_collection_item;
+
+struct jz_expr
+{
+  jz_expr_kind kind;
+  uint32_t line;
+  const jz_type* type;
+  union
+  {
+    bool boolean;
+    int32_t i32;
+    float f32;
+    const char* string;
+    size_t member;
+    const jz_hir_function* function;
+    jz_local* local;
+    size_t global;
+    jz_expr* operand;
+    struct
+    {
+      jz_binary_op op;
+      jz_expr* lhs;
+      jz_expr* rhs;
+    } binary; /* Also for and, or, and coalesce */
+    struct
+    {
+      jz_expr* object;
+      size_t field;
+    } field;
+    struct
+    {
+      jz_expr* object;
+      jz_expr* index;
+    } index;
+    struct
+    {
+      const jz_hir_function* function; /* NULL to call the callee */
+      jz_expr* callee;
+      jz_call_arg* args;
+      size_t arg_count;
+    } call;
+    struct
+    {
+      jz_expr* base;
+      jz_field_init* inits;
+      size_t init_count;
+    } structure;
+    struct
+    {
+      jz_collection_item* items;
+      size_t item_count;
+    } collection;
+  };
+};
+
+typedef enum
+{
+  JZ_STMT_EXPRESSION,
+  JZ_STMT_LET_LOCAL,
+  JZ_STMT_LET_GLOBAL,
+  JZ_STMT_RETURN,
+  JZ_STMT_IF,
+  JZ_STMT_WHILE,
+  JZ_STMT_FOR,
+  JZ_STMT_BREAK,
+  JZ_STMT_CONTINUE,
+} jz_stmt_kind;
+
+struct jz_stmt
+{
+  jz_stmt_kind kind;
+  uint32_t line;
+  jz_stmt* next;
+  jz_expr* value; /* The condition or the array for if, while and for */
+  union
+  {
+    jz_local* local;
+    size_t global;
+  };
+  jz_stmt* body;
+  jz_stmt* otherwise;
+};
+
+struct jz_hir_function
+{
+  const char* name;
+  size_t index;
+  uint32_t line;
+  bool external;
+  bool builtin;
+  const jz_type* type;
+  jz_local* params;
+  size_t param_count;
+  jz_stmt* body;
+  jz_hir_function* next;
+};
+
+typedef struct
+{
+  jz_hir_function* functions;
+  size_t function_count;
+  const jz_hir_function* main;
+} jz_hir_program;

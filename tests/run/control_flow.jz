@@ -1,0 +1,81 @@
+label(n: int) -> string {
+  if n < 0 {
+    return "negative";
+  } else if n == 0 {
+    return "zero";
+  } else {
+    return "positive";
+  }
+}
+
+find(names: [string], wanted: string) -> int {
+  let start = [0, 1, 2, 3];
+  for i in start {
+    let name = names[i];
+    if name == "skip" {
+      continue;
+    }
+    if name == wanted {
+      return i;
+    }
+    println(name);
+  }
+  return -1;
+}
+
+firstBig(rows: [[int]]) -> ?int {
+  for row in rows {
+    for n in row {
+      if n < 0 {
+        break;
+      }
+      if n > 10 {
+        return n;
+      }
+    }
+  }
+  return null;
+}
+
+forever() -> string {
+  while true {
+    let text = "once";
+    for c in ["x", "y"] {
+      if c == "y" {
+        break;
+      }
+      println(c);
+    }
+    return text;
+  }
+}
+
+println(label(-1));
+println(label(0));
+println(label(1));
+println(find(["a", "skip", "b", "c"], "b"));
+println(firstBig([[1, -1, 50], [2, 20]]));
+println(firstBig([[1]]));
+println(forever());
+
+while true {
+  let local = ["temporary"];
+  if local == ["temporary"] {
+    println(local);
+    break;
+  }
+}
+
+let outer = 1;
+for item in [1, 2] {
+  let outer = item * 10;
+  if true {
+    let outer = outer + 1;
+    println(outer);
+  }
+}
+println(outer);
+
+for unused in [] as [int] {
+  println(unused);
+}

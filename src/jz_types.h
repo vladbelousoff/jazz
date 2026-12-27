@@ -1,0 +1,130 @@
+#pragma once
+
+#include "jz_arena.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct jz_type jz_type;
+
+typedef struct
+{
+  const char* name;
+  size_t index;
+  bool external;
+  size_t field_count;
+  const char** field_names;
+  const jz_type** field_types;
+} jz_struct_info;
+
+typedef struct
+{
+  const char* name;
+  size_t member_count;
+  const char** members;
+} jz_enum_info;
+
+typedef enum
+{
+  JZ_TYPE_ERROR, /* Already reported, so it fits everywhere */
+  JZ_TYPE_VOID,
+  JZ_TYPE_ANY,
+  JZ_TYPE_NULL,
+  JZ_TYPE_BOOL,
+  JZ_TYPE_INT,
+  JZ_TYPE_FLOAT,
+  JZ_TYPE_STRING,
+  JZ_TYPE_EMPTY_ARRAY,
+  JZ_TYPE_EMPTY_DICT,
+  JZ_TYPE_ARRAY,
+  JZ_TYPE_DICT,
+  JZ_TYPE_OPTIONAL,
+  JZ_TYPE_FUNCTION,
+  JZ_TYPE_STRUCT,
+  JZ_TYPE_ENUM,
+} jz_type_kind;
+
+struct jz_type
+{
+  jz_type_kind kind;
+  const jz_type* next;
+  union
+  {
+    const jz_type* element;
+    struct
+    {
+      const jz_type* key;
+      const jz_type* value;
+    } dict;
+    struct
+    {
+      const jz_type* const* params;
+      size_t param_count;
+      const jz_type* result;
+    } function;
+    const jz_struct_info* struct_info;
+    const jz_enum_info* enum_info;
+  };
+};
+
+extern const jz_type jz_type_error;
+extern const jz_type jz_type_void;
+extern const jz_type jz_type_any;
+extern const jz_type jz_type_null;
+extern const jz_type jz_type_bool;
+extern const jz_type jz_type_int;
+extern const jz_type jz_type_float;
+extern const jz_type jz_type_string;
+extern const jz_type jz_type_empty_array;
+extern const jz_type jz_type_empty_dict;
+
+/*
+ * Equal types are the same pointer. Everything below that takes a table
+ * returns NULL when it runs out of memory.
+ */
+typedef struct
+{
+  jz_arena* arena;
+  const jz_type* types;
+} jz_type_table;
+
+const jz_type*
+jz_type_array(jz_type_table* table, const jz_type* element);
+
+const jz_type*
+jz_type_dict(jz_type_table* table, const jz_type* key, const jz_type* value);
+
+const jz_type*
+jz_type_optional(jz_type_table* table, const jz_type* element);
+
+const jz_type*
+jz_type_function(jz_type_table* table,
+                 const jz_type* const* params,
+                 size_t param_count,
+                 const jz_type* result);
+
+const jz_type*
+jz_type_struct(jz_type_table* table, const jz_struct_info* info);
+
+const jz_type*
+jz_type_enum(jz_type_table* table, const jz_enum_info* info);
+
+/* Values are immutable, so arrays and dictionaries are covariant */
+bool
+jz_type_assignable(const jz_type* from, const jz_type* to);
+
+bool
+jz_type_join(jz_type_table* table,
+             const jz_type* a,
+             const jz_type* b,
+             const jz_type** out);
+
+bool
+jz_type_is_known(const jz_type* type);
+
+bool
+jz_type_is_counted(const jz_type* type);
+
+const char*
+jz_type_format(const jz_type* type, char* buffer, size_t size);

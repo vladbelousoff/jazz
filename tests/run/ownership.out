@@ -1,0 +1,10 @@
+[Box { items: [1] }, Box { items: [1, 9] }, Box { items: [1] }]
+false
+true
+Box { items: [1, 9] }
+Box { items: [1, 9] }
+Box { items: [1, 9] }
+Box { items: [1] }
+Box { items: [1, 9] }
+Box { items: [1] }
+Box { items: [1] }

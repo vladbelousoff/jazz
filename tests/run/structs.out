@@ -1,0 +1,10 @@
+Player { name: "Ada", hp: 100, position: Vec2 { x: 0.0, y: -1.5 }, tag: null }
+Player { name: "Eve", hp: 85, position: Vec2 { x: 2.0, y: -1.5 }, tag: "Ada" }
+Player { name: "Ada", hp: 100, position: Vec2 { x: 0.0, y: -1.5 }, tag: null }
+true
+false
+Player { name: "Ada", hp: 1, position: Vec2 { x: 1.0, y: 2.0 }, tag: null }
+Player { name: "Bob", hp: 100, position: Vec2 { x: 7.0, y: -1.5 }, tag: null }
+Marker {}
+Node { value: 1, next: Node { value: 2, next: null } }
+42

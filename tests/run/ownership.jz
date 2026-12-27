@@ -1,0 +1,51 @@
+struct Box {
+  items: [int],
+}
+
+same(a: Box, b: Box) -> bool {
+  return a == b;
+}
+
+keep(box: Box) -> Box {
+  return box;
+}
+
+grow(box: Box) -> Box {
+  return Box { ..box, items: [..box.items, 9] };
+}
+
+both(box: Box) -> [Box] {
+  return [box, grow(box), box];
+}
+
+compare(box: Box) -> bool {
+  return box == grow(box);
+}
+
+nested(box: Box, more: bool) -> Box {
+  if more {
+    return grow(box);
+  }
+  let copy = box;
+  for i in [1, 2] {
+    let grown = grow(copy);
+    println(grown);
+  }
+  return copy;
+}
+
+choose(box: ?Box, other: Box) -> Box {
+  return box ?? grow(other);
+}
+
+let box = Box { items: [1] };
+println(both(box));
+println(compare(box));
+println(same(box, keep(box)));
+println(nested(box, true));
+println(nested(box, false));
+println(choose(null, box));
+println(choose(box, box));
+println(box);
+grow(box);
+["unused", "values"];

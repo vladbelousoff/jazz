@@ -47,7 +47,10 @@ jz_memory_block_size(size_t size, size_t* out)
 }
 
 static inline void
-jz_memory_track(jz_memory_header* header, const char* file, size_t line, size_t size)
+jz_memory_track(jz_memory_header* header,
+                const char* file,
+                size_t line,
+                size_t size)
 {
   header->file = file;
   header->line = line;

@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static char*
 jazz_read_file(const char* path)
@@ -48,17 +49,34 @@ fail:
 static int
 jazz_main(int argc, char* argv[])
 {
-  if (argc < 2) {
-    fprintf(stderr, "Usage: %s <file>\n", jz_path_basename(argv[0]));
+  bool (*run)(const char*) = jz_exec;
+  const char* path = NULL;
+  bool valid = true;
+
+  for (int i = 1; i < argc; ++i) {
+    if (strcmp(argv[i], "--ast") == 0) {
+      run = jz_dump_ast;
+    } else if (strcmp(argv[i], "--bytecode") == 0) {
+      run = jz_dump_bytecode;
+    } else if (argv[i][0] == '-' || path) {
+      valid = false;
+    } else {
+      path = argv[i];
+    }
+  }
+
+  if (!valid || !path) {
+    fprintf(stderr, "Usage: %s [--ast | --bytecode] <file>\n",
+            jz_path_basename(argv[0]));
     return 1;
   }
 
-  char* input = jazz_read_file(argv[1]);
+  char* input = jazz_read_file(path);
   if (!input) {
     return 1;
   }
 
-  bool ok = jz_exec(input);
+  bool ok = run(input);
   free(input);
 
   return !ok;

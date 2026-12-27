@@ -1,0 +1,6 @@
+show() {
+  println(name);
+}
+
+show();
+let name = "late";

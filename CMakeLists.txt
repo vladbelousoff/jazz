@@ -6,6 +6,11 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Give extracted files the time of extraction, so a changed URL rebuilds them
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
+
 include(FetchContent)
 FetchContent_Declare(yyjson
   URL https://github.com/ibireme/yyjson/archive/refs/tags/0.13.0.tar.gz
@@ -16,17 +21,32 @@ add_library(jz STATIC
   src/jz.c
   src/jz_arena.c
   src/jz_ast_json.c
+  src/jz_bytecode.c
+  src/jz_check.c
+  src/jz_compile.c
+  src/jz_host.c
   src/jz_lexer.c
   src/jz_log.c
   src/jz_memory.c
   src/jz_token.c
   src/jz_parser.c
-  src/jz_grammar.c)
+  src/jz_grammar.c
+  src/jz_types.c
+  src/jz_value.c
+  src/jz_vm.c)
 target_include_directories(jz PUBLIC include)
 target_link_libraries(jz PRIVATE yyjson)
+if(UNIX)
+  target_link_libraries(jz PRIVATE m)
+endif()
 target_compile_definitions(jz PUBLIC JZ_DEBUG=$<CONFIG:Debug>)
 target_compile_definitions(jz PRIVATE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>)
 
 add_executable(jazz jazz.c)
 target_link_libraries(jazz PRIVATE jz)
 
+
+if(PROJECT_IS_TOP_LEVEL)
+  enable_testing()
+  add_subdirectory(tests)
+endif()

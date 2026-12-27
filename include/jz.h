@@ -1,9 +1,135 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 int
 jz_main(int argc, char** argv, int (*main_fn)(int, char**));
 
 bool
 jz_exec(const char* input);
+
+bool
+jz_dump_ast(const char* input);
+
+bool
+jz_dump_bytecode(const char* input);
+
+typedef struct
+{
+  uint32_t tag;
+  uint32_t index;
+  union
+  {
+    bool boolean;
+    int32_t i32;
+    float f32;
+    void* object;
+    const void* info;
+  };
+} jz_value;
+
+typedef struct jz_vm jz_vm;
+
+/*
+ * Implements an `external` function. The arguments are borrowed, and for a
+ * method the first one is `self`. Their types come from the declaration in
+ * the script, so check what the jz_get functions return. The result starts
+ * as null and must match the declared type. Return false to stop the program.
+ */
+typedef bool (*jz_external_fn)(jz_vm* vm,
+                               const jz_value* args,
+                               size_t arg_count,
+                               jz_value* result,
+                               void* user);
+
+jz_vm*
+jz_vm_new(void);
+
+void
+jz_vm_free(jz_vm* vm);
+
+/* Methods are named after their struct, for example "Texture.width" */
+bool
+jz_vm_register(jz_vm* vm, const char* name, jz_external_fn fn, void* user);
+
+bool
+jz_vm_exec(jz_vm* vm, const char* input);
+
+void
+jz_vm_error(jz_vm* vm, const char* fmt, ...);
+
+jz_value
+jz_null(void);
+
+jz_value
+jz_bool(bool value);
+
+jz_value
+jz_int(int32_t value);
+
+jz_value
+jz_float(float value);
+
+/*
+ * Values that do. Each function returns false when it runs out of memory, or
+ * when the running program has no such struct.
+ */
+bool
+jz_new_string(const char* text, size_t length, jz_value* out);
+
+bool
+jz_new_array(jz_value* out);
+
+/* The host must set every field, defaults do not apply */
+bool
+jz_new_struct(jz_vm* vm, const char* name, jz_value* out);
+
+bool
+jz_new_handle(jz_vm* vm,
+              const char* name,
+              void* pointer,
+              void (*release)(void* pointer),
+              jz_value* out);
+
+/* These take over the value, even when they fail */
+bool
+jz_array_push(jz_value* array, jz_value value);
+
+bool
+jz_struct_set(jz_value* target, const char* field, jz_value value);
+
+bool
+jz_is_null(jz_value value);
+
+/* These return false when the value is something else. Results are borrowed */
+bool
+jz_get_bool(jz_value value, bool* out);
+
+bool
+jz_get_int(jz_value value, int32_t* out);
+
+bool
+jz_get_float(jz_value value, float* out);
+
+bool
+jz_get_string(jz_value value, const char** text, size_t* length);
+
+bool
+jz_get_handle(jz_value value, const char* name, void** out);
+
+bool
+jz_get_field(jz_value value, const char* field, jz_value* out);
+
+bool
+jz_get_length(jz_value array, size_t* out);
+
+bool
+jz_get_item(jz_value array, size_t index, jz_value* out);
+
+jz_value
+jz_retain(jz_value value);
+
+void
+jz_release(jz_value value);

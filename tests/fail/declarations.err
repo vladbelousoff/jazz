@@ -1,0 +1,10 @@
+Error at 2:13: The default must be int, not string
+Error at 3:3: The field `hp` is already declared
+Error at 4:9: Unknown type `Unknown`
+Error at 7:8: The type `Player` is already declared
+Error at 14:20: `Player` doesn't implement `isAlive` of `Alive`
+Error at 14:20: The signature of `Player.heal` doesn't match the trait `Alive`
+Error at 14:20: The trait `Alive` has no method `extra`
+Error at 23:8: Unknown struct `Missing`
+Error at 25:12: The trait `Alive` can't be used as a type yet
+Error at 28:1: The function `use` is already declared

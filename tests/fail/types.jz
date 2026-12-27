@@ -1,0 +1,44 @@
+struct Vec2 {
+  x: float,
+  y: float,
+}
+
+external struct Texture;
+
+enum State {
+  Idle,
+}
+
+add(a: int, b: int) -> int {
+  return a + b;
+}
+
+nothing() {
+}
+
+let a = 1 + 2.0;
+let b = "a" + "b";
+let c = !1;
+let d = [1, "two"];
+let e = null;
+let f = [];
+let g = add(1);
+let h = add(1, "2");
+let i = add(a: 1, c: 2);
+let j = Vec2 { x: 1.0 };
+let k = Vec2 { x: 1.0, y: 2.0, z: 3.0 };
+let l = Vec2 { x: 1, y: 2.0 };
+let m = (null as ?Vec2).x;
+let n = State.Missing;
+let o = unknown;
+let p = nothing();
+let q = "1" as int;
+let r = 5 ?? 6;
+let s = Texture {};
+let t = 1;
+let t = 2;
+let u = add.x;
+let v = 1();
+let w = Vec2 { x: 1.0, y: 2.0 }.length();
+let x = [1.5: 1];
+let y = Vec2 { x: 1.0, x: 2.0, y: 2.0 };

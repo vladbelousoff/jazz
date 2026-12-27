@@ -1,0 +1,22 @@
+struct Player {
+  hp: int = 100,
+}
+
+trait Damageable {
+  isAlive() -> bool;
+  damage(amount: int) -> Self;
+}
+
+struct Player impl Damageable {
+  damage(amount: int) -> Player {
+    return Player { hp: self.hp - amount };
+  }
+
+  isAlive() -> bool {
+    return self.hp > 0;
+  }
+}
+
+let player = Player {};
+println(player.damage(10).isAlive());
+println(player.damage(amount: 100).isAlive());

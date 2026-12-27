@@ -1,0 +1,57 @@
+enum State {
+  Idle,
+  Running,
+}
+
+let ids = [1, 2, 3];
+let more = [..ids, 4, ..ids];
+println(more);
+println(ids);
+println([..ids, ..ids] == [1, 2, 3, 1, 2, 3]);
+println([] as [int]);
+println([1, null, 3]);
+println([[], [1]]);
+println(ids[0] + more[3]);
+
+let scores = ["Ada": 10, "Bob": 20];
+let changed = [..scores, "Eve": 15, "Ada": 11];
+println(scores);
+println(changed);
+println(scores["Zed"]);
+println(scores["Zed"] ?? 0);
+println((scores["Bob"] ?? 0) + 1);
+println([..scores] == ["Bob": 20, "Ada": 10]);
+println([:] as [string: int]);
+
+let names = [State.Idle: "idle", State.Running: "running"];
+println(names[State.Running] ?? "?");
+println(State.Running);
+println(State.Idle == State.Running);
+println([true: 1, false: 0][false]);
+
+grow(items: [int], n: int) -> [int] {
+  if n == 0 {
+    return items;
+  }
+  return grow([..items, n], n - 1);
+}
+
+sum(items: [int], i: int, total: int) -> int {
+  if i < 0 {
+    return total;
+  }
+  return sum(items, i - 1, total + items[i]);
+}
+
+println(sum(grow([], 1000), 999, 0));
+
+index(dict: [int: int], n: int) -> [int: int] {
+  if n == 0 {
+    return dict;
+  }
+  return index([..dict, n * 7: n], n - 1);
+}
+
+let table = index([:], 500);
+println(table[7 * 321]);
+println(table[1]);

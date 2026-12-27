@@ -1,0 +1,29 @@
+struct Player {
+  hp: int = "full",
+  hp: int,
+  kind: Unknown,
+}
+
+struct Player {}
+
+trait Alive {
+  isAlive() -> bool;
+  heal(amount: int) -> Self;
+}
+
+struct Player impl Alive {
+  heal(amount: float) -> Self {
+    return self;
+  }
+
+  extra() {
+  }
+}
+
+struct Missing impl {}
+
+use(value: Alive) {
+}
+
+use(value: int) {
+}
