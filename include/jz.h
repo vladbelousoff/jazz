@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int
 jz_main(int argc, char** argv, int (*main_fn)(int, char**));
 
@@ -134,3 +138,7 @@ jz_retain(jz_value value);
 
 void
 jz_release(jz_value value);
+
+#ifdef __cplusplus
+}
+#endif

@@ -4,6 +4,19 @@ add_test(NAME host
   COMMAND jz_host_test ${PROJECT_SOURCE_DIR}/examples/expressions.jz)
 set_tests_properties(host PROPERTIES FAIL_REGULAR_EXPRESSION "[Ll]eak")
 
+# The library itself doesn't need a C++ compiler
+include(CheckLanguage)
+check_language(CXX)
+if(CMAKE_CXX_COMPILER)
+  enable_language(CXX)
+  add_executable(jz_host_cpp_test host.cpp)
+  set_target_properties(jz_host_cpp_test PROPERTIES
+    CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+  target_link_libraries(jz_host_cpp_test PRIVATE jz)
+  add_test(NAME host_cpp COMMAND jz_host_cpp_test)
+  set_tests_properties(host_cpp PROPERTIES FAIL_REGULAR_EXPRESSION "[Ll]eak")
+endif()
+
 function(jz_add_script_test name script)
   add_test(NAME ${name}
     COMMAND ${CMAKE_COMMAND} -DJAZZ=$<TARGET_FILE:jazz> -DOPTION=${ARGN}
