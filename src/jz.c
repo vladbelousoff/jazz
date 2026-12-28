@@ -8,6 +8,7 @@
 #include "jz_lexer.h"
 #include "jz_log.h"
 #include "jz_memory.h"
+#include "jz_module.h"
 #include "jz_parser.h"
 #include "jz_token.h"
 #include "jz_vm.h"
@@ -29,22 +30,18 @@ jz_load(const char* input, jz_program* program)
 {
   *program = (jz_program){0};
 
-  jz_token_array tokens;
-  if (!jz_tokenize(&tokens, input)) {
-    return false;
-  }
-
   jz_arena arena = {0};
+  jz_module* modules;
   jz_hir_program checked = {0};
-  jz_ast_node* root = jz_parse(&arena, &tokens);
-  bool ok = root && jz_check(&arena, root, program, &checked)
+  bool ok = jz_modules_load(&modules, &arena, &program->arena, input)
+         && jz_check(&arena, modules, program, &checked)
          && jz_compile(&checked, program);
   if (!ok) {
     jz_program_free(program);
   }
 
+  jz_modules_free(modules);
   jz_arena_free(&arena);
-  jz_token_array_clear(&tokens);
   return ok;
 }
 
@@ -92,7 +89,7 @@ bool
 jz_dump_ast(const char* input)
 {
   jz_token_array tokens;
-  if (!jz_tokenize(&tokens, input)) {
+  if (!jz_tokenize(&tokens, input, NULL)) {
     return false;
   }
 

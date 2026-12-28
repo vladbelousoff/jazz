@@ -1,0 +1,6 @@
+import modules.types
+
+struct Point { x: int }
+helper() {}
+let origin = 0;
+let sum = 1 + "a";

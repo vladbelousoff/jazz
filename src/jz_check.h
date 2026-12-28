@@ -3,16 +3,17 @@
 #include "jz_arena.h"
 #include "jz_bytecode.h"
 #include "jz_hir.h"
-#include "jz_parser.h"
+#include "jz_module.h"
 
 #include <stdbool.h>
 
 /*
  * Logs every error it finds. The checked program lives in the arena, while the
- * types, structs and globals it declares go to the program and outlive it.
+ * types, structs and globals it declares go to the program and outlive it. All
+ * modules share one namespace and run in order, the last one is the script.
  */
 bool
 jz_check(jz_arena* arena,
-         const jz_ast_node* root,
+         const jz_module* modules,
          jz_program* program,
          jz_hir_program* out);

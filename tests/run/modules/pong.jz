@@ -1,0 +1,8 @@
+import modules.ping
+
+pong(count: int) -> string {
+  if count == 0 {
+    return "pong";
+  }
+  return "pong " + ping(count - 1);
+}

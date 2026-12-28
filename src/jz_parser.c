@@ -626,8 +626,10 @@ jz_parse(jz_arena* arena, const jz_token_array* tokens)
   jz_ast_node* program = jz_parse_rule(&parser, JZ_RULE_PROGRAM);
   if (!program) {
     char buffer[256];
-    jz_log(JZ_LOG_ERR, "Unexpected token %s",
-           jz_token_format(parser.furthest, buffer, sizeof(buffer)));
+    const char* file = parser.furthest->file;
+    jz_log(JZ_LOG_ERR, "Unexpected token %s%s%s",
+           jz_token_format(parser.furthest, buffer, sizeof(buffer)),
+           file ? " in " : "", file ? file : "");
   }
 
   return program;

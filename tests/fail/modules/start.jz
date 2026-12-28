@@ -1,0 +1,2 @@
+let items = [1];
+println(items[1]);

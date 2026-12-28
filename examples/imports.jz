@@ -1,3 +1,11 @@
 // Imports
-import game
-import game.math
+// Paths start in the directory where the script is executed, so run this with
+// `cd examples` and `jazz imports.jz`
+import game // game.jz
+import game.math // game/math.jz
+
+// Everything the modules declare can be used directly
+let hero = Player { position: Vec2 { x: 3.0, y: 4.0 } };
+println(hero.position.lengthSquared()); // 25.0
+println(isAlive(hero)); // true
+println(maxHp); // 100

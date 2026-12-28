@@ -12,6 +12,7 @@
 typedef struct
 {
   const char* input;
+  const char* file;
   size_t offset;
   size_t line;
   size_t column;
@@ -174,6 +175,19 @@ jz_lexer_skip(jz_lexer* lexer, bool (*pred)(char c))
   }
 }
 
+static void
+jz_lexer_error(const jz_lexer* lexer, const char* message)
+{
+  const jz_token token = {
+    .file = lexer->file,
+    .line = lexer->line,
+    .column = lexer->column,
+  };
+  char location[JZ_LOCATION_MAX];
+  jz_log(JZ_LOG_ERR, "%s at %s (offset %zu)", message,
+         jz_token_location(&token, location, sizeof(location)), lexer->offset);
+}
+
 static inline bool
 jz_is_quote(char c)
 {
@@ -232,8 +246,7 @@ jz_lexer_scan(jz_lexer* lexer)
     size_t length = jz_lexer_cursor(lexer) - cur;
     jz_token token = jz_token_make_number(cur, length, is_float);
     if (token.kind == JZ_TOKEN_INVALID) {
-      jz_log(JZ_LOG_ERR, "Invalid number literal at %zu:%zu (offset %zu)",
-             lexer->line, lexer->column, lexer->offset);
+      jz_lexer_error(lexer, "Invalid number literal");
     }
     return token;
   }
@@ -253,16 +266,14 @@ jz_lexer_scan(jz_lexer* lexer)
     jz_lexer_skip(lexer, jz_is_string_char);
     size_t length = jz_lexer_cursor(lexer) - start;
     if (!jz_is_quote(*jz_lexer_cursor(lexer))) {
-      jz_log(JZ_LOG_ERR, "Unterminated string at %zu:%zu (offset %zu)",
-             lexer->line, lexer->column, lexer->offset);
+      jz_lexer_error(lexer, "Unterminated string");
       return jz_token_make(JZ_TOKEN_INVALID);
     }
     jz_lexer_advance(lexer);
     return jz_token_make_string(start, length);
   }
 
-  jz_log(JZ_LOG_ERR, "Unexpected character at %zu:%zu (offset %zu)",
-         lexer->line, lexer->column, lexer->offset);
+  jz_lexer_error(lexer, "Unexpected character");
   return jz_token_make(JZ_TOKEN_INVALID);
 }
 
@@ -294,6 +305,7 @@ jz_lexer_next(jz_lexer* lexer)
   size_t column = lexer->column;
 
   jz_token token = jz_lexer_scan(lexer);
+  token.file = lexer->file;
   token.line = line;
   token.column = column;
   return token;
@@ -318,12 +330,13 @@ jz_token_array_reserve_one(jz_token_array* tokens)
 }
 
 bool
-jz_tokenize(jz_token_array* out, const char* input)
+jz_tokenize(jz_token_array* out, const char* input, const char* file)
 {
   *out = (jz_token_array){0};
 
   jz_lexer lexer = {
     .input = input,
+    .file = file,
     .offset = 0,
     .line = 1,
     .column = 1,

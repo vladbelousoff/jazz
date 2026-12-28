@@ -31,6 +31,23 @@ println("hp: " + player.hp.toString());
 println(player.toJson(JsonIndent.TwoSpaces)); // Compact without an argument
 ```
 
+## Modules
+
+`import game.math` loads `game/math.jz`. Paths start in the directory where the
+script is executed, also for imports inside of modules:
+
+```
+import game.math
+
+println(Vec2 { x: 3.0, y: 4.0 }.lengthSquared());
+```
+
+- All files share one namespace, so everything a module declares can be used
+  directly, and two files can't declare the same name.
+- Each file is loaded once. Its statements run before those of the file that
+  imports it, wherever the `import` is.
+- Modules can import each other.
+
 ## Embedding
 
 The whole interface is in [jz.h](include/jz.h), and works from both C and C++.

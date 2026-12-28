@@ -636,9 +636,10 @@ jz_vm_report(const jz_vm* vm)
   const jz_frame* frame = &vm->frames[vm->frame_count - 1];
   const jz_function* function = frame->function;
   fflush(stdout);
-  jz_log(JZ_LOG_ERR, "Runtime error at line %u in `%s`: %s",
-         function->lines[frame->pc - function->code - 1], function->name,
-         vm->error);
+  jz_log(JZ_LOG_ERR, "Runtime error at line %u%s%s in `%s`: %s",
+         function->lines[frame->pc - function->code - 1],
+         function->file ? " of " : "", function->file ? function->file : "",
+         function->name, vm->error);
 }
 
 bool

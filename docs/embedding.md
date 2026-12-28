@@ -28,6 +28,9 @@ whatever is left.
 `input` is the null-terminated source code, not a path. Errors go to `stderr`,
 everything else to `stdout`.
 
+Here and in `jz_vm_exec`, `import game.math` reads `game/math.jz` from the
+working directory of the process. `jz_dump_ast` doesn't load imports.
+
 ```c
 static bool
 run_simple(void)

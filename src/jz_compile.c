@@ -47,8 +47,10 @@ typedef struct
 static _Noreturn void
 jz_compile_fail(jz_compiler* compiler, const char* reason)
 {
-  jz_log(JZ_LOG_ERR, "Can't compile `%s` at line %u: %s",
-         compiler->source->name, compiler->source->line, reason);
+  const jz_hir_function* source = compiler->source;
+  jz_log(JZ_LOG_ERR, "Can't compile `%s` at line %u%s%s: %s",
+         source->name, source->line, source->file ? " of " : "",
+         source->file ? source->file : "", reason);
   longjmp(compiler->failure, 1);
 }
 
@@ -870,6 +872,7 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
 {
   jz_function* function = &compiler->program->functions[source->index];
   function->name = source->name;
+  function->file = source->file;
   function->type = source->type;
   function->external = source->external;
   function->param_count = source->param_count;

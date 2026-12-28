@@ -1,0 +1,11 @@
+// A module for imports.jz
+struct Vec2 {
+  x: float,
+  y: float,
+}
+
+struct Vec2 impl {
+  lengthSquared() -> float {
+    return self.x * self.x + self.y * self.y;
+  }
+}

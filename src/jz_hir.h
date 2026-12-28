@@ -176,6 +176,7 @@ struct jz_hir_function
 {
   const char* name;
   size_t index;
+  const char* file; /* NULL for the script itself */
   uint32_t line;
   bool external;
   bool builtin;

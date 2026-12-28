@@ -1,0 +1,13 @@
+// A module for imports.jz. Modules can import other modules
+import game.math
+
+let maxHp = 100;
+
+struct Player {
+  position: Vec2,
+  hp: int = maxHp,
+}
+
+isAlive(player: Player) -> bool {
+  return player.hp > 0;
+}

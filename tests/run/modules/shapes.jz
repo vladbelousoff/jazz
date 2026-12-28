@@ -1,0 +1,20 @@
+import modules.nested.area
+
+println("shapes loads");
+
+trait Shape {
+  area() -> int;
+}
+
+enum Color {
+  Red,
+  Green,
+}
+
+let defaultSide = multiply(1, 2);
+
+struct Square {
+  side: int = defaultSide,
+}
+
+let square = Square { side: 3 };

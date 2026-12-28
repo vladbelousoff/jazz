@@ -191,8 +191,9 @@ jz_check_error(jz_checker* checker, const jz_token* token, const char* fmt, ...)
   vsnprintf(message, sizeof(message), fmt, ap);
   va_end(ap);
 
-  jz_log(JZ_LOG_ERR, "Error at %zu:%zu: %s",
-         token->line, token->column, message);
+  char location[JZ_LOCATION_MAX];
+  jz_log(JZ_LOG_ERR, "Error at %s: %s",
+         jz_token_location(token, location, sizeof(location)), message);
   ++checker->error_count;
 }
 
@@ -1936,6 +1937,7 @@ jz_check_add_function(jz_checker* checker,
 {
   jz_hir_function* function = jz_check_new(checker, jz_hir_function, 1);
   function->name = name;
+  function->file = token->file;
   function->line = (uint32_t)token->line;
   function->index = checker->function_count++;
   function->next = checker->functions;
@@ -2325,13 +2327,8 @@ jz_check_reverse_functions(jz_hir_function* function)
 }
 
 static void
-jz_check_program(jz_checker* checker,
-                 const jz_ast_node* root,
-                 jz_hir_program* out)
+jz_check_declare_types(jz_checker* checker, const jz_ast_node* root)
 {
-  const jz_token* start = jz_node_token(root);
-  jz_check_declare_builtins(checker, start);
-
   jz_list_entry* entry;
   jz_list_for_each(entry, &root->children) {
     if (!jz_node_is(jz_node_of(entry), JZ_RULE_DECLARATION)) {
@@ -2340,10 +2337,6 @@ jz_check_program(jz_checker* checker,
 
     const jz_ast_node* node = jz_node_first(jz_node_of(entry));
     switch (node->rule) {
-      case JZ_RULE_IMPORT:
-        jz_check_error(checker, jz_node_token(node),
-                       "Importing modules isn't supported yet");
-        break;
       case JZ_RULE_STRUCT:
       case JZ_RULE_EXTERNAL_STRUCT:
         jz_check_declare_struct(checker, node,
@@ -2359,15 +2352,12 @@ jz_check_program(jz_checker* checker,
         break;
     }
   }
+}
 
-  jz_program* program = checker->program;
-  program->structs =
-    jz_check_new_static(checker, const jz_struct_info*, program->struct_count);
-  for (jz_struct_decl* decl = checker->structs; decl; decl = decl->next) {
-    program->structs[decl->info->index] = decl->info;
-    jz_check_fields(checker, decl);
-  }
-
+static void
+jz_check_declare_functions(jz_checker* checker, const jz_ast_node* root)
+{
+  jz_list_entry* entry;
   jz_list_for_each(entry, &root->children) {
     if (!jz_node_is(jz_node_of(entry), JZ_RULE_DECLARATION)) {
       continue;
@@ -2389,12 +2379,83 @@ jz_check_program(jz_checker* checker,
                                 NULL);
     }
   }
+}
+
+/* The statements outside of functions become a function of their own */
+static jz_hir_function*
+jz_check_module(jz_checker* checker, const jz_module* module)
+{
+  const char* name = "<main>";
+  if (module->name) {
+    size_t size = strlen(module->name) + 3;
+    char* text = jz_check_new_static(checker, char, size);
+    snprintf(text, size, "<%s>", module->name);
+    name = text;
+  }
+
+  jz_hir_function* function =
+    jz_check_add_function(checker, name, jz_node_token(module->root));
+  function->type = jz_check_require(
+    checker, jz_type_function(checker->types, NULL, 0, &jz_type_void));
+  function->body = jz_check_statements(checker, module->root);
+  return function;
+}
+
+static jz_stmt*
+jz_check_call_module(jz_checker* checker,
+                     const jz_hir_function* function,
+                     const jz_token* token)
+{
+  jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_EXPRESSION, token);
+  stmt->value = jz_expr_new(checker, JZ_EXPR_CALL, token, &jz_type_void);
+  stmt->value->call.function = function;
+  return stmt;
+}
+
+static void
+jz_check_program(jz_checker* checker,
+                 const jz_module* modules,
+                 jz_hir_program* out)
+{
+  const jz_module* script = modules;
+  while (script->next) {
+    script = script->next;
+  }
+
+  const jz_token* start = jz_node_token(script->root);
+  jz_check_declare_builtins(checker, start);
+
+  for (const jz_module* module = modules; module; module = module->next) {
+    jz_check_declare_types(checker, module->root);
+  }
+
+  jz_program* program = checker->program;
+  program->structs =
+    jz_check_new_static(checker, const jz_struct_info*, program->struct_count);
+  for (jz_struct_decl* decl = checker->structs; decl; decl = decl->next) {
+    program->structs[decl->info->index] = decl->info;
+    jz_check_fields(checker, decl);
+  }
+
+  for (const jz_module* module = modules; module; module = module->next) {
+    jz_check_declare_functions(checker, module->root);
+  }
 
   /* Functions can use the globals, so the types of those come first */
-  jz_hir_function* main = jz_check_add_function(checker, "<main>", start);
-  main->type = jz_check_require(
-    checker, jz_type_function(checker->types, NULL, 0, &jz_type_void));
-  main->body = jz_check_statements(checker, root);
+  jz_stmt* calls = NULL;
+  jz_stmt** last_call = &calls;
+  for (const jz_module* module = modules; module != script;
+       module = module->next) {
+    const jz_hir_function* function = jz_check_module(checker, module);
+    if (function->body) {
+      *last_call = jz_check_call_module(checker, function, start);
+      last_call = &(*last_call)->next;
+    }
+  }
+
+  jz_hir_function* main = jz_check_module(checker, script);
+  *last_call = main->body;
+  main->body = calls;
 
   for (const jz_pending_body* body = checker->bodies; body; body = body->next) {
     jz_check_body(checker, body);
@@ -2415,7 +2476,7 @@ jz_check_program(jz_checker* checker,
 
 bool
 jz_check(jz_arena* arena,
-         const jz_ast_node* root,
+         const jz_module* modules,
          jz_program* program,
          jz_hir_program* out)
 {
@@ -2434,6 +2495,6 @@ jz_check(jz_arena* arena,
     return false;
   }
 
-  jz_check_program(&checker, root, out);
+  jz_check_program(&checker, modules, out);
   return checker.error_count == 0;
 }

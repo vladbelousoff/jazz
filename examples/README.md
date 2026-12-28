@@ -1,6 +1,6 @@
 # Examples
 
-Each file stands on its own. To learn the language, read them in this order:
+To learn the language, read the files in this order:
 
 1. [hello.jz](hello.jz): hello world
 2. [variables.jz](variables.jz): `let` and basic values
@@ -12,6 +12,7 @@ Each file stands on its own. To learn the language, read them in this order:
 8. [functions.jz](functions.jz): functions, named arguments and function types
 9. [control_flow.jz](control_flow.jz): `if`, `for` and `while`
 10. [traits.jz](traits.jz): traits and their implementations
-11. [imports.jz](imports.jz): importing modules
+11. [imports.jz](imports.jz): importing [game.jz](game.jz) and
+    [game/math.jz](game/math.jz). Run it from this directory
 12. [externals.jz](externals.jz): structs and functions implemented by the host
 13. [expressions.jz](expressions.jz): complex expressions that combine everything above

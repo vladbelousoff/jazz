@@ -130,6 +130,7 @@ jz_decode_sbx(jz_instruction instruction)
 typedef struct
 {
   const char* name;
+  const char* file; /* NULL for the script itself */
   const jz_type* type;
   bool external;
   bool owns_objects;

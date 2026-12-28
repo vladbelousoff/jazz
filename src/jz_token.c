@@ -91,6 +91,14 @@ jz_token_keyword_spelling(jz_token_keyword keyword)
 }
 
 const char*
+jz_token_location(const jz_token* token, char* buffer, size_t size)
+{
+  snprintf(buffer, size, "%s%s%zu:%zu", token->file ? token->file : "",
+           token->file ? ":" : "", token->line, token->column);
+  return buffer;
+}
+
+const char*
 jz_token_format(const jz_token* token, char* buffer, size_t size)
 {
   if (!buffer || size == 0) {

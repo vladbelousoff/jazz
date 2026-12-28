@@ -1,0 +1,7 @@
+struct Point { x: Missing }
+
+helper() -> int {
+  return "text";
+}
+
+let origin = 1 + 1.5;

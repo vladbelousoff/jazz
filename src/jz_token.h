@@ -93,6 +93,7 @@ jz_token_keyword_spelling(jz_token_keyword keyword);
 typedef struct
 {
   jz_token_kind kind;
+  const char* file; /* NULL for the script itself */
   size_t line;
   size_t column;
   union
@@ -116,6 +117,12 @@ typedef struct
   size_t count;
   size_t capacity;
 } jz_token_array;
+
+#define JZ_LOCATION_MAX 256
+
+/* The line and column, after the file unless it is the script itself */
+const char*
+jz_token_location(const jz_token* token, char* buffer, size_t size);
 
 const char*
 jz_token_format(const jz_token* token, char* buffer, size_t size);
