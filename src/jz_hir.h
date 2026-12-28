@@ -18,7 +18,7 @@ typedef struct jz_hir_function jz_hir_function;
 
 typedef struct
 {
-  const char* name;
+  jz_name name;
   const jz_type* type;
   bool is_assigned;   /* After its declaration */
   bool is_captured;   /* A copy that belongs to a closure */
@@ -32,7 +32,7 @@ typedef struct
 
 typedef struct
 {
-  const char* name;
+  jz_name name;
   const jz_type* type;
   size_t index;
   bool is_assigned; /* After its declaration */
@@ -246,8 +246,8 @@ struct jz_stmt
 struct jz_hir_function
 {
   const char* name;
-  const char* host_name; /* Without the types, only for external functions */
-  const char** type_args;
+  jz_name host_name; /* Without the types, only for external functions */
+  const jz_name* type_args;
   size_t type_arg_count;
   struct jz_generic* generic; /* Set when it can't run, only its copies can */
   size_t index;

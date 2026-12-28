@@ -1427,7 +1427,7 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
   jz_emit_abx(compiler, stmt->line, JZ_OP_LOAD_INT, index, 0);
 
   /* A `return` inside the loop has to release the array */
-  jz_local hidden = {.name = "", .type = stmt->value->type};
+  jz_local hidden = {.type = stmt->value->type};
   jz_add_local(compiler, &hidden, array);
 
   jz_loop loop;

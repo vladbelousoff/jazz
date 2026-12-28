@@ -20,7 +20,6 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <functional>
 #include <memory>
 #include <new>
@@ -57,6 +56,38 @@ public:
 
 private:
   bool ready_;
+};
+
+/*
+ * Stands for a name, to compare names like numbers. The compiler computes it
+ * for constants, so it works in a `switch` too:
+ *
+ *   switch (*value.member("Event")) {
+ *     case jz::id("Hit"): ...
+ *     case jz::id("Died"): ...
+ *   }
+ */
+class id
+{
+public:
+  constexpr id(const char* name) : raw_(jz_id_of(name)) {}
+
+  constexpr id(std::string_view name)
+    : raw_(jz_id_of_text(name.data(), name.size())) {}
+
+  static constexpr id
+  adopt(jz_id raw) { return id(raw); }
+
+  constexpr
+  operator jz_id() const { return raw_; }
+
+  friend constexpr bool
+  operator==(id, id) = default;
+
+private:
+  constexpr explicit id(jz_id raw) : raw_(raw) {}
+
+  jz_id raw_;
 };
 
 /* Return it from a function with a jz::result to stop the script */
@@ -154,32 +185,40 @@ private:
 template <class T>
 inline constexpr auto type_of = nullptr;
 
+struct name
+{
+  constexpr name(const char* name_text) : text(name_text), id(name_text) {}
+
+  const char* text;
+  jz::id id;
+};
+
 template <class C, class M>
 struct field
 {
   constexpr field(const char* field_name, M C::* field_member)
     : name(field_name), member(field_member) {}
 
-  const char* name;
+  jz::name name;
   M C::* member;
 };
 
 template <class... Fields>
 struct struct_info
 {
-  const char* name;
+  jz::name name;
   std::tuple<Fields...> fields;
 };
 
 struct handle_info
 {
-  const char* name;
+  jz::name name;
 };
 
 template <class E>
 struct enum_constant
 {
-  const char* name;
+  jz::name name;
   E value;
 };
 
@@ -188,14 +227,14 @@ struct enum_alternative
 {
   using type = T;
 
-  const char* name;
+  jz::name name;
   std::tuple<Fields...> fields;
 };
 
 template <class... Members>
 struct enum_info
 {
-  const char* name;
+  jz::name name;
   std::tuple<Members...> members;
 };
 
@@ -313,21 +352,30 @@ public:
   as() const { return read<T>(raw_); }
 
   /*
-   * The name of the member when this belongs to the enum. The values of the
-   * member are fields.
+   * The member when this belongs to the enum. The values of the member are
+   * fields.
    */
+  std::optional<id>
+  member(id enum_name) const
+  {
+    jz_id name;
+    return jz_get_enum(raw_, enum_name, &name) ? std::optional(id::adopt(name))
+                                               : std::nullopt;
+  }
+
+  /* For a value of any enum, valid until the script ends */
   std::optional<std::string_view>
-  member(const char* enum_name) const
+  member_name() const
   {
     const char* name;
-    return jz_get_enum(raw_, enum_name, &name)
+    return jz_get_member_name(raw_, &name)
            ? std::optional<std::string_view>(name)
            : std::nullopt;
   }
 
   template <readable T = value>
   std::optional<T>
-  field(const char* name) const
+  field(id name) const
   {
     jz_value found;
     return jz_get_field(raw_, name, &found) ? read<T>(found) : std::nullopt;
@@ -628,7 +676,7 @@ read_fields(jz_value from, T& out, const std::tuple<Fields...>& fields)
     using type = std::remove_cvref_t<decltype(out.*field.member)>;
     static_assert(readable<type>, "This field can't be read from Jazz");
     jz_value raw;
-    return jz_get_field(from, field.name, &raw)
+    return jz_get_field(from, field.name.id, &raw)
         && converter<type>::read(raw, out.*field.member);
   };
   return std::apply(
@@ -638,7 +686,7 @@ read_fields(jz_value from, T& out, const std::tuple<Fields...>& fields)
 /* Takes over the target, and only sets `out` when it succeeds */
 template <class T, class... Fields>
 bool
-write_fields(jz_vm* vm, const char* name, T& from,
+write_fields(jz_vm* vm, const name& name, T& from,
              const std::tuple<Fields...>& fields, jz_value target,
              jz_value* out)
 {
@@ -649,9 +697,9 @@ write_fields(jz_vm* vm, const char* name, T& from,
     if (!converter<type>::write(vm, std::move(from.*field.member), &raw)) {
       return false;
     }
-    if (!jz_set_field(&target, field.name, raw)) {
+    if (!jz_set_field(&target, field.name.id, raw)) {
       jz_vm_error(vm, "The field `%s.%s` is missing or has another type",
-                  name, field.name);
+                  name.text, field.name.text);
       return false;
     }
     return true;
@@ -667,11 +715,11 @@ write_fields(jz_vm* vm, const char* name, T& from,
 }
 
 inline bool
-new_member(jz_vm* vm, const char* name, const char* member, jz_value* out)
+new_member(jz_vm* vm, const name& name, const jz::name& member, jz_value* out)
 {
-  if (!jz_new_enum(vm, name, member, out)) {
-    jz_vm_error(vm, "Can't create `%s.%s`, the script has to declare it", name,
-                member);
+  if (!jz_new_enum(vm, name.id, member.id, out)) {
+    jz_vm_error(vm, "Can't create `%s.%s`, the script has to declare it",
+                name.text, member.text);
     return false;
   }
   return true;
@@ -691,10 +739,11 @@ struct converter<T>
   static bool
   write(jz_vm* vm, T&& from, jz_value* out)
   {
-    const char* name = type_of<T>.name;
+    const name& name = type_of<T>.name;
     jz_value target;
-    if (!jz_new_struct(vm, name, &target)) {
-      jz_vm_error(vm, "Can't create `%s`, the script has to declare it", name);
+    if (!jz_new_struct(vm, name.id, &target)) {
+      jz_vm_error(vm, "Can't create `%s`, the script has to declare it",
+                  name.text);
       return false;
     }
 
@@ -709,13 +758,13 @@ struct converter<T>
   static bool
   read(jz_value from, T& out)
   {
-    const char* name;
-    if (!jz_get_enum(from, type_of<T>.name, &name)) {
+    jz_id name;
+    if (!jz_get_enum(from, type_of<T>.name.id, &name)) {
       return false;
     }
 
     auto read_member = [&](const auto& member) {
-      if (std::strcmp(member.name, name) != 0) {
+      if (member.name.id != name) {
         return false;
       }
       out = member.value;
@@ -729,23 +778,23 @@ struct converter<T>
   static bool
   write(jz_vm* vm, T&& from, jz_value* out)
   {
-    const char* name = nullptr;
+    const name* name = nullptr;
     auto find_member = [&](const auto& member) {
       if (member.value != from) {
         return false;
       }
-      name = member.name;
+      name = &member.name;
       return true;
     };
     if (!std::apply(
           [&](const auto&... all) { return (find_member(all) || ...); },
           type_of<T>.members)) {
       jz_vm_error(vm, "`%s` has no member with the value of the host",
-                  type_of<T>.name);
+                  type_of<T>.name.text);
       return false;
     }
 
-    return detail::new_member(vm, type_of<T>.name, name, out);
+    return detail::new_member(vm, type_of<T>.name, *name, out);
   }
 };
 
@@ -758,13 +807,13 @@ struct converter<std::variant<Ts...>>
   static bool
   read(jz_value from, type& out)
   {
-    const char* name;
-    if (!jz_get_enum(from, type_of<type>.name, &name)) {
+    jz_id name;
+    if (!jz_get_enum(from, type_of<type>.name.id, &name)) {
       return false;
     }
 
     auto read_member = [&]<class M>(const M& member) {
-      if (std::strcmp(member.name, name) != 0) {
+      if (member.name.id != name) {
         return false;
       }
       typename M::type values{};
@@ -782,7 +831,7 @@ struct converter<std::variant<Ts...>>
   static bool
   write(jz_vm* vm, type&& from, jz_value* out)
   {
-    const char* name = type_of<type>.name;
+    const name& name = type_of<type>.name;
     auto write_member = [&]<class M>(const M& member) {
       auto* values = std::get_if<typename M::type>(&from);
       jz_value target;
@@ -808,7 +857,7 @@ private:
 namespace detail {
 
 inline bool
-write_handle(jz_vm* vm, const char* name, void* pointer,
+write_handle(jz_vm* vm, const name& name, void* pointer,
              void (*release)(void*), jz_value* out)
 {
   if (!pointer) {
@@ -816,8 +865,9 @@ write_handle(jz_vm* vm, const char* name, void* pointer,
     return true;
   }
 
-  if (!jz_new_handle(vm, name, pointer, release, out)) {
-    jz_vm_error(vm, "Can't create `%s`, the script has to declare it", name);
+  if (!jz_new_handle(vm, name.id, pointer, release, out)) {
+    jz_vm_error(vm, "Can't create `%s`, the script has to declare it",
+                name.text);
     return false;
   }
   return true;
@@ -838,7 +888,8 @@ struct converter<T*>
     }
 
     void* pointer;
-    if (!jz_get_handle(from, type_of<std::remove_cv_t<T>>.name, &pointer)) {
+    if (!jz_get_handle(from, type_of<std::remove_cv_t<T>>.name.id,
+                       &pointer)) {
       return false;
     }
 
@@ -1075,7 +1126,7 @@ public:
   template <class F>
     requires detail::bindable<std::decay_t<F>>
   bool
-  bind(std::string name, F&& function)
+  bind(const std::string& name, F&& function)
   {
     using type = std::decay_t<F>;
     if (!raw_) {
@@ -1089,8 +1140,9 @@ public:
     }
 
     void* user = state.get();
+    const id bound = name.c_str();
     for (binding& other : bindings_) {
-      if (other.name == name) {
+      if (other.name == bound) {
         if (!jz_vm_register(get(), name.c_str(),
                             detail::external<type>::call, user)) {
           return false;
@@ -1100,9 +1152,9 @@ public:
       }
     }
 
-    bindings_.push_back({std::move(name), std::move(state)});
-    if (!jz_vm_register(get(), bindings_.back().name.c_str(),
-                        detail::external<type>::call, user)) {
+    bindings_.push_back({bound, std::move(state)});
+    if (!jz_vm_register(get(), name.c_str(), detail::external<type>::call,
+                        user)) {
       bindings_.pop_back();
       return false;
     }
@@ -1140,13 +1192,20 @@ public:
   exec(const std::string& input) { return exec(input.c_str()); }
 
   /*
-   * What a type parameter of the running `external` function stands for,
-   * spelled like in a script
+   * What a type parameter of the running `external` function stands for. The
+   * name is spelled like in a script, for example "[int]"
    */
-  std::optional<std::string_view>
+  std::optional<id>
   type_arg(size_t index) const
   {
-    const char* name = raw_ ? jz_type_arg(get(), index) : nullptr;
+    jz_id type = raw_ ? jz_type_arg(get(), index) : 0;
+    return type ? std::optional(id::adopt(type)) : std::nullopt;
+  }
+
+  std::optional<std::string_view>
+  type_arg_name(size_t index) const
+  {
+    const char* name = raw_ ? jz_type_arg_name(get(), index) : nullptr;
     return name ? std::optional<std::string_view>(name) : std::nullopt;
   }
 
@@ -1155,7 +1214,7 @@ private:
 
   struct binding
   {
-    std::string name;
+    id name;
     closure state;
   };
 

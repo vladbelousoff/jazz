@@ -183,8 +183,8 @@ jz_decode_sbx(jz_instruction instruction)
 typedef struct jz_function
 {
   const char* name;
-  const char* host_name;  /* Without the types, only for external functions */
-  const char** type_args; /* The same */
+  jz_name host_name;        /* Without the types, only for external functions */
+  const jz_name* type_args; /* The same */
   size_t type_arg_count;
   const char* file; /* NULL for the script itself */
   const jz_type* type;

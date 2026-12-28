@@ -1,5 +1,7 @@
 #pragma once
 
+#include "jz.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -105,6 +107,7 @@ typedef struct
     {
       const char* start;
       size_t length;
+      jz_id id;
     } ident;
     jz_token_keyword keyword;
     int32_t i32;

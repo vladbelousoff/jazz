@@ -26,14 +26,14 @@ load_player(jz_vm* vm,
 
   jz_value name;
   jz_value position;
-  return jz_new_struct(vm, "Player", result)
-      && jz_new_struct(vm, "Vec2", &position)
-      && jz_set_field(&position, "x", jz_float(1.0f))
-      && jz_set_field(&position, "y", jz_float(2.0f))
-      && jz_set_field(result, "position", position)
+  return jz_new_struct(vm, jz_id_of("Player"), result)
+      && jz_new_struct(vm, jz_id_of("Vec2"), &position)
+      && jz_set_field(&position, jz_id_of("x"), jz_float(1.0f))
+      && jz_set_field(&position, jz_id_of("y"), jz_float(2.0f))
+      && jz_set_field(result, jz_id_of("position"), position)
       && jz_new_string(path, strlen(path), &name)
-      && jz_set_field(result, "name", name)
-      && jz_set_field(result, "hp", jz_int(50));
+      && jz_set_field(result, jz_id_of("name"), name)
+      && jz_set_field(result, jz_id_of("hp"), jz_int(50));
 }
 
 static bool
@@ -46,7 +46,7 @@ load_nobody(jz_vm* vm,
   (void)args;
   (void)arg_count;
   (void)user;
-  return jz_new_struct(vm, "Player", result);
+  return jz_new_struct(vm, jz_id_of("Player"), result);
 }
 
 static void
@@ -64,7 +64,7 @@ texture_load(jz_vm* vm,
 {
   (void)args;
   (void)arg_count;
-  return jz_new_handle(vm, "Texture", user, texture_release, result);
+  return jz_new_handle(vm, jz_id_of("Texture"), user, texture_release, result);
 }
 
 /* Scripts can't write strings with quotes */
@@ -98,14 +98,14 @@ texture_outdated(jz_vm* vm,
   jz_value old;
   jz_value field;
   void* pointer;
-  if (!jz_new_handle(vm, "Texture", user, NULL, &old)) {
+  if (!jz_new_handle(vm, jz_id_of("Texture"), user, NULL, &old)) {
     return false;
   }
 
-  bool ok = jz_get_handle(old, "Texture", &pointer) && pointer == user
-         && !jz_get_field(old, "width", &field);
+  bool ok = jz_get_handle(old, jz_id_of("Texture"), &pointer) && pointer == user
+         && !jz_get_field(old, jz_id_of("width"), &field);
   jz_release(old);
-  *result = jz_bool(ok && !jz_get_handle(old, "Texture", &pointer));
+  *result = jz_bool(ok && !jz_get_handle(old, jz_id_of("Texture"), &pointer));
   return true;
 }
 
@@ -119,7 +119,7 @@ texture_width(jz_vm* vm,
   (void)vm;
   (void)user;
   void* pointer;
-  if (arg_count != 1 || !jz_get_handle(args[0], "Texture", &pointer)) {
+  if (arg_count != 1 || !jz_get_handle(args[0], jz_id_of("Texture"), &pointer)) {
     return false;
   }
 
@@ -180,7 +180,7 @@ describe(jz_vm* vm,
     kind = "string";
   } else if (jz_get_length(args[0], &length)) {
     kind = "array";
-  } else if (jz_get_field(args[0], "hp", &hp)) {
+  } else if (jz_get_field(args[0], jz_id_of("hp"), &hp)) {
     kind = "player";
   }
 
@@ -198,8 +198,9 @@ type_name(jz_vm* vm,
   (void)args;
   (void)arg_count;
   (void)user;
-  const char* name = jz_type_arg(vm, 0);
-  return name && !jz_type_arg(vm, 1)
+  const char* name = jz_type_arg_name(vm, 0);
+  return name && jz_type_arg(vm, 0) == jz_id_of(name)
+      && !jz_type_arg_name(vm, 1) && !jz_type_arg(vm, 1)
       && jz_new_string(name, strlen(name), result);
 }
 
@@ -241,27 +242,31 @@ double_hit(jz_vm* vm,
            void* user)
 {
   (void)user;
-  const char* member;
-  if (arg_count != 1 || !jz_get_enum(args[0], "Event", &member)
-      || jz_get_enum(args[0], "Other", &member)) {
+  jz_id member;
+  const char* name;
+  if (arg_count != 1 || !jz_get_enum(args[0], jz_id_of("Event"), &member)
+      || jz_get_enum(args[0], jz_id_of("Other"), &member)) {
     return false;
   }
 
   jz_value value;
   int32_t amount;
-  if (strcmp(member, "Hit") != 0) {
-    return !jz_get_field(args[0], "amount", &value)
-        && jz_new_enum(vm, "Event", "Died", result)
-        && !jz_set_field(result, "amount", jz_int(1));
+  if (!jz_get_member_name(args[0], &name) || jz_id_of(name) != member) {
+    return false;
+  }
+  if (member != jz_id_of("Hit")) {
+    return !jz_get_field(args[0], jz_id_of("amount"), &value)
+        && jz_new_enum(vm, jz_id_of("Event"), jz_id_of("Died"), result)
+        && !jz_set_field(result, jz_id_of("amount"), jz_int(1));
   }
 
   /* The argument has another reference, so this changes a copy */
   *result = jz_retain(args[0]);
-  return jz_get_field(args[0], "amount", &value) && jz_get_int(value, &amount)
-      && jz_set_field(result, "amount", jz_int(amount * 2))
-      && !jz_set_field(result, "amount", jz_bool(true))
-      && !jz_set_field(result, "missing", jz_int(1))
-      && jz_get_field(args[0], "amount", &value) && jz_get_int(value, &amount)
+  return jz_get_field(args[0], jz_id_of("amount"), &value) && jz_get_int(value, &amount)
+      && jz_set_field(result, jz_id_of("amount"), jz_int(amount * 2))
+      && !jz_set_field(result, jz_id_of("amount"), jz_bool(true))
+      && !jz_set_field(result, jz_id_of("missing"), jz_int(1))
+      && jz_get_field(args[0], jz_id_of("amount"), &value) && jz_get_int(value, &amount)
       && amount == 21;
 }
 
@@ -277,11 +282,11 @@ incomplete_hit(jz_vm* vm,
   (void)arg_count;
   (void)user;
   jz_value value;
-  return !jz_new_enum(vm, "Event", "Missing", &value)
-      && !jz_new_enum(vm, "Missing", "Hit", &value)
-      && jz_new_enum(vm, "Event", "Hit", result)
-      && !jz_get_field(*result, "amount", &value)
-      && jz_set_field(result, "amount", jz_int(1));
+  return !jz_new_enum(vm, jz_id_of("Event"), jz_id_of("Missing"), &value)
+      && !jz_new_enum(vm, jz_id_of("Missing"), jz_id_of("Hit"), &value)
+      && jz_new_enum(vm, jz_id_of("Event"), jz_id_of("Hit"), result)
+      && !jz_get_field(*result, jz_id_of("amount"), &value)
+      && jz_set_field(result, jz_id_of("amount"), jz_int(1));
 }
 
 static bool
@@ -315,20 +320,20 @@ outdated(jz_vm* vm,
   (void)user;
   jz_value old;
   jz_value hp;
-  if (!jz_new_struct(vm, "Player", &old)
-      || !jz_set_field(&old, "hp", jz_int(1))) {
+  if (!jz_new_struct(vm, jz_id_of("Player"), &old)
+      || !jz_set_field(&old, jz_id_of("hp"), jz_int(1))) {
     return false;
   }
 
   jz_release(old);
-  if (!jz_new_struct(vm, "Player", result)
-      || !jz_set_field(result, "hp", jz_int(2))) {
+  if (!jz_new_struct(vm, jz_id_of("Player"), result)
+      || !jz_set_field(result, jz_id_of("hp"), jz_int(2))) {
     return false;
   }
 
   jz_value items;
-  bool ok = !jz_get_field(old, "hp", &hp)
-         && !jz_set_field(&old, "hp", jz_int(3))
+  bool ok = !jz_get_field(old, jz_id_of("hp"), &hp)
+         && !jz_set_field(&old, jz_id_of("hp"), jz_int(3))
          && jz_new_array(&items);
   if (!ok) {
     return false;
@@ -336,7 +341,7 @@ outdated(jz_vm* vm,
 
   void* pointer;
   ok = !jz_array_push(&items, old)
-    && !jz_get_handle(*result, "Player", &pointer);
+    && !jz_get_handle(*result, jz_id_of("Player"), &pointer);
   jz_release(items);
   jz_release(jz_retain(old));
   jz_release(old);
@@ -485,7 +490,8 @@ host_main(int argc, char** argv)
   ok &= jz_vm_register(vm, "typeName", type_name, NULL)
      && jz_vm_register(vm, "Player.typeName", type_name, NULL)
      && jz_vm_register(vm, "convert", convert, NULL);
-  ok &= check(!jz_type_arg(vm, 0), "no types outside of functions");
+  ok &= check(!jz_type_arg(vm, 0) && !jz_type_arg_name(vm, 0),
+              "no types outside of functions");
   ok &= check(jz_vm_exec(vm, "struct Player { hp: int = 100 }\n"
                              "struct Player impl {\n"
                              "  external typeName<T>(value: T) -> string;\n"

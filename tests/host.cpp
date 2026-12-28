@@ -32,7 +32,7 @@ texture_load(jz_vm* vm,
     delete static_cast<texture*>(pointer);
     --live_textures;
   };
-  if (!jz_new_handle(vm, "Texture", image.get(), release, result)) {
+  if (!jz_new_handle(vm, jz_id_of("Texture"), image.get(), release, result)) {
     --live_textures;
     return false;
   }
@@ -49,7 +49,8 @@ texture_width(jz_vm*,
               void*)
 {
   void* pointer;
-  if (arg_count != 1 || !jz_get_handle(args[0], "Texture", &pointer)) {
+  if (arg_count != 1
+      || !jz_get_handle(args[0], jz_id_of("Texture"), &pointer)) {
     return false;
   }
 
@@ -66,15 +67,15 @@ make_player(jz_vm* vm,
 {
   jz_value name;
   jz_value scores;
-  return jz_new_struct(vm, "Player", result)
+  return jz_new_struct(vm, jz_id_of("Player"), result)
       && jz_new_string("Ada", 3, &name)
-      && jz_set_field(result, "name", name)
-      && jz_set_field(result, "speed", jz_float(1.5f))
-      && jz_set_field(result, "alive", jz_bool(true))
-      && jz_set_field(result, "target", jz_null())
+      && jz_set_field(result, jz_id_of("name"), name)
+      && jz_set_field(result, jz_id_of("speed"), jz_float(1.5f))
+      && jz_set_field(result, jz_id_of("alive"), jz_bool(true))
+      && jz_set_field(result, jz_id_of("target"), jz_null())
       && jz_new_array(&scores)
       && jz_array_push(&scores, jz_int(7))
-      && jz_set_field(result, "scores", scores);
+      && jz_set_field(result, jz_id_of("scores"), scores);
 }
 
 static bool
@@ -90,12 +91,13 @@ check_player(jz_vm* vm,
   size_t length;
   int32_t integer;
   if (arg_count != 1
-      || !jz_get_field(args[0], "speed", &speed)
+      || !jz_get_field(args[0], jz_id_of("speed"), &speed)
       || !jz_get_float(speed, &number) || number != 1.5f
-      || !jz_get_field(args[0], "alive", &alive)
+      || !jz_get_field(args[0], jz_id_of("alive"), &alive)
       || !jz_get_bool(alive, &flag) || !flag
-      || !jz_get_field(args[0], "target", &target) || !jz_is_null(target)
-      || !jz_get_field(args[0], "scores", &scores)
+      || !jz_get_field(args[0], jz_id_of("target"), &target)
+      || !jz_is_null(target)
+      || !jz_get_field(args[0], jz_id_of("scores"), &scores)
       || !jz_get_length(scores, &length) || length != 1
       || !jz_get_item(scores, 0, &score)
       || !jz_get_int(score, &integer) || integer != 7) {

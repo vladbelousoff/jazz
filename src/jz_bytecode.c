@@ -121,7 +121,7 @@ jz_instruction_print(FILE* stream,
       fprintf(stream, "r%u .%u r%u", a, b, c);
       break;
     case JZ_LAYOUT_STRUCT:
-      fprintf(stream, "r%u %s", a, program->structs[bx]->name);
+      fprintf(stream, "r%u %s", a, program->structs[bx]->name.text);
       break;
     case JZ_LAYOUT_FUNCTION:
       fprintf(stream, "r%u %s", a, program->functions[bx].name);

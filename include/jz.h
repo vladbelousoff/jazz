@@ -4,9 +4,44 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if defined(__cplusplus) && __cplusplus >= 201402L \
+  || defined(_MSVC_LANG) && _MSVC_LANG >= 201402L
+#define JZ_CONSTEXPR constexpr
+#else
+#define JZ_CONSTEXPR
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/*
+ * Stands for the name of a type, a field, a member of an enum and so on, to
+ * compare names like numbers. It is a hash of the name, so it is always the
+ * same and never expires. Zero is no name.
+ */
+typedef uint64_t jz_id;
+
+static inline JZ_CONSTEXPR jz_id
+jz_id_of_text(const char* text, size_t length)
+{
+  /* FNV-1a */
+  jz_id id = 0xcbf29ce484222325u;
+  for (size_t i = 0; i < length; ++i) {
+    id = (id ^ (unsigned char)text[i]) * 0x100000001b3u;
+  }
+  return id;
+}
+
+static inline JZ_CONSTEXPR jz_id
+jz_id_of(const char* name)
+{
+  size_t length = 0;
+  while (name[length]) {
+    ++length;
+  }
+  return jz_id_of_text(name, length);
+}
 
 /* Call it once, before any other function. Returns false on failure */
 bool
@@ -100,12 +135,16 @@ void
 jz_vm_error(jz_vm* vm, const char* fmt, ...);
 
 /*
- * What a type parameter of the running `external` function stands for, spelled
- * like in a script. Returns NULL when there is none. Generic functions are
+ * What a type parameter of the running `external` function stands for. The id
+ * is the one of the name, which is spelled like in a script, for example
+ * "[int]". Returns zero or NULL when there is none. Generic functions are
  * registered once for all types.
  */
-const char*
+jz_id
 jz_type_arg(const jz_vm* vm, size_t index);
+
+const char*
+jz_type_arg_name(const jz_vm* vm, size_t index);
 
 jz_value
 jz_null(void);
@@ -132,15 +171,15 @@ jz_new_array(jz_value* out);
 
 /* The host must set every field, defaults do not apply */
 bool
-jz_new_struct(jz_vm* vm, const char* name, jz_value* out);
+jz_new_struct(jz_vm* vm, jz_id name, jz_value* out);
 
 /* The host must set every value that the member has */
 bool
-jz_new_enum(jz_vm* vm, const char* name, const char* member, jz_value* out);
+jz_new_enum(jz_vm* vm, jz_id name, jz_id member, jz_value* out);
 
 bool
 jz_new_handle(jz_vm* vm,
-              const char* name,
+              jz_id name,
               void* pointer,
               void (*release)(void* pointer),
               jz_value* out);
@@ -151,7 +190,7 @@ jz_array_push(jz_value* array, jz_value value);
 
 /* For the fields of a struct, and the values of a member of an enum */
 bool
-jz_set_field(jz_value* target, const char* field, jz_value value);
+jz_set_field(jz_value* target, jz_id field, jz_value value);
 
 bool
 jz_is_null(jz_value value);
@@ -170,15 +209,18 @@ bool
 jz_get_string(jz_value value, const char** text, size_t* length);
 
 bool
-jz_get_handle(jz_value value, const char* name, void** out);
+jz_get_handle(jz_value value, jz_id name, void** out);
 
-/* The name of the member, which is valid until the script ends */
 bool
-jz_get_enum(jz_value value, const char* name, const char** member);
+jz_get_enum(jz_value value, jz_id name, jz_id* member);
+
+/* For a value of any enum. The text is valid until the script ends */
+bool
+jz_get_member_name(jz_value value, const char** out);
 
 /* The same fields as for jz_set_field */
 bool
-jz_get_field(jz_value value, const char* field, jz_value* out);
+jz_get_field(jz_value value, jz_id field, jz_value* out);
 
 bool
 jz_get_length(jz_value array, size_t* out);

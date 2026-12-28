@@ -144,6 +144,9 @@ static_assert(jz::writable<std::vector<std::unique_ptr<texture>>>);
 static_assert(!jz::readable<std::unique_ptr<texture>>);
 static_assert(!jz::readable<texture> && !jz::readable<char>);
 
+static_assert(jz::id("Hit") == "Hit" && jz::id("Hit") != "Died");
+static_assert(jz::id("Hit") == std::string_view("Hits").substr(0, 3));
+
 static int failures = 0;
 
 static void
@@ -293,11 +296,15 @@ check_values(jz::vm& vm)
         "results out of range are rejected");
 
   check(vm.bind("typeName",
-                [&vm] { return std::string(vm.type_arg(0).value_or("none")); })
+                [&vm] {
+                  return vm.type_arg(0) == "[int]"
+                         ? std::string(*vm.type_arg_name(0))
+                         : "none";
+                })
           && vm.exec("external typeName<T>() -> string;\n"
                      "external check(ok: bool);\n"
                      "check(typeName<[int]>() == \"[int]\");\n")
-          && !vm.type_arg(0),
+          && !vm.type_arg(0) && !vm.type_arg_name(0),
         "type arguments are known");
 
   jz::value text;
@@ -400,9 +407,15 @@ check_enums(jz::vm& vm)
           && vm.bind("name",
                      [](const jz::value& any) {
                        auto member = any.member("Event");
-                       auto text = any.field<std::string>("text");
-                       return std::string(member.value_or("none"))
-                            + (text ? " " + *text : "");
+                       if (!member) {
+                         return std::string("none");
+                       }
+                       switch (*member) {
+                         case jz::id("Say"):
+                           return "Say " + *any.field<std::string>("text");
+                         default:
+                           return std::string(*any.member_name());
+                       }
                      }),
         "enum functions are bound");
   check(vm.exec(declarations

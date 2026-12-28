@@ -358,13 +358,13 @@ jz_type_write(jz_type_writer* writer, const jz_type* type)
       jz_type_write(writer, type->function.result);
       break;
     case JZ_TYPE_STRUCT:
-      jz_type_put(writer, type->struct_info->name);
+      jz_type_put(writer, type->struct_info->name.text);
       break;
     case JZ_TYPE_ENUM:
-      jz_type_put(writer, type->enum_info->name);
+      jz_type_put(writer, type->enum_info->name.text);
       break;
     case JZ_TYPE_PARAM:
-      jz_type_put(writer, type->param);
+      jz_type_put(writer, type->param.text);
       break;
   }
 }

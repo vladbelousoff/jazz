@@ -2,6 +2,7 @@
 
 #include "jz.h"
 #include "jz_arena.h"
+#include "jz_name.h"
 #include "jz_parser.h"
 #include "jz_token.h"
 
@@ -25,7 +26,7 @@ struct jz_source
  */
 typedef struct jz_package
 {
-  const char* name;
+  jz_name name;
   struct jz_package* next;
 } jz_package;
 
@@ -40,7 +41,7 @@ typedef struct jz_import
 /* A parsed file. The script itself has no name and no file */
 typedef struct jz_module
 {
-  const char* name;
+  jz_name name;
   const char* file;
   jz_token_array tokens;
   const jz_ast_node* root;
@@ -65,7 +66,7 @@ jz_modules_load(jz_module** modules,
                 const char* input);
 
 bool
-jz_module_is_library(const char* name);
+jz_module_is_library(jz_id name);
 
 void
 jz_modules_free(jz_module* modules);

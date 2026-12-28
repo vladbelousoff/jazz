@@ -6,7 +6,6 @@
 #include "jz_vm.h"
 
 #include <stdio.h>
-#include <string.h>
 
 /*
  * The checker declares the builtin functions, so their arguments are right. The
@@ -318,13 +317,15 @@ jz_library_pretty(jz_vm* vm,
 {
   (void)vm;
   (void)user;
-  const char* indent;
-  if (arg_count != 2 || !jz_get_enum(args[1], "json.Indent", &indent)) {
+  jz_id indent;
+  if (arg_count != 2
+      || !jz_get_enum(args[1], jz_id_of("json.Indent"), &indent)) {
     return false;
   }
 
-  jz_json_style style = strcmp(indent, "TwoSpaces") == 0 ? JZ_JSON_TWO_SPACES
-                                                         : JZ_JSON_FOUR_SPACES;
+  jz_json_style style = indent == jz_id_of("TwoSpaces")
+                        ? JZ_JSON_TWO_SPACES
+                        : JZ_JSON_FOUR_SPACES;
   return jz_value_json_string(args[0], style, result);
 }
 

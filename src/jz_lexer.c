@@ -75,6 +75,7 @@ jz_token_make_ident(const char* start, size_t length)
   jz_token token = jz_token_make(JZ_TOKEN_IDENT);
   token.ident.start = start;
   token.ident.length = length;
+  token.ident.id = jz_id_of_text(start, length);
   return token;
 }
 

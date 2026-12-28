@@ -19,6 +19,7 @@ A script **declares** what it needs from your game with `external`. Your game
 | Share an enum | [Enums](#enums) | [Values](#values) |
 | Give scripts a game object | [Handles](#handles) | [Handles](#handles-1) |
 | Support any type | [Any type](#any-type) | [Generic functions](#generic-functions) |
+| Compare names, like enum members | [Names are ids](#names-are-ids) | [Names are ids](#names-are-ids) |
 | Avoid leaks and crashes | [Rules](#rules-for-both-apis) | [Ownership](#ownership) |
 
 ## Rules for both APIs
@@ -41,6 +42,19 @@ A **machine** (`jz::vm` or `jz_vm`) runs your scripts.
 
 You can replace `print` and `println` with your own functions, for example to write
 to the console of your game. The other builtins always stay the same.
+
+### Names are ids
+
+Types, fields and enum members are **compared as numbers, not as text**. An id is a
+64-bit hash of the name, so it never expires, and you can keep it in a variable.
+
+| | C++20 | C |
+| --- | --- | --- |
+| Get an id | `jz::id("Hit")`, or just `"Hit"` where one is expected | `jz_id_of("Hit")` |
+| Compare | `id == "Hit"`, or a `switch` | `id == jz_id_of("Hit")` |
+| Get the text back | `value.member_name()`<br>`vm.type_arg_name(index)` | `jz_get_member_name(value, &name)`<br>`jz_type_arg_name(vm, index)` |
+
+In C++, the compiler can compute ids of constants, so they cost nothing at runtime.
 
 ## Imports
 
@@ -240,14 +254,14 @@ pointer is cast.
 ### Any type
 
 `jz::value` holds a value of **any type**. Use it where a generic function has a
-`T`, and ask for the type with `vm.type_arg`:
+`T`, and ask for the type with `vm.type_arg` or `vm.type_arg_name`:
 
 ```cpp
 vm.bind("log", [&vm](const jz::value& value) {
   if (auto number = value.as<int32_t>()) {
     std::printf("%d\n", static_cast<int>(*number));
   } else {
-    std::printf("A %s\n", std::string(*vm.type_arg(0)).c_str());
+    std::printf("A %s\n", std::string(*vm.type_arg_name(0)).c_str());
   }
 });
 ```
@@ -261,13 +275,25 @@ external log<T>(value: T);
 | `value.is_null()` | Whether it is `null` |
 | `value.as<T>()` | The value as a C++ type |
 | `value.field<T>(name)` | A field of a struct, or a value of an enum member |
-| `value.member(enum_name)` | The name of the member, if the value belongs to that enum |
+| `value.member(enum_name)` | The [id](#names-are-ids) of the member, if the value belongs to that enum |
+| `value.member_name()` | The name of the member as text, for any enum |
 | `value.size()` | The length of an array |
 | `value.item<T>(index)` | An item of an array |
 
 All but `is_null` return a `std::optional`, which is **empty when the type is
 different**. References are counted for you, but you still have to
 [let go of values in time](#rules-for-both-apis).
+
+A member works in a `switch`:
+
+```cpp
+if (auto member = value.member("Event")) {
+  switch (*member) {
+    case jz::id("Hit"): score += *value.field<int32_t>("amount"); break;
+    case jz::id("Died"): score = 0; break;
+  }
+}
+```
 
 ### Mixing in the C API
 
@@ -341,7 +367,8 @@ to `out` when it succeeds.
 | `jz_source_set(source, text, length)` | Gives the text to Jazz, which copies it |
 | `jz_source_read(source, path)` | Reads the text from a file |
 | `jz_vm_error(vm, fmt, ...)` | Explains why your function fails |
-| `jz_type_arg(vm, index)` | Tells what a [type parameter](#generic-functions) is |
+| `jz_type_arg(vm, index)`<br>`jz_type_arg_name(vm, index)` | Tells what a [type parameter](#generic-functions) is |
+| `jz_id_of(name)`<br>`jz_id_of_text(text, length)` | Returns the [id](#names-are-ids) of a name |
 
 Two functions need no machine, which is handy for tools:
 
@@ -365,11 +392,20 @@ Two functions need no machine, which is handy for tools:
 ### Generic functions
 
 Register a function like `external get<T>(entity: int) -> ?T;` **once for all
-types**. Inside it, `jz_type_arg(vm, 0)` returns what `T` is in this call, spelled
-like in the script, or `NULL` if there is no such parameter. **Copy the text** if
-you want to keep it.
+types**. Inside it, `jz_type_arg(vm, 0)` returns the [id](#names-are-ids) of what `T`
+is in this call, or zero if there is no such parameter:
+
+```c
+if (jz_type_arg(vm, 0) == jz_id_of("Health")) {
+```
+
+`jz_type_arg_name(vm, 0)` returns the text, spelled like in the script, or `NULL`.
+**Copy it** if you want to keep it.
 
 ### Values
+
+Every `name`, `member` and `field` here is an [id](#names-are-ids), like
+`jz_id_of("Player")`.
 
 | Jazz | Create | Read |
 | --- | --- | --- |
@@ -389,7 +425,7 @@ you want to keep it.
   don't apply.
 - **Strings** are UTF-8, with the length in bytes. The text you read ends with a
   null character, so you can pass `NULL` for the length.
-- **The `member`** from `jz_get_enum` is valid until the script ends.
+- **The text** from `jz_get_member_name` is valid until the script ends.
 - **Dictionaries and functions** can't be read. You can only retain, store and
   return them.
 
@@ -413,7 +449,7 @@ load_texture(jz_vm* vm, const jz_value* args, size_t arg_count,
   }
 
   image->width = 64;
-  if (!jz_new_handle(vm, "Texture", image, free, result)) {
+  if (!jz_new_handle(vm, jz_id_of("Texture"), image, free, result)) {
     free(image); // The script didn't take it
     return false;
   }
@@ -425,7 +461,8 @@ texture_width(jz_vm* vm, const jz_value* args, size_t arg_count,
               jz_value* result, void* user)
 {
   void* image;
-  if (arg_count != 1 || !jz_get_handle(args[0], "Texture", &image)) {
+  if (arg_count != 1
+      || !jz_get_handle(args[0], jz_id_of("Texture"), &image)) {
     return false;
   }
 

@@ -117,9 +117,9 @@ jz_module_join(jz_arena* arena,
 }
 
 static jz_module*
-jz_module_find(jz_module* module, const char* name)
+jz_module_find(jz_module* module, jz_id name)
 {
-  while (module && (!module->name || strcmp(module->name, name) != 0)) {
+  while (module && module->name.id != name) {
     module = module->next;
   }
 
@@ -127,9 +127,9 @@ jz_module_find(jz_module* module, const char* name)
 }
 
 bool
-jz_module_is_library(const char* name)
+jz_module_is_library(jz_id name)
 {
-  return name && strcmp(name, "json") == 0;
+  return name == jz_id_of("json");
 }
 
 /* Returns NULL after an error */
@@ -143,37 +143,39 @@ jz_module_package(jz_module_loader* loader, const jz_module* module)
   }
 
   size_t length = token ? token->ident.length : 0;
-  char* name = token ? jz_arena_alloc(loader->arena, length + 1) : NULL;
+  char* text = token ? jz_arena_alloc(loader->arena, length + 1) : NULL;
   jz_package* package = jz_arena_alloc(loader->arena, sizeof(*package));
-  if (!package || (token && !name)) {
+  if (!package || (token && !text)) {
     jz_log(JZ_LOG_ERR, "Out of memory");
     return NULL;
   }
 
+  jz_name name = {0};
   if (token) {
-    memcpy(name, token->ident.start, length);
-    name[length] = 0;
+    memcpy(text, token->ident.start, length);
+    text[length] = 0;
+    name = (jz_name){text, token->ident.id};
   }
 
   char location[JZ_LOCATION_MAX];
-  if (jz_module_is_library(module->name)
-      && (!name || strcmp(name, module->name) != 0)) {
+  if (jz_module_is_library(module->name.id)
+      && name.id != module->name.id) {
     const jz_token* start = token ? token : module->tokens.items;
     jz_log(JZ_LOG_ERR, "Error at %s: The library `%s` needs `package %s;`",
-           jz_token_location(start, location, sizeof(location)), module->name,
-           module->name);
+           jz_token_location(start, location, sizeof(location)),
+           module->name.text, module->name.text);
     return NULL;
   }
-  if (jz_module_is_library(name) && !jz_module_is_library(module->name)) {
+  if (jz_module_is_library(name.id)
+      && !jz_module_is_library(module->name.id)) {
     jz_log(JZ_LOG_ERR, "Error at %s: The package `%s` belongs to the library",
-           jz_token_location(token, location, sizeof(location)), name);
+           jz_token_location(token, location, sizeof(location)), name.text);
     return NULL;
   }
 
   for (const jz_package* found = loader->packages; found;
        found = found->next) {
-    if (name && found->name ? strcmp(name, found->name) == 0
-                            : !name && !found->name) {
+    if (found->name.id == name.id) {
       return found;
     }
   }
@@ -186,7 +188,7 @@ jz_module_package(jz_module_loader* loader, const jz_module* module)
 /* Returns NULL after an error */
 static jz_module*
 jz_module_load(jz_module_loader* loader,
-               const char* name,
+               jz_name name,
                const char* file,
                const char* input);
 
@@ -195,17 +197,18 @@ jz_module_import(jz_module_loader* loader, const jz_ast_node* node)
 {
   const jz_ast_node* path = jz_module_node(node->children.next->next);
   const jz_token* token = jz_module_node(path->children.next)->token;
-  const char* name = jz_module_join(loader->names, path, '.', "");
+  const char* text = jz_module_join(loader->names, path, '.', "");
   const char* file =
     jz_module_join(loader->names, path, '/', JZ_MODULE_EXTENSION);
-  if (!name || !file) {
+  if (!text || !file) {
     jz_log(JZ_LOG_ERR, "Out of memory");
     return NULL;
   }
 
   /* A module that is still loading is part of an import cycle */
-  jz_module* module = jz_module_find(*loader->modules, name);
-  module = module ? module : jz_module_find(loader->loading, name);
+  jz_name name = jz_name_of(text);
+  jz_module* module = jz_module_find(*loader->modules, name.id);
+  module = module ? module : jz_module_find(loader->loading, name.id);
   if (module) {
     return module;
   }
@@ -214,7 +217,7 @@ jz_module_import(jz_module_loader* loader, const jz_ast_node* node)
   if (!input) {
     char location[JZ_LOCATION_MAX];
     jz_log(JZ_LOG_ERR, "Error at %s: Can't read the module `%s` from %s",
-           jz_token_location(token, location, sizeof(location)), name, file);
+           jz_token_location(token, location, sizeof(location)), text, file);
     return NULL;
   }
 
@@ -239,7 +242,7 @@ jz_module_add_import(jz_module_loader* loader,
 
 static jz_module*
 jz_module_load(jz_module_loader* loader,
-               const char* name,
+               jz_name name,
                const char* file,
                const char* input)
 {
@@ -307,7 +310,7 @@ jz_modules_load(jz_module** modules,
     .arena = arena,
     .names = names,
   };
-  return jz_module_load(&loader, NULL, NULL, input) != NULL;
+  return jz_module_load(&loader, (jz_name){0}, NULL, input) != NULL;
 }
 
 void

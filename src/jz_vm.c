@@ -19,7 +19,7 @@
 
 typedef struct
 {
-  char* name;
+  jz_id name;
   jz_external_fn fn;
   void* user;
 } jz_external;
@@ -85,9 +85,6 @@ jz_vm_free(jz_vm* vm)
     return;
   }
 
-  for (size_t i = 0; i < vm->external_count; ++i) {
-    jz_free(vm->externals[i].name);
-  }
   if (vm->externals) {
     jz_free(vm->externals);
   }
@@ -101,10 +98,10 @@ jz_vm_free(jz_vm* vm)
 }
 
 static jz_external*
-jz_vm_find_external(jz_vm* vm, const char* name)
+jz_vm_find_external(jz_vm* vm, jz_id name)
 {
   for (size_t i = 0; i < vm->external_count; ++i) {
-    if (strcmp(vm->externals[i].name, name) == 0) {
+    if (vm->externals[i].name == name) {
       return &vm->externals[i];
     }
   }
@@ -120,7 +117,8 @@ jz_vm_register(jz_vm* vm, const char* name, jz_external_fn fn, void* user)
     return false;
   }
 
-  jz_external* external = jz_vm_find_external(vm, name);
+  jz_id id = jz_id_of(name);
+  jz_external* external = jz_vm_find_external(vm, id);
   if (external) {
     external->fn = fn;
     external->user = user;
@@ -138,14 +136,7 @@ jz_vm_register(jz_vm* vm, const char* name, jz_external_fn fn, void* user)
     vm->external_capacity = capacity;
   }
 
-  size_t size = strlen(name) + 1;
-  char* copy = jz_malloc(size);
-  if (!copy) {
-    return false;
-  }
-
-  memcpy(copy, name, size);
-  vm->externals[vm->external_count++] = (jz_external){copy, fn, user};
+  vm->externals[vm->external_count++] = (jz_external){id, fn, user};
   return true;
 }
 
@@ -158,13 +149,25 @@ jz_vm_error(jz_vm* vm, const char* fmt, ...)
   va_end(ap);
 }
 
-const char*
-jz_type_arg(const jz_vm* vm, size_t index)
+static jz_name
+jz_vm_type_arg(const jz_vm* vm, size_t index)
 {
   const jz_function* function = vm->native.function;
   return function && index < function->type_arg_count
          ? function->type_args[index]
-         : NULL;
+         : (jz_name){0};
+}
+
+jz_id
+jz_type_arg(const jz_vm* vm, size_t index)
+{
+  return jz_vm_type_arg(vm, index).id;
+}
+
+const char*
+jz_type_arg_name(const jz_vm* vm, size_t index)
+{
+  return jz_vm_type_arg(vm, index).text;
 }
 
 const jz_program*
@@ -247,7 +250,7 @@ jz_vm_call_external(jz_vm* vm,
     vm->bindings[function - vm->program->functions];
   if (!external) {
     jz_vm_error(vm, "The external function `%s` is not registered",
-                function->host_name);
+                function->host_name.text);
     return false;
   }
 
@@ -949,7 +952,7 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
     for (size_t i = 0; i < program->function_count; ++i) {
       if (program->functions[i].external) {
         vm->bindings[i] =
-          jz_vm_find_external(vm, program->functions[i].host_name);
+          jz_vm_find_external(vm, program->functions[i].host_name.id);
       }
     }
 

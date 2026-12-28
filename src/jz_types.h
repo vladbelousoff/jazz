@@ -1,6 +1,7 @@
 #pragma once
 
 #include "jz_arena.h"
+#include "jz_name.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -10,11 +11,11 @@ typedef struct jz_type jz_type;
 
 typedef struct
 {
-  const char* name;
+  jz_name name;
   size_t index;
   bool external;
   size_t field_count;
-  const char** field_names;
+  jz_name* field_names;
   const jz_type** field_types;
 } jz_struct_info;
 
@@ -24,15 +25,15 @@ typedef struct jz_enum_info jz_enum_info;
 typedef struct
 {
   const jz_enum_info* info;
-  const char* name;
+  jz_name name;
   size_t value_count;
-  const char** value_names;
+  jz_name* value_names;
   const jz_type** value_types;
 } jz_enum_member;
 
 struct jz_enum_info
 {
-  const char* name;
+  jz_name name;
   bool has_values; /* Whether any member does */
   size_t member_count;
   jz_enum_member* members;
@@ -78,7 +79,7 @@ struct jz_type
     } function;
     const jz_struct_info* struct_info;
     const jz_enum_info* enum_info;
-    const char* param;
+    jz_name param;
   };
 };
 

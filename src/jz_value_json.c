@@ -67,7 +67,7 @@ jz_json_value(jz_json_builder* builder, jz_value value)
     case JZ_TAG_FLOAT:
       return yyjson_mut_float(doc, value.f32);
     case JZ_TAG_ENUM:
-      return yyjson_mut_str(doc, jz_value_enum(value)->name);
+      return yyjson_mut_str(doc, jz_value_enum(value)->name.text);
     case JZ_TAG_FUNCTION:
     case JZ_TAG_CLOSURE:
       return jz_json_label(doc, "function ", jz_value_function(value)->name);
@@ -80,7 +80,7 @@ jz_json_value(jz_json_builder* builder, jz_value value)
     case JZ_TAG_STRUCT: {
       const jz_struct_info* info = jz_value_instance(value)->info;
       if (info->external) {
-        return jz_json_label(doc, "", info->name);
+        return jz_json_label(doc, "", info->name.text);
       }
       return jz_json_container(builder, value, yyjson_mut_obj(doc));
     }
@@ -88,7 +88,8 @@ jz_json_value(jz_json_builder* builder, jz_value value)
       return jz_json_container(builder, value, yyjson_mut_obj(doc));
     case JZ_TAG_VARIANT: {
       yyjson_mut_val* outer = yyjson_mut_obj(doc);
-      yyjson_mut_val* key = yyjson_mut_str(doc, jz_value_enum(value)->name);
+      yyjson_mut_val* key =
+        yyjson_mut_str(doc, jz_value_enum(value)->name.text);
       yyjson_mut_val* values =
         jz_json_container(builder, value, yyjson_mut_obj(doc));
       return yyjson_mut_obj_add(outer, key, values) ? outer : NULL;
@@ -149,12 +150,12 @@ jz_json_fill_dict(jz_json_builder* builder,
 static bool
 jz_json_fill_fields(jz_json_builder* builder,
                     yyjson_mut_val* container,
-                    const char* const* names,
+                    const jz_name* names,
                     const jz_value* fields,
                     size_t count)
 {
   for (size_t i = 0; i < count; ++i) {
-    yyjson_mut_val* key = yyjson_mut_str(builder->doc, names[i]);
+    yyjson_mut_val* key = yyjson_mut_str(builder->doc, names[i].text);
     yyjson_mut_val* value = jz_json_value(builder, fields[i]);
     if (!yyjson_mut_obj_add(container, key, value)) {
       return false;

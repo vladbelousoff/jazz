@@ -1031,7 +1031,8 @@ jz_value_to_string(jz_value value, jz_value* out)
       return jz_float_to_string(value.f32, out);
     case JZ_TAG_ENUM: {
       const jz_enum_member* member = jz_value_enum(value);
-      return jz_string_format(out, "%s.%s", member->info->name, member->name);
+      return jz_string_format(out, "%s.%s", member->info->name.text,
+                              member->name.text);
     }
     case JZ_TAG_FUNCTION:
     case JZ_TAG_CLOSURE:
@@ -1043,7 +1044,7 @@ jz_value_to_string(jz_value value, jz_value* out)
     case JZ_TAG_STRUCT: {
       const jz_struct_info* info = jz_value_instance(value)->info;
       if (info->external) {
-        return jz_string_format(out, "<%s>", info->name);
+        return jz_string_format(out, "<%s>", info->name.text);
       }
       return jz_value_json_string(value, JZ_JSON_COMPACT, out);
     }
