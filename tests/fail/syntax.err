@@ -1,0 +1,4 @@
+Error at 3:22: The argument `source` must be string, not int
+Error at 4:29: syntax.TokenizeResult has no field `tokens`
+Error at 5:16: The package `syntax` has no name `Rule`
+Error at 6:26: The enum `syntax.TokenKind` has no member `Name`

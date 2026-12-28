@@ -197,9 +197,14 @@ struct jz_ast_node
   };
 };
 
-/* The nodes live in the arena and refer to the tokens */
+/*
+ * The nodes live in the arena and refer to the tokens. Logs what is wrong,
+ * unless there is an error to fill in.
+ */
 jz_ast_node*
-jz_parse(jz_arena* arena, const jz_token_array* tokens);
+jz_parse(jz_arena* arena,
+         const jz_token_array* tokens,
+         jz_syntax_error* error);
 
 jz_ast_node*
 jz_parse_rule(jz_parser* parser, jz_rule_name name);

@@ -90,12 +90,12 @@ bool
 jz_dump_ast(const char* input)
 {
   jz_token_array tokens;
-  if (!jz_tokenize(&tokens, input, NULL)) {
+  if (!jz_tokenize(&tokens, input, NULL, NULL)) {
     return false;
   }
 
   jz_arena arena = {0};
-  jz_ast_node* program = jz_parse(&arena, &tokens);
+  jz_ast_node* program = jz_parse(&arena, &tokens, NULL);
   bool ok = program && jz_ast_json_write(stdout, program);
 
   jz_arena_free(&arena);

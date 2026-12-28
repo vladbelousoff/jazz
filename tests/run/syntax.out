@@ -1,0 +1,23 @@
+{"Ok":{"tokens":[{"kind":"End","line":1,"column":1}]}}
+{"kind":{"Keyword":{"text":"let"}},"line":1,"column":1}
+{"kind":{"Ident":{"name":"é"}},"line":1,"column":5}
+{"kind":{"Punct":{"text":"="}},"line":1,"column":7}
+{"kind":{"Punct":{"text":"-"}},"line":1,"column":9}
+{"kind":{"Int":{"value":1}},"line":1,"column":10}
+{"kind":{"Punct":{"text":"+"}},"line":1,"column":12}
+{"kind":{"Float":{"value":2.5}},"line":1,"column":14}
+{"kind":{"Punct":{"text":";"}},"line":1,"column":17}
+{"kind":"End","line":1,"column":29}
+true
+program( end )
+program( statement( expression_statement( +( call( name( f ) type_args( < type( named_type( path( int ) ) ) > ) index( member( name( a ) b ) literal( 1 ) ) -( literal( 2 ) ) ) literal( 1 ) ) ; ) ) end )
+program( statement( expression_statement( call( name( f ) none( ) named_arg( x : literal( 1.5 ) ) ) ; ) ) end )
+{"message":"Unexpected token `=`","line":1,"column":5}
+{"message":"Unexpected end","line":1,"column":10}
+{"message":"Unexpected character","line":1,"column":5}
+{"Failed":{"error":{"message":"Invalid number literal","line":1,"column":12}}}
+program( declaration( import( import path( modules path_tail( . pong ) ) ; ) ) declaration( export( export function( signature( ping ( param( count type_annotation( : type( named_type( path( int ) ) ) ) ) ) return_type( -> type( named_type( path( string ) ) ) ) ) block( { statement( if( if ==( name( count ) literal( 0 ) ) block( { statement( return( return literal( ping ) ; ) ) } ) ) ) statement( return( return +( literal( ping  ) call( name( pong ) none( ) -( name( count ) literal( 1 ) ) ) ) ; ) ) } ) ) ) ) end )
+{"Failed":{"error":{"message":"Can't read missing.jz","line":0,"column":0}}}
+{"message":"Can't read missing.jz","line":0,"column":0}
+{"message":"Unterminated string","line":1,"column":15}
+ok

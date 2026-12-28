@@ -1,0 +1,55 @@
+// Reading Jazz code
+import syntax;
+
+// Tokens are the words of the code. Comments are skipped
+match syntax.tokenize("let hp = 100; // Full") {
+  Ok(tokens) => {
+    for token in tokens {
+      println(token.kind); // {"Keyword":{"text":"let"}} and so on
+    }
+  }
+  Failed(error) => { println(error.message); }
+}
+
+// The parser turns them into a tree. `jazz --ast` shows how it looks
+functionNames(node: Node) -> [string] {
+  match node {
+    Rule(name, children) => {
+      let names: [string] = [];
+      for child in children {
+        names = [..names, ..functionNames(child)];
+      }
+      if name == "signature" {
+        return [nameOf(children[0]), ..names];
+      }
+      return names;
+    }
+    else => { return []; }
+  }
+}
+
+nameOf(node: Node) -> string {
+  return match node {
+    Token(token) => match token.kind {
+      Ident(name) => name,
+      else => "",
+    },
+    else => "",
+  };
+}
+
+// Files are found like imports, so this path starts in the same directory
+match syntax.parseFile("game.jz") {
+  Ok(root) => { println(functionNames(root)); }
+  Failed(error) => { println(error.message); }
+}
+
+// Code with mistakes doesn't stop the script
+match syntax.parse("let = 100;") {
+  Ok(_) => { println("fine"); }
+  Failed(error) => {
+    // Unexpected token `=` at 1:5
+    println(error.message + " at " + error.line.toString() + ":"
+      + error.column.toString());
+  }
+}

@@ -1,5 +1,6 @@
 #include "jz_library.h"
 
+#include "jz_syntax.h"
 #include "jz_util.h"
 #include "jz_value.h"
 #include "jz_value_json.h"
@@ -352,6 +353,10 @@ jz_library_register(jz_vm* vm)
     {".reduce", jz_library_reduce},
     {"json.encode", jz_library_encode},
     {"json.pretty", jz_library_pretty},
+    {"syntax.tokenize", jz_syntax_tokenize},
+    {"syntax.tokenizeFile", jz_syntax_tokenize_file},
+    {"syntax.parse", jz_syntax_parse},
+    {"syntax.parseFile", jz_syntax_parse_file},
   };
 
   for (size_t i = 0; i < jz_countof(functions); ++i) {

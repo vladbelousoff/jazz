@@ -727,7 +727,10 @@ jz_check_unknown(jz_checker* checker, const char* what, jz_path path)
   /* Its names are only known when some file imports it */
   jz_name package = {0};
   if (jz_module_is_library(name->ident.id)) {
-    package = (jz_name){"json", name->ident.id};
+    package = (jz_name){
+      jz_module_library_name(name->ident.id),
+      name->ident.id,
+    };
   }
   for (const jz_symbol* symbol = checker->symbols; symbol && !package.id;
        symbol = symbol->next) {

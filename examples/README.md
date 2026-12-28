@@ -31,16 +31,22 @@ bottom.** Most only show syntax and print nothing, so open them in an editor.
 | [traits.jz](traits.jz) | Shared behavior, and limits for generic types |
 | [imports.jz](imports.jz) | Splitting a script into files and packages, here [game.jz](game.jz) and [game/math.jz](game/math.jz) |
 
-## 4. Working with the game
+## 4. Tools
+
+| Example | What you learn |
+| --- | --- |
+| [parsing.jz](parsing.jz) | Tokens and syntax trees of Jazz code, with `import syntax;` |
+
+## 5. Working with the game
 
 | Example | What you learn |
 | --- | --- |
 | [externals.jz](externals.jz) | Using functions and types of the game |
 | [expressions.jz](expressions.jz) | Everything combined. **Needs a game** that implements `loadPlayer` |
 
-## Running imports.jz
+## Running imports.jz and parsing.jz
 
-Import paths start in the **directory you run `jazz` from**, so go there first:
+Paths start in the **directory you run `jazz` from**, so go there first:
 
 ```sh
 cd examples
@@ -70,7 +76,7 @@ check(hp: int) -> bool { return hp > 0; } // Private
 | `Player` | The one of **your own file or package**, or else of a package you import |
 | `game.Player` | Always the one of `game` |
 
-- **Every file imports what it uses**, also `json`. The imports of other files don't
+- **Every file imports what it uses**, also `json` and `syntax`. The imports of other files don't
   count.
 - **Two imports with the same name?** Jazz asks you to write the package.
 - **Builtins like `map` are always there**, so nothing else can use their names.

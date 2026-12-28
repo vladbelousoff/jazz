@@ -7,6 +7,7 @@
 
 #include <errno.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +17,7 @@ typedef struct
 {
   const char* input;
   const char* file;
+  jz_syntax_error* error;
   size_t offset;
   size_t line;
   size_t column;
@@ -207,6 +209,14 @@ jz_lexer_skip_ident(jz_lexer* lexer)
 static void
 jz_lexer_error(const jz_lexer* lexer, const char* message)
 {
+  if (lexer->error) {
+    snprintf(lexer->error->message, sizeof(lexer->error->message), "%s",
+             message);
+    lexer->error->line = lexer->line;
+    lexer->error->column = lexer->column;
+    return;
+  }
+
   const jz_token token = {
     .file = lexer->file,
     .line = lexer->line,
@@ -381,13 +391,17 @@ jz_token_array_reserve_one(jz_token_array* tokens)
 }
 
 bool
-jz_tokenize(jz_token_array* out, const char* input, const char* file)
+jz_tokenize(jz_token_array* out,
+            const char* input,
+            const char* file,
+            jz_syntax_error* error)
 {
   *out = (jz_token_array){0};
 
   jz_lexer lexer = {
     .input = input,
     .file = file,
+    .error = error,
     .offset = 0,
     .line = 1,
     .column = 1,

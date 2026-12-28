@@ -124,12 +124,24 @@ typedef struct
   size_t capacity;
 } jz_token_array;
 
+/* The message is empty when there was not enough memory */
+typedef struct
+{
+  char message[256];
+  size_t line;
+  size_t column;
+} jz_syntax_error;
+
 #define JZ_LOCATION_MAX 256
 
 /* The line and column, after the file unless it is the script itself */
 const char*
 jz_token_location(const jz_token* token, char* buffer, size_t size);
 
+const char*
+jz_token_spell(const jz_token* token, char* buffer, size_t size);
+
+/* The spelling after the location and a letter for the kind */
 const char*
 jz_token_format(const jz_token* token, char* buffer, size_t size);
 

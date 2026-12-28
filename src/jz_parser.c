@@ -4,6 +4,7 @@
 #include "jz_list.h"
 #include "jz_log.h"
 #include "jz_token.h"
+#include "jz_utf8.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -593,8 +594,32 @@ jz_parse_head_expression(jz_parser* parser)
   return jz_parse_binary(parser, 1, false);
 }
 
+static void
+jz_parser_error(const jz_token* token, jz_syntax_error* error)
+{
+  char buffer[192];
+  if (!error) {
+    jz_log(JZ_LOG_ERR, "Unexpected token %s%s%s",
+           jz_token_format(token, buffer, sizeof(buffer)),
+           token->file ? " in " : "", token->file ? token->file : "");
+    return;
+  }
+
+  error->line = token->line;
+  error->column = token->column;
+  if (token->kind == JZ_TOKEN_EOF) {
+    jz_utf8_format(error->message, sizeof(error->message), "Unexpected end");
+  } else {
+    jz_utf8_format(error->message, sizeof(error->message),
+                   "Unexpected token `%s`",
+                   jz_token_spell(token, buffer, sizeof(buffer)));
+  }
+}
+
 jz_ast_node*
-jz_parse(jz_arena* arena, const jz_token_array* tokens)
+jz_parse(jz_arena* arena,
+         const jz_token_array* tokens,
+         jz_syntax_error* error)
 {
   if (tokens->count == 0) {
     return NULL;
@@ -609,11 +634,7 @@ jz_parse(jz_arena* arena, const jz_token_array* tokens)
 
   jz_ast_node* program = jz_parse_rule(&parser, JZ_RULE_PROGRAM);
   if (!program) {
-    char buffer[256];
-    const char* file = parser.furthest->file;
-    jz_log(JZ_LOG_ERR, "Unexpected token %s%s%s",
-           jz_token_format(parser.furthest, buffer, sizeof(buffer)),
-           file ? " in " : "", file ? file : "");
+    jz_parser_error(parser.furthest, error);
   }
 
   return program;

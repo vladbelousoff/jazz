@@ -1,0 +1,50 @@
+package syntax;
+
+export enum TokenKind {
+  Ident(name: string),
+  Keyword(text: string),
+  Int(value: int),
+  Float(value: float),
+  String(text: string),
+  Punct(text: string),
+  End,
+}
+
+export struct Token {
+  kind: TokenKind,
+  line: int,
+  column: int,
+}
+
+// The rules have the same names as in the output of `jazz --ast`
+export enum Node {
+  Token(token: Token),
+  Rule(name: string, children: [Node]),
+  Binary(op: Token, lhs: Node, rhs: Node),
+  Unary(op: Token, operand: Node),
+  Member(object: Node, name: Token),
+  Index(object: Node, index: Node),
+  Call(callee: Node, typeArgs: ?Node, args: [Node]),
+}
+
+// The line and the column are 0 when a file can't be read
+export struct Error {
+  message: string,
+  line: int,
+  column: int,
+}
+
+export enum TokenizeResult {
+  Ok(tokens: [Token]),
+  Failed(error: Error),
+}
+
+export enum ParseResult {
+  Ok(root: Node),
+  Failed(error: Error),
+}
+
+export external tokenize(source: string) -> TokenizeResult;
+export external tokenizeFile(path: string) -> TokenizeResult;
+export external parse(source: string) -> ParseResult;
+export external parseFile(path: string) -> ParseResult;

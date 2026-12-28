@@ -1,0 +1,71 @@
+import json;
+import syntax;
+
+println(syntax.tokenize(""));
+
+let tokens = match syntax.tokenize("let é = -1 + 2.5; // Skipped") {
+  Ok(tokens) => tokens,
+  Failed(_) => [],
+};
+for token in tokens {
+  println(token);
+}
+
+// Scripts can't write a quote, so this one comes from JSON
+let text = match syntax.tokenize(json.encode("a b")) {
+  Ok(tokens) => tokens,
+  Failed(_) => [],
+};
+println(text[0].kind == TokenKind.String("a b"));
+
+show(node: Node) -> string {
+  return match node {
+    Token(token) => match token.kind {
+      Ident(name) => name,
+      Keyword(text) => text,
+      Int(value) => value.toString(),
+      Float(value) => value.toString(),
+      String(text) => text,
+      Punct(text) => text,
+      End => "end",
+    },
+    Rule(name, children) => name + showAll(children),
+    Binary(op, lhs, rhs) => show(Node.Token(op)) + showAll([lhs, rhs]),
+    Unary(op, operand) => show(Node.Token(op)) + showAll([operand]),
+    Member(object, name) => "member" + showAll([object, Node.Token(name)]),
+    Index(object, index) => "index" + showAll([object, index]),
+    Call(callee, typeArgs, args) => "call"
+      + showAll([callee, typeArgs ?? Node.Rule("none", []), ..args]),
+  };
+}
+
+showAll(nodes: [Node]) -> string {
+  let inner = map(nodes, show);
+  return "(" + reduce(inner, "", (sum: string, one: string) => sum + " " + one) + " )";
+}
+
+showSource(result: ParseResult) -> string {
+  return match result {
+    Ok(root) => show(root),
+    Failed(error) => error.toString(),
+  };
+}
+
+println(showSource(parse("")));
+println(showSource(parse("f<int>(a.b[1], -2) + 1;")));
+println(showSource(parse("f(x: 1.5);")));
+println(showSource(parse("let = 2;")));
+println(showSource(parse("let a = 2")));
+println(showSource(parse("let #")));
+println(tokenize("99999999999"));
+
+println(showSource(parseFile("modules/ping.jz")));
+println(tokenizeFile("missing.jz"));
+println(showSource(parseFile("missing.jz")));
+println(showSource(parseFile("../fail/modules/string.jz")));
+
+// It can read itself
+println(match parseFile("syntax.jz") {
+  Ok(_) => "ok",
+  Failed(error) => error.message,
+});

@@ -59,8 +59,8 @@ In C++, the compiler can compute ids of constants, so they cost nothing at runti
 ## Imports
 
 `import game.math;` asks for `game/math.jz`. By default, Jazz reads these files
-**from the working directory**. So copy [json.jz](../lib/json.jz) there if your scripts
-use it.
+**from the working directory**. So copy [json.jz](../lib/json.jz) and
+[syntax.jz](../lib/syntax.jz) there if your scripts use them.
 
 **To load them from somewhere else**, like the archive of your game, set a loader:
 
@@ -82,8 +82,12 @@ load(jz_source* source, const char* path, void* user)
 jz_vm_set_loader(vm, load, NULL);
 ```
 
-A loader gets **every** import, also `json.jz`. Each script asks for a file only
-once.
+A loader gets **every** import, also `json.jz`. Each script imports a
+file only once.
+
+**Scripts choose the path themselves** in `syntax.parseFile` and
+`syntax.tokenizeFile`, which use the loader too. If you don't trust your scripts, check
+the path in your loader, or don't ship `syntax.jz`.
 
 ## C++20
 

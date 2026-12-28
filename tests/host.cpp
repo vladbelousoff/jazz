@@ -135,6 +135,10 @@ load(jz_source* source, const char* path, void* user)
     return true; /* Without a text */
   }
 
+  if (name == "syntax.jz") {
+    return jz_source_read(source, path);
+  }
+
   return name == "library.jz" && jz_source_read(source, "json.jz");
 }
 
@@ -147,6 +151,12 @@ check_loader(jz_vm* vm)
                                  "let a: string = game.text();"),
                   "a loader provides the text");
   ok &= check(calls == 1, "each file is loaded once");
+  ok &= check(jz_vm_exec(vm, "import syntax;\n"
+                             "let a = match parseFile(\"game/text.jz\") {\n"
+                             "  Ok(_) => 1, Failed(_) => 1 / 0 };\n"
+                             "let b = match parseFile(\"lib/syntax.jz\") {\n"
+                             "  Ok(_) => 1 / 0, Failed(_) => 1 };"),
+              "scripts parse the files of the loader");
   ok &= check(!jz_vm_exec(vm, "import json;"), "a loader can miss a file");
   ok &= check(!jz_vm_exec(vm, "import empty;"), "a loader must set a text");
   ok &= check(!jz_vm_exec(vm, "import library;"),

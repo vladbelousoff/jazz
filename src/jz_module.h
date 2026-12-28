@@ -20,6 +20,10 @@ struct jz_source
   const char* text; /* NULL until the loader finds it */
 };
 
+/* The text lives in the arena, and is NULL when there is no such file */
+const char*
+jz_loader_read(jz_loader loader, jz_arena* arena, const char* path);
+
 /*
  * A namespace: all files that start with the same `package name;`. The files
  * without one share a package that has no name.
@@ -64,6 +68,10 @@ jz_modules_load(jz_module** modules,
                 jz_arena* arena,
                 jz_arena* names,
                 const char* input);
+
+/* Returns NULL when no module of the library has this name */
+const char*
+jz_module_library_name(jz_id name);
 
 bool
 jz_module_is_library(jz_id name);

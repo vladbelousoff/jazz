@@ -103,53 +103,57 @@ jz_token_location(const jz_token* token, char* buffer, size_t size)
 }
 
 const char*
-jz_token_format(const jz_token* token, char* buffer, size_t size)
+jz_token_spell(const jz_token* token, char* buffer, size_t size)
 {
-  if (!buffer || size == 0) {
-    return buffer;
-  }
-
-  int n = snprintf(buffer, size, "[%3zu:%-3zu] ", token->line, token->column);
-  if (n < 0 || (size_t)n >= size) {
-    return buffer;
-  }
-
-  char* out = buffer + n;
-  size_t left = size - (size_t)n;
-
   switch (token->kind) {
     case JZ_TOKEN_IDENT:
-      jz_utf8_format(out, left, "I %.*s",
-                     (int)token->ident.length,
+      jz_utf8_format(buffer, size, "%.*s", (int)token->ident.length,
                      token->ident.start);
       break;
     case JZ_TOKEN_KEYWORD:
-      snprintf(out, left, "K %s",
-               jz_token_keyword_spelling(token->keyword));
+      snprintf(buffer, size, "%s", jz_token_keyword_spelling(token->keyword));
       break;
     case JZ_TOKEN_NUMBER_I32:
-      snprintf(out, left, "N %d", token->i32);
+      snprintf(buffer, size, "%d", token->i32);
       break;
     case JZ_TOKEN_NUMBER_F32:
-      snprintf(out, left, "N %f", token->f32);
+      snprintf(buffer, size, "%f", token->f32);
       break;
     case JZ_TOKEN_PUNCT:
-      snprintf(out, left, "P %s",
-               jz_token_punct_spelling(token->punct));
+      snprintf(buffer, size, "%s", jz_token_punct_spelling(token->punct));
       break;
     case JZ_TOKEN_STRING:
-      jz_utf8_format(out, left, "S \"%s\"",
-                     token->string);
+      jz_utf8_format(buffer, size, "\"%s\"", token->string);
       break;
     case JZ_TOKEN_EOF:
-      snprintf(out, left, "~");
-      break;
     case JZ_TOKEN_INVALID:
     default:
-      snprintf(out, left, "?");
+      snprintf(buffer, size, "%s", "");
       break;
   }
 
+  return buffer;
+}
+
+const char*
+jz_token_format(const jz_token* token, char* buffer, size_t size)
+{
+  static const char* const prefixes[] = {
+    [JZ_TOKEN_INVALID] = "?",
+    [JZ_TOKEN_IDENT] = "I ",
+    [JZ_TOKEN_KEYWORD] = "K ",
+    [JZ_TOKEN_NUMBER_I32] = "N ",
+    [JZ_TOKEN_NUMBER_F32] = "N ",
+    [JZ_TOKEN_PUNCT] = "P ",
+    [JZ_TOKEN_STRING] = "S ",
+    [JZ_TOKEN_EOF] = "~",
+  };
+
+  int n = snprintf(buffer, size, "[%3zu:%-3zu] %s", token->line, token->column,
+                   prefixes[token->kind]);
+  if (n >= 0 && (size_t)n < size) {
+    jz_token_spell(token, buffer + n, size - (size_t)n);
+  }
   return buffer;
 }
 

@@ -3,6 +3,7 @@
 #include "jz_lexer.h"
 #include "jz_list.h"
 #include "jz_log.h"
+#include "jz_util.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -69,13 +70,12 @@ jz_source_read(jz_source* source, const char* path)
   return text != NULL;
 }
 
-static const char*
-jz_module_read(const jz_module_loader* loader, const char* path)
+const char*
+jz_loader_read(jz_loader loader, jz_arena* arena, const char* path)
 {
-  jz_source source = {.arena = loader->arena};
-  const jz_loader* from = &loader->source_loader;
-  bool ok = from->fn ? from->fn(&source, path, from->user)
-                     : jz_source_read(&source, path);
+  jz_source source = {.arena = arena};
+  bool ok = loader.fn ? loader.fn(&source, path, loader.user)
+                      : jz_source_read(&source, path);
   return ok ? source.text : NULL;
 }
 
@@ -126,10 +126,23 @@ jz_module_find(jz_module* module, jz_id name)
   return module;
 }
 
+const char*
+jz_module_library_name(jz_id name)
+{
+  static const char* const names[] = {"json", "syntax"};
+  for (size_t i = 0; i < jz_countof(names); ++i) {
+    if (name == jz_id_of(names[i])) {
+      return names[i];
+    }
+  }
+
+  return NULL;
+}
+
 bool
 jz_module_is_library(jz_id name)
 {
-  return name == jz_id_of("json");
+  return jz_module_library_name(name) != NULL;
 }
 
 /* Returns NULL after an error */
@@ -213,7 +226,7 @@ jz_module_import(jz_module_loader* loader, const jz_ast_node* node)
     return module;
   }
 
-  const char* input = jz_module_read(loader, file);
+  const char* input = jz_loader_read(loader->source_loader, loader->arena, file);
   if (!input) {
     char location[JZ_LOCATION_MAX];
     jz_log(JZ_LOG_ERR, "Error at %s: Can't read the module `%s` from %s",
@@ -259,9 +272,9 @@ jz_module_load(jz_module_loader* loader,
   };
   loader->loading = module;
 
-  bool ok = jz_tokenize(&module->tokens, input, file);
+  bool ok = jz_tokenize(&module->tokens, input, file, NULL);
   if (ok) {
-    module->root = jz_parse(loader->arena, &module->tokens);
+    module->root = jz_parse(loader->arena, &module->tokens, NULL);
     ok = module->root != NULL;
   }
   if (ok) {

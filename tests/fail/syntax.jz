@@ -1,0 +1,6 @@
+import syntax;
+
+let a = syntax.parse(1);
+let b = syntax.tokenize("").tokens;
+let c = syntax.Rule;
+let d = syntax.TokenKind.Name("a");

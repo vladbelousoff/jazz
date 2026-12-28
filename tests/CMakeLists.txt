@@ -36,11 +36,13 @@ if(CMAKE_CXX_COMPILER)
   endif()
 endif()
 
-# The scripts run without files of the library, json.jz is in the program
-set_property(DIRECTORY APPEND PROPERTY
-  CMAKE_CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/lib/json.jz)
-file(READ ${PROJECT_SOURCE_DIR}/lib/json.jz hex HEX)
-string(REGEX REPLACE "(..)" "0x\\1," json_bytes "${hex}")
+# The scripts run without files of the library, these are in the program
+foreach(name json syntax)
+  set(file ${PROJECT_SOURCE_DIR}/lib/${name}.jz)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+  file(READ ${file} hex HEX)
+  string(REGEX REPLACE "(..)" "0x\\1," ${name}_bytes "${hex}")
+endforeach()
 configure_file(library.c.in library.c @ONLY)
 add_executable(jazz_testing
   ${PROJECT_SOURCE_DIR}/jazz.c ${CMAKE_CURRENT_BINARY_DIR}/library.c)
@@ -72,6 +74,7 @@ foreach(script IN LISTS examples)
   endif()
 endforeach()
 
-# The real program reads json.jz from disk
-jz_add_script_test(disk/json jazz
-  ${CMAKE_CURRENT_SOURCE_DIR}/run/json.jz)
+# The real program reads the library from disk
+foreach(name json syntax)
+  jz_add_script_test(disk/${name} jazz ${CMAKE_CURRENT_SOURCE_DIR}/run/${name}.jz)
+endforeach()

@@ -57,9 +57,14 @@ cmake --build build
 build/jazz examples/hello.jz
 ```
 
-Functions like `println`, `filter` and `map` are built in. `import json;` reads
-[lib/json.jz](lib/json.jz), which the build copies next to the program. So **keep the
-`lib` directory there** if you move `jazz` somewhere else.
+Functions like `println`, `filter` and `map` are built in. The rest of the library is in
+[lib](lib), which the build copies next to the program. So **keep the `lib` directory
+there** if you move `jazz` somewhere else.
+
+| Import | What you get |
+| --- | --- |
+| [`import json;`](lib/json.jz) | Any value as JSON |
+| [`import syntax;`](lib/syntax.jz) | The tokens and the syntax tree of Jazz code, [for your own tools](examples/parsing.jz) |
 
 Visual Studio puts the program in `build/Debug` instead.
 
@@ -103,9 +108,9 @@ main()
 }
 ```
 
-**3. Ship `json.jz`** if your scripts import it. Copy it from [lib](lib) to the
-working directory of your game, or [load it](docs/embedding.md#imports) from anywhere
-else.
+**3. Ship `json.jz` and `syntax.jz`** if your scripts import them. Copy them from
+[lib](lib) to the working directory of your game, or
+[load them](docs/embedding.md#imports) from anywhere else.
 
 **4. Read the [embedding guide](docs/embedding.md)** to share your own structs,
 enums and objects with scripts.
