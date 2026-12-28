@@ -1,0 +1,18 @@
+Error at 8:5: The closure can't assign to `count`, it only has a copy
+Error at 14:12: A closure must always return the same type, not int and string
+Error at 20:3: The closure must return a value on every path
+Error at 25:12: A closure must always return the same type, not nothing and int
+Error at 29:7: `break` needs a loop around it
+Error at 32:29: Unknown name `forever`
+Error at 35:21: The type of null is not known here, add one with `as`
+Error at 37:10: The type of [] is not known here, add one with `as`
+Error at 39:22: The parameter `a` is already declared
+Error at 40:17: Unknown type `Missing`
+Error at 41:10: The argument `f` must be (int) -> int, not (float) -> int
+Error at 42:10: The argument `f` must be (int) -> int, not (int) -> string
+Error at 43:10: The argument `f` must be (int) -> int, not () -> int
+Error at 44:22: Unknown name `missing`
+Error at 46:5: Named arguments need a function that is known by name
+Error at 47:5: Argument 1 must be int, not string
+Error at 49:10: The expression has no value
+Error at 54:8: Unknown name `inside`

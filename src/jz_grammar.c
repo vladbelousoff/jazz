@@ -1010,6 +1010,51 @@ static const jz_grammar_rule jz_grammar[] = {
     .callback = jz_parse_head_expression,
   },
 
+  [JZ_RULE_CLOSURE] = {
+    .items = (const jz_grammar_item[]){
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
+        .token = {
+          .token_kind = JZ_TOKEN_PUNCT,
+          .punct = JZ_TOKEN_PUNCT_LPAREN,
+        },
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_RULE,
+        .rule = JZ_RULE_PARAM,
+        .repeat = JZ_GRAMMAR_REPEAT_SEPARATED,
+        .separator = JZ_TOKEN_PUNCT_COMMA,
+      },
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
+        .token = {
+          .token_kind = JZ_TOKEN_PUNCT,
+          .punct = JZ_TOKEN_PUNCT_RPAREN,
+        },
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
+        .token = {
+          .token_kind = JZ_TOKEN_PUNCT,
+          .punct = JZ_TOKEN_PUNCT_FAT_ARROW,
+        },
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_ONE_OF,
+        .one_of = (const jz_rule_name[]){
+          JZ_RULE_BLOCK,
+          JZ_RULE_EXPRESSION,
+          JZ_RULE_NULL,
+        },
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {JZ_GRAMMAR_ITEM_NULL},
+    },
+  },
+
   [JZ_RULE_NAMED_ARG] = {
     .items = (const jz_grammar_item[]){
       {
@@ -1347,6 +1392,7 @@ static const char* const jz_rule_spellings[] = {
   [JZ_RULE_EXPRESSION_STATEMENT] = "expression_statement",
   [JZ_RULE_EXPRESSION] = "expression",
   [JZ_RULE_HEAD_EXPRESSION] = "head_expression",
+  [JZ_RULE_CLOSURE] = "closure",
   [JZ_RULE_NAMED_ARG] = "named_arg",
   [JZ_RULE_LITERAL] = "literal",
   [JZ_RULE_NAME] = "name",

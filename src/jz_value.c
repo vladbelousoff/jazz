@@ -155,6 +155,13 @@ jz_object_destroy(jz_object* object)
         }
         break;
       }
+      case JZ_TAG_CLOSURE: {
+        const jz_closure_object* closure = (jz_closure_object*)object;
+        for (size_t i = 0; i < closure->count; ++i) {
+          jz_object_drop(&pending, closure->captures[i]);
+        }
+        break;
+      }
       case JZ_TAG_STRUCT: {
         const jz_instance* instance = (jz_instance*)object;
         jz_structs_remove(&jz_structs, instance->index);
@@ -602,6 +609,27 @@ jz_dict_get(jz_value value, jz_value key)
 }
 
 bool
+jz_closure_new(const jz_function* function, jz_value* captures, jz_value* out)
+{
+  size_t count = function->capture_count;
+  size_t size = sizeof(jz_closure_object) + count * sizeof(jz_value);
+  jz_value value;
+  jz_closure_object* closure = jz_object_new(size, JZ_TAG_CLOSURE, &value);
+  if (!closure) {
+    return false;
+  }
+
+  closure->function = function;
+  closure->count = count;
+  for (size_t i = 0; i < count; ++i) {
+    closure->captures[i] = jz_value_take(&captures[i]);
+  }
+
+  *out = value;
+  return true;
+}
+
+bool
 jz_struct_new(const jz_struct_info* info, jz_value* out)
 {
   size_t size = sizeof(jz_struct_object)
@@ -744,6 +772,24 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
       *equal = true;
       return true;
     }
+    case JZ_TAG_CLOSURE: {
+      const jz_closure_object* left = jz_value_closure(a);
+      const jz_closure_object* right = jz_value_closure(b);
+      if (left->function != right->function) {
+        return true;
+      }
+      for (size_t i = 0; i < left->count; ++i) {
+        if (!jz_value_equal_at(left->captures[i], right->captures[i],
+                               equal, depth + 1)) {
+          return false;
+        }
+        if (!*equal) {
+          return true;
+        }
+      }
+      *equal = true;
+      return true;
+    }
     case JZ_TAG_STRUCT: {
       const jz_struct_info* info = jz_value_instance(a)->info;
       if (info != jz_value_instance(b)->info) {
@@ -801,8 +847,8 @@ jz_value_fits(jz_value value, const jz_type* type)
       return value.tag == JZ_TAG_ENUM
           && jz_value_enum(value)->info == type->enum_info;
     case JZ_TYPE_FUNCTION:
-      return value.tag == JZ_TAG_FUNCTION
-          && ((const jz_function*)jz_value_pointer(value))->type == type;
+      return (value.tag == JZ_TAG_FUNCTION || value.tag == JZ_TAG_CLOSURE)
+          && jz_value_function(value)->type == type;
     case JZ_TYPE_ARRAY: {
       if (value.tag != JZ_TAG_ARRAY) {
         return false;
@@ -899,10 +945,10 @@ jz_value_to_string(jz_value value, jz_value* out)
       const jz_enum_member* member = jz_value_enum(value);
       return jz_string_format(out, "%s.%s", member->info->name, member->name);
     }
-    case JZ_TAG_FUNCTION: {
-      const jz_function* function = jz_value_pointer(value);
-      return jz_string_format(out, "<function %s>", function->name);
-    }
+    case JZ_TAG_FUNCTION:
+    case JZ_TAG_CLOSURE:
+      return jz_string_format(out, "<function %s>",
+                              jz_value_function(value)->name);
     case JZ_TAG_STRING:
       *out = jz_value_copy(value);
       return true;

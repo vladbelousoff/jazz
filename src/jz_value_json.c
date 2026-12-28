@@ -68,10 +68,9 @@ jz_json_value(jz_json_builder* builder, jz_value value)
       return yyjson_mut_float(doc, value.f32);
     case JZ_TAG_ENUM:
       return yyjson_mut_str(doc, jz_value_enum(value)->name);
-    case JZ_TAG_FUNCTION: {
-      const jz_function* function = jz_value_pointer(value);
-      return jz_json_label(doc, "function ", function->name);
-    }
+    case JZ_TAG_FUNCTION:
+    case JZ_TAG_CLOSURE:
+      return jz_json_label(doc, "function ", jz_value_function(value)->name);
     case JZ_TAG_STRING: {
       const jz_string_object* string = jz_value_string(value);
       return yyjson_mut_strn(doc, string->data, string->length);

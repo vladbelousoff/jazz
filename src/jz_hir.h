@@ -21,6 +21,7 @@ typedef struct
   const char* name;
   const jz_type* type;
   bool is_assigned; /* After its declaration */
+  bool is_captured; /* A copy that belongs to a closure */
   /* The rest belongs to the compiler */
   uint32_t index;
   uint32_t borrow_count;
@@ -47,6 +48,7 @@ typedef enum
   JZ_EXPR_STRING,
   JZ_EXPR_ENUM,
   JZ_EXPR_FUNCTION,
+  JZ_EXPR_CLOSURE,
   JZ_EXPR_LOCAL,
   JZ_EXPR_GLOBAL,
   JZ_EXPR_NOT,
@@ -113,6 +115,11 @@ struct jz_expr
     const char* string;
     size_t member;
     const jz_hir_function* function;
+    struct
+    {
+      const jz_hir_function* function;
+      jz_expr** captures; /* Locals, as many as the function captures */
+    } closure;
     struct
     {
       jz_local* local;
@@ -214,6 +221,8 @@ struct jz_hir_function
   const jz_type* type;
   jz_local* params;
   size_t param_count;
+  jz_local** captures; /* Only closures have them */
+  size_t capture_count;
   jz_stmt* body;
   jz_hir_function* next;
 };

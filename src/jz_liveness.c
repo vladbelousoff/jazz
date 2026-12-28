@@ -149,6 +149,11 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
       }
       jz_live_use(liveness, expr);
       break;
+    case JZ_EXPR_CLOSURE:
+      for (size_t i = expr->closure.function->capture_count; i > 0; --i) {
+        jz_live_expr(liveness, expr->closure.captures[i - 1]);
+      }
+      break;
     case JZ_EXPR_NOT:
     case JZ_EXPR_NEGATE:
     case JZ_EXPR_CONVERT:
@@ -343,6 +348,9 @@ jz_mark_last_uses(const jz_hir_function* function)
   jz_liveness liveness = {.marking = true};
   for (size_t i = 0; i < function->param_count; ++i) {
     function->params[i].index = liveness.local_count++;
+  }
+  for (size_t i = 0; i < function->capture_count; ++i) {
+    function->captures[i]->index = liveness.local_count++;
   }
   jz_live_prepare(&liveness, function->body);
   if (liveness.local_count == 0) {

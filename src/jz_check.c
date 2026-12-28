@@ -62,10 +62,28 @@ typedef struct jz_binding
   struct jz_binding* next;
 } jz_binding;
 
+typedef struct jz_capture
+{
+  jz_local* source; /* In the function around the closure */
+  jz_local* local;
+  struct jz_capture* next;
+} jz_capture;
+
+/* A closure whose body is being checked */
+typedef struct
+{
+  jz_capture* captures;
+  jz_capture** last_capture;
+  size_t capture_count;
+  const jz_type* result; /* NULL until something is returned */
+  const jz_token* result_token;
+} jz_closure;
+
 typedef struct jz_scope
 {
   jz_binding* bindings;
   struct jz_scope* parent;
+  jz_closure* closure; /* Set when the parent is outside of this closure */
 } jz_scope;
 
 typedef struct jz_global_read
@@ -105,6 +123,7 @@ typedef struct
 
   const jz_type* self;
   const jz_type* result;
+  jz_closure* closure;              /* NULL outside of closures */
   jz_scope* scope;                  /* NULL where let declares globals */
   jz_global_assignment* assignment; /* NULL outside of its value */
   int loop_depth;
@@ -388,16 +407,56 @@ jz_find_local_in(const jz_scope* scope, const jz_token* name)
   return binding ? binding->local : NULL;
 }
 
-static jz_local*
-jz_find_local(const jz_checker* checker, const jz_token* name)
+static void
+jz_check_bind(jz_checker* checker, jz_scope* scope, jz_local* local)
 {
-  jz_local* local = NULL;
-  for (const jz_scope* scope = checker->scope; scope && !local;
-       scope = scope->parent) {
-    local = jz_find_local_in(scope, name);
+  jz_binding* binding = jz_check_new(checker, jz_binding, 1);
+  *binding = (jz_binding){.local = local, .next = scope->bindings};
+  scope->bindings = binding;
+}
+
+/* The scope around a closure keeps the copies, so each local has only one */
+static jz_local*
+jz_check_capture(jz_checker* checker, jz_scope* scope, jz_local* source)
+{
+  jz_local* local = jz_check_new(checker, jz_local, 1);
+  local->name = source->name;
+  local->type = source->type;
+  local->is_captured = true;
+  jz_check_bind(checker, scope, local);
+
+  jz_closure* closure = scope->closure;
+  jz_capture* capture = jz_check_new(checker, jz_capture, 1);
+  *capture = (jz_capture){.source = source, .local = local};
+  *closure->last_capture = capture;
+  closure->last_capture = &capture->next;
+  ++closure->capture_count;
+  return local;
+}
+
+static jz_local*
+jz_find_local_from(jz_checker* checker, jz_scope* scope, const jz_token* name)
+{
+  for (; scope; scope = scope->parent) {
+    jz_local* local = jz_find_local_in(scope, name);
+    if (local) {
+      return local;
+    }
+
+    if (scope->closure) {
+      local = jz_find_local_from(checker, scope->parent, name);
+      return local ? jz_check_capture(checker, scope, local) : NULL;
+    }
   }
 
-  return local;
+  return NULL;
+}
+
+/* A closure captures the locals from outside of it that this finds */
+static jz_local*
+jz_find_local(jz_checker* checker, const jz_token* name)
+{
+  return jz_find_local_from(checker, checker->scope, name);
 }
 
 static jz_method*
@@ -900,7 +959,7 @@ jz_check_cast(jz_checker* checker, const jz_ast_node* node)
 }
 
 static const jz_enum_decl*
-jz_check_enum_name(const jz_checker* checker, const jz_ast_node* node)
+jz_check_enum_name(jz_checker* checker, const jz_ast_node* node)
 {
   if (!jz_node_is(node, JZ_RULE_NAME)) {
     return NULL;
@@ -1551,6 +1610,152 @@ jz_check_collection(jz_checker* checker, const jz_ast_node* node)
   return expr;
 }
 
+static const jz_type**
+jz_check_params(jz_checker* checker,
+                const jz_ast_node* node,
+                const jz_type* self,
+                bool external,
+                jz_local* params);
+
+static jz_hir_function*
+jz_check_add_function(jz_checker* checker,
+                      const char* name,
+                      const jz_token* token);
+
+static jz_stmt*
+jz_stmt_new(jz_checker* checker, jz_stmt_kind kind, const jz_token* token);
+
+static jz_stmt*
+jz_check_statements(jz_checker* checker, const jz_ast_node* node);
+
+static bool
+jz_always_returns(const jz_stmt* stmt);
+
+/* The result has no type of its own in the code, so all of them are joined */
+static void
+jz_check_closure_result(jz_checker* checker,
+                        const jz_token* token,
+                        const jz_type* type)
+{
+  jz_closure* closure = checker->closure;
+  if (!closure->result) {
+    closure->result = type;
+    closure->result_token = token;
+    return;
+  }
+
+  const jz_type* joined;
+  bool ok = jz_type_join(checker->types, closure->result, type, &joined);
+  jz_check_require(checker, ok ? token : NULL);
+  if (!joined) {
+    char first[JZ_TYPE_TEXT_MAX];
+    char second[JZ_TYPE_TEXT_MAX];
+    jz_check_error(checker, token,
+                   "A closure must always return the same type, not %s and %s",
+                   jz_type_format(closure->result, first, sizeof(first)),
+                   jz_type_format(type, second, sizeof(second)));
+    joined = &jz_type_error;
+  }
+  closure->result = joined;
+}
+
+static void
+jz_check_closure_body(jz_checker* checker,
+                      const jz_ast_node* node,
+                      jz_hir_function* function)
+{
+  jz_closure* closure = checker->closure;
+  if (!jz_node_is(node, JZ_RULE_BLOCK)) {
+    const jz_token* token = jz_node_token(node);
+    function->body = jz_stmt_new(checker, JZ_STMT_RETURN, token);
+    function->body->value = jz_check_expr(checker, node);
+    jz_check_closure_result(checker, token, function->body->value->type);
+  } else {
+    function->body = jz_check_statements(checker, node);
+    if (!closure->result) {
+      closure->result = &jz_type_void;
+    } else if (closure->result->kind != JZ_TYPE_VOID
+               && !jz_always_returns(function->body)) {
+      jz_check_error(checker, jz_node_of(node->children.prev)->token,
+                     "The closure must return a value on every path");
+    }
+  }
+
+  if (!jz_type_is_known(closure->result)) {
+    char text[JZ_TYPE_TEXT_MAX];
+    jz_check_error(checker, closure->result_token,
+                   "The type of %s is not known here, add one with `as`",
+                   jz_type_format(closure->result, text, sizeof(text)));
+    closure->result = &jz_type_error;
+  }
+}
+
+/* It becomes a function whose captured values follow its parameters */
+static jz_expr*
+jz_check_closure(jz_checker* checker, const jz_ast_node* node)
+{
+  const jz_token* token = jz_node_token(node);
+  size_t param_count = jz_node_count(node, JZ_RULE_PARAM);
+  jz_local* params = jz_check_new(checker, jz_local, param_count);
+  const jz_type** types = jz_check_params(checker, node, NULL, false, params);
+  jz_hir_function* function = jz_check_add_function(checker, "closure", token);
+  function->params = params;
+  function->param_count = param_count;
+
+  jz_closure closure = {0};
+  closure.last_capture = &closure.captures;
+  jz_scope outside = {.parent = checker->scope, .closure = &closure};
+  jz_scope scope = {.parent = &outside};
+  bool ok = true;
+  for (size_t i = 0; i < param_count; ++i) {
+    ok &= types[i]->kind != JZ_TYPE_ERROR;
+    jz_check_bind(checker, &scope, &params[i]);
+  }
+
+  /* The body runs later, so the code around it doesn't matter there */
+  jz_closure* parent = checker->closure;
+  jz_global_assignment* assignment = checker->assignment;
+  int loop_depth = checker->loop_depth;
+  checker->closure = &closure;
+  checker->assignment = NULL;
+  checker->loop_depth = 0;
+  checker->scope = &scope;
+  jz_check_closure_body(checker, jz_node_expression(node), function);
+  checker->scope = outside.parent;
+  checker->loop_depth = loop_depth;
+  checker->assignment = assignment;
+  checker->closure = parent;
+
+  function->type = jz_check_require(
+    checker,
+    jz_type_function(checker->types, types, param_count, closure.result));
+  if (!ok || closure.result->kind == JZ_TYPE_ERROR) {
+    return jz_expr_error(checker, token);
+  }
+
+  if (closure.capture_count == 0) {
+    jz_expr* expr =
+      jz_expr_new(checker, JZ_EXPR_FUNCTION, token, function->type);
+    expr->function = function;
+    return expr;
+  }
+
+  jz_expr* expr = jz_expr_new(checker, JZ_EXPR_CLOSURE, token, function->type);
+  expr->closure.function = function;
+  expr->closure.captures =
+    jz_check_new(checker, jz_expr*, closure.capture_count);
+  function->captures = jz_check_new(checker, jz_local*, closure.capture_count);
+  for (const jz_capture* capture = closure.captures; capture;
+       capture = capture->next) {
+    jz_expr* value =
+      jz_expr_new(checker, JZ_EXPR_LOCAL, token, capture->source->type);
+    value->local = capture->source;
+    expr->closure.captures[function->capture_count] = value;
+    function->captures[function->capture_count++] = capture->local;
+  }
+  return expr;
+}
+
 static jz_expr*
 jz_check_expr(jz_checker* checker, const jz_ast_node* node)
 {
@@ -1582,6 +1787,8 @@ jz_check_expr(jz_checker* checker, const jz_ast_node* node)
       return jz_check_expr(checker, jz_node_expression(node));
     case JZ_RULE_STRUCT_LITERAL:
       return jz_check_struct_literal(checker, node);
+    case JZ_RULE_CLOSURE:
+      return jz_check_closure(checker, node);
     default:
       return jz_check_collection(checker, node);
   }
@@ -1610,10 +1817,7 @@ jz_check_declare_local(jz_checker* checker,
   local->name = jz_check_name(checker, name);
   local->type = type;
 
-  jz_binding* binding = jz_check_new(checker, jz_binding, 1);
-  binding->local = local;
-  binding->next = checker->scope->bindings;
-  checker->scope->bindings = binding;
+  jz_check_bind(checker, checker->scope, local);
   return local;
 }
 
@@ -1736,6 +1940,11 @@ jz_check_assignment(jz_checker* checker, const jz_ast_node* node)
 
   jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_ASSIGN_LOCAL, name);
   if (local) {
+    if (local->is_captured) {
+      jz_check_error(checker, name,
+                     "The closure can't assign to `%s`, it only has a copy",
+                     local->name);
+    }
     stmt->local = local;
     stmt->value = jz_check_new_value(checker, node, local->type);
     local->is_assigned = true;
@@ -1763,7 +1972,14 @@ jz_check_return(jz_checker* checker, const jz_ast_node* node)
     stmt->value = jz_check_expr(checker, value_node);
   }
 
-  if (!checker->result) {
+  if (checker->closure) {
+    const jz_type* type = value_node ? stmt->value->type : &jz_type_void;
+    token = value_node ? jz_node_token(value_node) : token;
+    if (value_node && !jz_check_has_value(checker, token, stmt->value)) {
+      type = &jz_type_error;
+    }
+    jz_check_closure_result(checker, token, type);
+  } else if (!checker->result) {
     jz_check_error(checker, token, "`return` needs a function around it");
   } else if (checker->result->kind == JZ_TYPE_VOID) {
     if (value_node) {
@@ -1781,9 +1997,6 @@ jz_check_return(jz_checker* checker, const jz_ast_node* node)
 
   return stmt;
 }
-
-static jz_stmt*
-jz_check_statements(jz_checker* checker, const jz_ast_node* node);
 
 static jz_stmt*
 jz_check_block(jz_checker* checker, const jz_ast_node* node)
@@ -2150,12 +2363,13 @@ jz_check_fields(jz_checker* checker, jz_struct_decl* decl)
   }
 }
 
-static const jz_type*
-jz_check_signature(jz_checker* checker,
-                   const jz_ast_node* node,
-                   const jz_type* self,
-                   bool external,
-                   jz_local* params)
+/* Returns the types, and fills in the parameters unless they are NULL */
+static const jz_type**
+jz_check_params(jz_checker* checker,
+                const jz_ast_node* node,
+                const jz_type* self,
+                bool external,
+                jz_local* params)
 {
   size_t count = jz_node_count(node, JZ_RULE_PARAM) + (self ? 1 : 0);
   const jz_type** types = jz_check_new(checker, const jz_type*, count);
@@ -2197,6 +2411,19 @@ jz_check_signature(jz_checker* checker,
     ++i;
   }
 
+  return types;
+}
+
+static const jz_type*
+jz_check_signature(jz_checker* checker,
+                   const jz_ast_node* node,
+                   const jz_type* self,
+                   bool external,
+                   jz_local* params)
+{
+  size_t count = jz_node_count(node, JZ_RULE_PARAM) + (self ? 1 : 0);
+  const jz_type** types =
+    jz_check_params(checker, node, self, external, params);
   const jz_type* result = jz_check_return_type(checker, node);
   return jz_check_require(
     checker, jz_type_function(checker->types, types, count, result));
@@ -2420,10 +2647,7 @@ jz_check_body(jz_checker* checker, const jz_pending_body* pending)
     function->body = stmt;
   } else {
     for (size_t i = 0; i < function->param_count; ++i) {
-      jz_binding* binding = jz_check_new(checker, jz_binding, 1);
-      binding->local = &function->params[i];
-      binding->next = scope.bindings;
-      scope.bindings = binding;
+      jz_check_bind(checker, &scope, &function->params[i]);
     }
 
     function->body = jz_check_statements(checker, pending->body);

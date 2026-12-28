@@ -706,7 +706,7 @@ jz_equality_opcode(const jz_expr* expr)
     if (type->kind == JZ_TYPE_STRING) {
       return JZ_OP_EQ_STRING;
     }
-    if (type->kind == JZ_TYPE_ENUM || type->kind == JZ_TYPE_FUNCTION) {
+    if (type->kind == JZ_TYPE_ENUM) {
       return JZ_OP_EQ_SAME;
     }
   }
@@ -810,18 +810,11 @@ jz_compile_access(jz_compiler* compiler, const jz_expr* expr, int dest)
 /*
  * The arguments go into consecutive registers at the top, where they become
  * the first registers of the called function. The result replaces the first.
- * Returns that register. The callee is only set for function values.
+ * Returns that register.
  */
 static int
-jz_compile_args(jz_compiler* compiler,
-                const jz_expr* expr,
-                int dest,
-                jz_operand* callee)
+jz_compile_args(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
-  if (!expr->call.function) {
-    *callee = jz_compile_operand(compiler, expr->call.callee);
-  }
-
   int window = dest == compiler->top - 1 ? dest : jz_alloc_register(compiler);
 
   bool in_order = true;
@@ -848,7 +841,10 @@ jz_compile_call(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
   int top = compiler->top;
   jz_operand callee = {0};
-  int window = jz_compile_args(compiler, expr, dest, &callee);
+  if (!expr->call.function) {
+    callee = jz_compile_operand(compiler, expr->call.callee);
+  }
+  int window = jz_compile_args(compiler, expr, dest);
 
   if (expr->call.function) {
     jz_emit_abx(compiler, expr->line,
@@ -1017,6 +1013,24 @@ jz_compile_collection(jz_compiler* compiler, const jz_expr* expr, int dest)
 }
 
 static void
+jz_compile_closure(jz_compiler* compiler, const jz_expr* expr, int dest)
+{
+  int top = compiler->top;
+  int window = dest == compiler->top - 1 ? dest : jz_alloc_register(compiler);
+  const jz_hir_function* function = expr->closure.function;
+  for (size_t i = 0; i < function->capture_count; ++i) {
+    jz_compile_expr(compiler, expr->closure.captures[i],
+                    jz_alloc_register(compiler));
+  }
+
+  jz_emit_abx(compiler, expr->line, JZ_OP_CLOSURE, window, function->index);
+  if (window != dest) {
+    jz_emit_abc(compiler, expr->line, JZ_OP_MOVE, dest, window, 0);
+  }
+  compiler->top = top;
+}
+
+static void
 jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
   switch (expr->kind) {
@@ -1048,6 +1062,9 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
                        jz_value_from_pointer(JZ_TAG_FUNCTION, function));
       break;
     }
+    case JZ_EXPR_CLOSURE:
+      jz_compile_closure(compiler, expr, dest);
+      break;
     case JZ_EXPR_LOCAL:
       jz_compile_local(compiler, expr, dest);
       break;
@@ -1333,17 +1350,19 @@ jz_compile_tail_call(jz_compiler* compiler, const jz_stmt* stmt)
     return false;
   }
 
-  jz_operand callee = {0};
-  int window =
-    jz_compile_args(compiler, expr, jz_alloc_register(compiler), &callee);
+  /* The locals are gone before the call, so it can't use the callee of one */
+  int callee = 0;
+  if (!expr->call.function) {
+    callee = jz_alloc_register(compiler);
+    jz_compile_expr(compiler, expr->call.callee, callee);
+  }
+  int window = jz_compile_args(compiler, expr, jz_alloc_register(compiler));
   jz_clear_frame(compiler, stmt->line, NULL);
   if (expr->call.function) {
     jz_emit_abx(compiler, expr->line, JZ_OP_TAIL_CALL, window,
                 expr->call.function->index);
   } else {
-    jz_emit_abc(compiler, expr->line, JZ_OP_TAIL_CALL_VALUE, window,
-                callee.reg, 0);
-    jz_finish_operand(compiler, expr->line, callee);
+    jz_emit_abc(compiler, expr->line, JZ_OP_TAIL_CALL_VALUE, window, callee, 0);
     jz_emit_abc(compiler, stmt->line, JZ_OP_RETURN, window, 0, 0);
   }
 
@@ -1494,6 +1513,7 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   function->type = source->type;
   function->external = source->external;
   function->param_count = source->param_count;
+  function->capture_count = source->capture_count;
 
   compiler->source = source;
   if (source->param_count > JZ_MAX_REGISTERS) {
@@ -1520,6 +1540,9 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   for (size_t i = 0; i < source->param_count; ++i) {
     jz_local* param = &source->params[i];
     jz_add_local(compiler, param, jz_alloc_register(compiler));
+  }
+  for (size_t i = 0; i < source->capture_count; ++i) {
+    jz_add_local(compiler, source->captures[i], jz_alloc_register(compiler));
   }
 
   jz_compile_statements(compiler, source->body);

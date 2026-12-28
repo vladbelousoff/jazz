@@ -188,6 +188,20 @@ describe(jz_vm* vm,
 }
 
 static bool
+same(jz_vm* vm,
+     const jz_value* args,
+     size_t arg_count,
+     jz_value* result,
+     void* user)
+{
+  (void)vm;
+  (void)arg_count;
+  (void)user;
+  *result = jz_retain(args[0]);
+  return true;
+}
+
+static bool
 expect(jz_vm* vm,
        const jz_value* args,
        size_t arg_count,
@@ -329,9 +343,9 @@ host_main(int argc, char** argv)
   snprintf(example + length, (1 << 16) - length, "%s",
            "external expect(ok: bool);\n"
            "expect(distance == 42.5);\n"
-           "expect(nested == 21);\n"
+           "expect(nested == 14);\n"
            "expect(curried == 3);\n"
-           "expect(combined == -4);\n"
+           "expect(combined == -14);\n"
            "expect(chained == -19.0);\n"
            "expect(fallback == 70);\n"
            "expect(facing);\n"
@@ -383,6 +397,25 @@ host_main(int argc, char** argv)
                              "let f = describe;\n"
                              "expect(f(1) == \"int\");\n"),
               "any");
+
+  ok &= jz_vm_register(vm, "same", same, NULL)
+     && jz_vm_register(vm, "wrongType", same, NULL);
+  ok &= check(jz_vm_exec(vm, "external same(f: (int) -> string) ->\n"
+                             "  (int) -> string;\n"
+                             "external expect(ok: bool);\n"
+                             "label(text: string) -> (int) -> string {\n"
+                             "  return same((n: int) => text + n.toString());\n"
+                             "}\n"
+                             "expect(label(\"a\")(1) == \"a1\");\n"
+                             "expect(same(label(\"b\")) == label(\"b\"));\n"),
+              "closures");
+  ok &= check(!jz_vm_exec(vm, "external wrongType(f: () -> int) ->\n"
+                              "  () -> string;\n"
+                              "run(n: int) {\n"
+                              "  wrongType(() => n);\n"
+                              "}\n"
+                              "run(1);\n"),
+              "wrong closure types are reported");
 
   ok &= jz_vm_register(vm, "outdated", outdated, NULL);
   ok &= check(jz_vm_exec(vm, "struct Player { hp: int }\n"

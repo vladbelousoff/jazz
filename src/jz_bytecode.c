@@ -140,8 +140,12 @@ jz_program_print(FILE* stream, const jz_program* program)
       continue;
     }
 
-    fprintf(stream, "%s%s: %zu params, %zu registers\n", separator,
-            function->name, function->param_count, function->register_count);
+    fprintf(stream, "%s%s: %zu params, ", separator, function->name,
+            function->param_count);
+    if (function->capture_count > 0) {
+      fprintf(stream, "%zu captures, ", function->capture_count);
+    }
+    fprintf(stream, "%zu registers\n", function->register_count);
     for (size_t j = 0; j < function->code_count; ++j) {
       jz_instruction_print(stream, program, function, j);
     }

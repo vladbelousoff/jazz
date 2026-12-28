@@ -22,6 +22,7 @@ typedef enum
   JZ_TAG_STRING,
   JZ_TAG_ARRAY,
   JZ_TAG_DICT,
+  JZ_TAG_CLOSURE, /* Functions that capture nothing are JZ_TAG_FUNCTION */
   JZ_TAG_STRUCT,
 } jz_tag;
 
@@ -72,6 +73,16 @@ typedef struct
   uint32_t* slots;
   size_t slot_count;
 } jz_dict_object;
+
+struct jz_function;
+
+typedef struct
+{
+  jz_object object;
+  const struct jz_function* function;
+  size_t count;
+  jz_value captures[];
+} jz_closure_object;
 
 /* What all structs start with, `info` tells whether it is an external one */
 typedef struct
@@ -264,6 +275,20 @@ jz_value_dict(jz_value value)
   return jz_value_pointer(value);
 }
 
+static inline jz_closure_object*
+jz_value_closure(jz_value value)
+{
+  return jz_value_pointer(value);
+}
+
+/* For everything that has a function type */
+static inline const struct jz_function*
+jz_value_function(jz_value value)
+{
+  return value.tag == JZ_TAG_CLOSURE ? jz_value_closure(value)->function
+                                     : jz_value_pointer(value);
+}
+
 static inline bool
 jz_string_equal(jz_value a, jz_value b)
 {
@@ -306,6 +331,12 @@ jz_dict_extend(jz_value* dict, jz_value other);
 /* The result is borrowed, and NULL when the key is missing */
 const jz_value*
 jz_dict_get(jz_value dict, jz_value key);
+
+/* Takes over the captured values, and leaves null in their place */
+bool
+jz_closure_new(const struct jz_function* function,
+               jz_value* captures,
+               jz_value* out);
 
 bool
 jz_struct_new(const jz_struct_info* info, jz_value* out);

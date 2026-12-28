@@ -45,6 +45,23 @@ choose(negative: bool) -> (int) -> int {
 let doubled = apply(10, double);
 let negated = choose(true)(10);
 
+// Closures. The types of their results are inferred
+let tripled = apply(10, (value: int) => value * 3);
+let clamped = apply(10, (value: int) => {
+  if value > 5 {
+    return 5;
+  }
+  return value;
+});
+
+// They keep a copy of the local variables they use, and can't assign to them
+makeAdder(bonus: int) -> (int) -> int {
+  return (value: int) => value + bonus;
+}
+
+let addFive = makeAdder(5);
+let added = addFive(10);
+
 // `return` with a call reuses the memory of the caller, so it can repeat forever
 sumTo(n: int, total: int) -> int {
   if n == 0 {

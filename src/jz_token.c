@@ -40,6 +40,7 @@ static const char* const jz_token_punct_spellings[] = {
   [JZ_TOKEN_PUNCT_RBRACE] = "}",
   [JZ_TOKEN_PUNCT_DOT_DOT] = "..",
   [JZ_TOKEN_PUNCT_ARROW] = "->",
+  [JZ_TOKEN_PUNCT_FAT_ARROW] = "=>",
   [JZ_TOKEN_PUNCT_QUESTION] = "?",
   [JZ_TOKEN_PUNCT_QUESTION_QUESTION] = "??",
 };

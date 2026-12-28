@@ -276,6 +276,7 @@ jz_type_is_counted(const jz_type* type)
     case JZ_TYPE_EMPTY_DICT:
     case JZ_TYPE_ARRAY:
     case JZ_TYPE_DICT:
+    case JZ_TYPE_FUNCTION: /* It can be a closure */
     case JZ_TYPE_STRUCT:
       return true;
     case JZ_TYPE_OPTIONAL:

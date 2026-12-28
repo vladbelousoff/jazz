@@ -600,6 +600,11 @@ jz_parse_binary(jz_parser* parser, int min_precedence, bool struct_literals)
 jz_ast_node*
 jz_parse_expression(jz_parser* parser)
 {
+  jz_ast_node* closure = jz_parse_rule(parser, JZ_RULE_CLOSURE);
+  if (closure) {
+    return closure;
+  }
+
   return jz_parse_binary(parser, 1, true);
 }
 

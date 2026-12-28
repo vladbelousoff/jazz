@@ -47,19 +47,8 @@ apply(value: int, f: (int) -> int) -> int {
   return f(value);
 }
 
-addFive(value: int) -> int {
-  return value + 5;
-}
-
-addTen(value: int) -> int {
-  return value + 10;
-}
-
-chooseAdder(big: bool) -> (int) -> int {
-  if big {
-    return addTen;
-  }
-  return addFive;
+makeAdder(bonus: int) -> (int) -> int {
+  return (value: int) => value + bonus;
 }
 
 let x = 42.0;
@@ -76,12 +65,13 @@ let moved = Player {
   position.x: player.position.x + 1.0,
 };
 let nobody = null as ?Player;
+let addFive = makeAdder(5);
 
 // Complex expressions
 let distance = player.position.dist2(moved.position) * 0.5 + x;
-let nested = apply(apply(y + 1, addFive) * 2, chooseAdder(ids[0] > 3));
-let curried = chooseAdder(true)(addFive(y) * 2) % 7;
-let combined = apply(apply(y, addFive) * -y, addTen);
+let nested = apply(apply(y + 1, addFive) * 2, makeAdder(ids[0] - 3));
+let curried = makeAdder(10)(addFive(y) * 2) % 7;
+let combined = apply(y, (value: int) => apply(value, addFive) * -value);
 let chained = move(player.damage(ids[1] * 10), -x / 2.0).damage(5).position.x;
 let fallback = (nobody ?? player).damage(5).hp - maxHealth / 4;
 let facing = Vec2 { x: 1.0, y: -0.5 }.dot(moved.position) >= 0.0;

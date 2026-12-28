@@ -307,6 +307,16 @@ jz_vm_call_external(jz_vm* vm, const jz_function* function, jz_value* base)
   return true;
 }
 
+/* The function owns copies, because the closure can be called again */
+static inline void
+jz_vm_load_captures(const jz_closure_object* closure, jz_value* regs)
+{
+  for (size_t i = 0; i < closure->count; ++i) {
+    regs[closure->function->param_count + i] =
+      jz_value_copy(closure->captures[i]);
+  }
+}
+
 static inline bool
 jz_vm_has_room(const jz_vm* vm,
                const jz_frame* frame,
@@ -735,6 +745,14 @@ next:
     }
     NEXT;
 
+  OP(CLOSURE) {
+    jz_value* captures = &A + 1;
+    if (!jz_closure_new(&functions[jz_decode_bx(code)], captures, &A)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  }
+
   {
     const jz_function* function;
     jz_value* base;
@@ -753,8 +771,16 @@ next:
     regs = base;
     NEXT;
   OP(CALL_VALUE)
-    function = jz_value_pointer(B);
     base = &A;
+    if (B.tag == JZ_TAG_CLOSURE) {
+      const jz_closure_object* closure = jz_value_closure(B);
+      function = closure->function;
+      if (jz_vm_has_room(vm, frame + 1, function, base)) {
+        jz_vm_load_captures(closure, base);
+      }
+      goto call;
+    }
+    function = jz_value_pointer(B);
     if (!function->external) {
       goto call;
     }
@@ -776,8 +802,25 @@ next:
     pc = function->code;
     NEXT;
   OP(TAIL_CALL_VALUE)
-    function = jz_value_pointer(B);
     base = &A;
+    if (B.tag == JZ_TAG_CLOSURE) {
+      const jz_closure_object* closure = jz_value_closure(B);
+      function = closure->function;
+      if (!jz_vm_has_room(vm, frame, function, regs)) {
+        FAIL("Stack overflow");
+      }
+      /* The arguments can overwrite the register of the closure */
+      jz_value callee = jz_value_take(&B);
+      for (size_t i = 0; i < function->param_count; ++i) {
+        regs[i] = jz_value_take(&base[i]);
+      }
+      jz_vm_load_captures(closure, regs);
+      jz_value_clear(&callee);
+      frame->function = function;
+      pc = function->code;
+      NEXT;
+    }
+    function = jz_value_pointer(B);
     if (!function->external) {
       goto tail_call;
     }

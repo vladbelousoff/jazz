@@ -61,7 +61,7 @@
   X(LT_F32, ABC)                                                               \
   X(LE_F32, ABC)                                                               \
   X(EQ_STRING, ABC)                                                            \
-  X(EQ_SAME, ABC) /* For enums and functions */                                \
+  X(EQ_SAME, ABC) /* For enums */                                              \
   X(EQ, ABC)                                                                   \
   X(NEG_I32, AB)                                                               \
   X(NEG_F32, AB)                                                               \
@@ -99,11 +99,12 @@
   X(NEW_DICT, A)                                                               \
   X(SET_KEY, ABC) /* R[A] = [..R[A], R[B]: R[C]], moves */                     \
   X(EXTEND_DICT, AB)                                                           \
-  X(CALL, FUNCTION) /* R[A] = functions[Bx](R[A], R[A+1], ...), moves */       \
+  X(CLOSURE, FUNCTION) /* R[A] = Bx with R[A+1], R[A+2], ... captured */       \
+  X(CALL, FUNCTION)    /* R[A] = functions[Bx](R[A], R[A+1], ...), moves */    \
   X(CALL_EXTERNAL, FUNCTION)                                                   \
   X(CALL_VALUE, AB)      /* R[A] = R[B](R[A], R[A+1], ...), moves */           \
   X(TAIL_CALL, FUNCTION) /* The same, but the result is returned */            \
-  X(TAIL_CALL_VALUE, AB) /* Externals continue with the next one */            \
+  X(TAIL_CALL_VALUE, AB) /* Moves R[B], externals continue after it */         \
   X(RETURN, A)           /* Moves. Nothing else in the frame owns an object */ \
   X(RETURN_VOID, NONE)
 
@@ -175,13 +176,14 @@ jz_decode_sbx(jz_instruction instruction)
   return (int16_t)(uint16_t)(instruction >> 16);
 }
 
-typedef struct
+typedef struct jz_function
 {
   const char* name;
   const char* file; /* NULL for the script itself */
   const jz_type* type;
   bool external;
   size_t param_count;
+  size_t capture_count; /* They follow the parameters in the registers */
   size_t register_count;
   jz_instruction* code;
   uint32_t* lines;

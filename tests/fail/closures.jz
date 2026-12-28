@@ -1,0 +1,54 @@
+apply(value: int, f: (int) -> int) -> int {
+  return f(value);
+}
+
+outer() {
+  let count = 1;
+  let add = (n: int) => {
+    count += n;
+  };
+  let mixed = (n: int) => {
+    if n > 0 {
+      return 1;
+    }
+    return "text";
+  };
+  let half = (n: int) => {
+    if n > 0 {
+      return 1;
+    }
+  };
+  let partly = (n: int) => {
+    if n > 0 {
+      return;
+    }
+    return 1;
+  };
+  for n in [1] {
+    let stop = () => {
+      break;
+    };
+  }
+  let forever = (n: int) => forever(n);
+}
+
+let unknown = () => null;
+let empty = () => {
+  return [];
+};
+let twice = (a: int, a: int) => a;
+let wrong = (a: Missing) => a;
+apply(1, (x: float) => 1);
+apply(1, (x: int) => "a");
+apply(1, () => 1);
+apply(1, (x: int) => missing);
+let one = (x: int) => x;
+one(x: 1);
+one("a");
+let none = () => {
+  return outer();
+};
+let hidden = (() => {
+  let inside = 1;
+  return inside;
+})() + inside;
