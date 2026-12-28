@@ -14,6 +14,7 @@ A script **declares** what it needs from your game with `external`. Your game
 | --- | --- | --- |
 | Run my first script | [Quick start](#quick-start) | [Quick start](#quick-start-1) |
 | Load scripts from an archive | [Imports](#imports) | [Imports](#imports) |
+| Decide which files scripts can use | [Files](#files) | [Files](#files) |
 | Stop a script with an error | [Errors](#errors) | [External functions](#external-functions) |
 | Share a struct | [Structs](#structs) | [Values](#values) |
 | Share an enum | [Enums](#enums) | [Values](#values) |
@@ -88,6 +89,16 @@ file only once.
 **Scripts choose the path themselves** in `syntax.parseFile` and
 `syntax.tokenizeFile`, which use the loader too. If you don't trust your scripts, check
 the path in your loader, or don't ship `syntax.jz`.
+
+### Files
+
+[files.jz](../lib/files.jz) lets scripts **read, change and remove any file** that your
+game can. It works on the disk, and **doesn't use the loader**.
+
+- **If you don't trust your scripts,** don't ship it. When your loader also reads mods,
+  make it refuse `files.jz`, because a mod could bring its own copy.
+- **To limit it,** replace **all** of its functions, for example `"files.read"`, with
+  your own that check the path.
 
 ## C++20
 

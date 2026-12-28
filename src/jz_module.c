@@ -129,7 +129,7 @@ jz_module_find(jz_module* module, jz_id name)
 const char*
 jz_module_library_name(jz_id name)
 {
-  static const char* const names[] = {"json", "syntax"};
+  static const char* const names[] = {"files", "json", "syntax"};
   for (size_t i = 0; i < jz_countof(names); ++i) {
     if (name == jz_id_of(names[i])) {
       return names[i];

@@ -63,6 +63,7 @@ there** if you move `jazz` somewhere else.
 
 | Import | What you get |
 | --- | --- |
+| [`import files;`](lib/files.jz) | [Reading and writing](examples/files.jz) text files |
 | [`import json;`](lib/json.jz) | Any value as JSON |
 | [`import syntax;`](lib/syntax.jz) | The tokens and the syntax tree of Jazz code, [for your own tools](examples/parsing.jz) |
 
@@ -110,7 +111,8 @@ main()
 
 **3. Ship `json.jz` and `syntax.jz`** if your scripts import them. Copy them from
 [lib](lib) to the working directory of your game, or
-[load them](docs/embedding.md#imports) from anywhere else.
+[load them](docs/embedding.md#imports) from anywhere else. Add `files.jz` only if
+[scripts may use the disk](docs/embedding.md#files).
 
 **4. Read the [embedding guide](docs/embedding.md)** to share your own structs,
 enums and objects with scripts.

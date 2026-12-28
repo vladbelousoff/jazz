@@ -36,6 +36,7 @@ bottom.** Most only show syntax and print nothing, so open them in an editor.
 
 | Example | What you learn |
 | --- | --- |
+| [files.jz](files.jz) | Reading and writing files, with `import files;` |
 | [parsing.jz](parsing.jz) | Tokens and syntax trees of Jazz code, with `import syntax;` |
 
 ## 5. Working with the game
@@ -77,8 +78,8 @@ check(hp: int) -> bool { return hp > 0; } // Private
 | `Player` | The one of **your own file or package**, or else of a package you import |
 | `game.Player` | Always the one of `game` |
 
-- **Every file imports what it uses**, also `json` and `syntax`. The imports of other files don't
-  count.
+- **Every file imports what it uses**, also the library, like `json`. The imports of other
+  files don't count.
 - **Two imports with the same name?** Jazz asks you to write the package.
 - **Builtins like `map` are always there**, so nothing else can use their names.
 - **No `package` line?** Those files share one namespace without a name.

@@ -7,9 +7,11 @@ jazz_embedded_library(const char* path);
 const char*
 jazz_embedded_library(const char* path)
 {
+  static const char files[] = {@files_bytes@0};
   static const char json[] = {@json_bytes@0};
   static const char syntax[] = {@syntax_bytes@0};
-  return strcmp(path, "json.jz") == 0   ? json
+  return strcmp(path, "files.jz") == 0  ? files
+       : strcmp(path, "json.jz") == 0   ? json
        : strcmp(path, "syntax.jz") == 0 ? syntax
                                         : NULL;
 }

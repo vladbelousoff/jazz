@@ -1,0 +1,4 @@
+Error at 3:20: The argument `path` must be string, not int
+Error at 4:25: files.ReadResult has no field `text`
+Error at 5:23: The value of `c` must be string, not files.Result
+Error at 6:15: The package `files` has no name `delete`

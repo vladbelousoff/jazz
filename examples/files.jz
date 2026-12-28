@@ -1,0 +1,30 @@
+// Reading and writing files
+import files;
+
+// Paths start in the directory you run `jazz` from
+let path = "scores.txt";
+
+// This replaces the file if there is one
+match files.write(path, "Ada: 10\n") {
+  Ok => { println("saved"); }
+  Failed(message) => { println(message); }
+}
+
+// This keeps what is there. You can ignore the result
+files.append(path, "Bob: 7\n");
+
+match files.read(path) {
+  Ok(text) => { print(text); }
+  Failed(message) => { println(message); }
+}
+
+// Problems don't stop the script
+let settings = match files.read("missing.txt") {
+  Ok(text) => text,
+  Failed(_) => "volume: 5",
+};
+println(settings); // volume: 5
+
+println(files.exists(path)); // true
+files.remove(path);
+println(files.exists(path)); // false

@@ -1,0 +1,25 @@
+package files;
+
+export enum ReadResult {
+  Ok(text: string),
+  Failed(message: string),
+}
+
+export enum Result {
+  Ok,
+  Failed(message: string),
+}
+
+// Paths start in the working directory
+export external read(path: string) -> ReadResult;
+
+// Replaces the file if there is one
+export external write(path: string, text: string) -> Result;
+
+export external append(path: string, text: string) -> Result;
+
+// Only true for a file that can be read, so not for a directory
+export external exists(path: string) -> bool;
+
+// Some systems also remove empty directories
+export external remove(path: string) -> Result;

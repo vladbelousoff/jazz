@@ -1,0 +1,17 @@
+files.Result.Ok
+files.Result.Ok
+{"Ok":{"text":"a\né\r\n"}}
+true
+files.Result.Ok
+{"Ok":{"text":""}}
+true
+true
+files.Result.Ok
+false
+{"Failed":{"message":"Can't remove files.tmp: No such file or directory"}}
+{"Failed":{"message":"Can't read files.tmp: No such file or directory"}}
+{"Failed":{"message":"Can't write missing/a.tmp: No such file or directory"}}
+{"Failed":{"message":"Can't write missing/a.tmp: No such file or directory"}}
+false
+failed
+{"Failed":{"message":"Can't read ../fail/encoding.jz: It isn't UTF-8 text"}}

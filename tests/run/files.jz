@@ -1,0 +1,36 @@
+import files;
+
+let path = "files.tmp";
+
+println(files.write(path, "a\n"));
+println(files.append(path, "é\r\n"));
+println(files.read(path));
+println(files.exists(path));
+
+// It replaces everything
+println(files.write(path, ""));
+println(files.read(path));
+println(files.exists(path));
+
+// Larger than any buffer, and characters can be anywhere
+let long = "";
+for i in range(0, 3000) {
+  long = long + "a🎮é";
+}
+write(path, long);
+println(read(path) == ReadResult.Ok(long));
+
+println(files.remove(path));
+println(files.exists(path));
+println(files.remove(path));
+println(files.read(path));
+println(files.write("missing/a.tmp", ""));
+println(files.append("missing/a.tmp", ""));
+
+println(files.exists("modules"));
+println(match files.read("modules") {
+  Ok(_) => "ok",
+  Failed(_) => "failed",
+});
+
+println(files.read("../fail/encoding.jz"));

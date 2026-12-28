@@ -517,8 +517,9 @@ check_loader(jz::vm& vm)
   int calls = 0;
   auto load = [&](std::string_view path) -> std::optional<std::string> {
     ++calls;
-    return path == "json.jz" || path == "syntax.jz" ? std::optional(library)
-                                                    : std::nullopt;
+    return path == "json.jz" || path == "syntax.jz" || path == "files.jz"
+           ? std::optional(library)
+           : std::nullopt;
   };
   check(vm.set_loader(load), "a loader is set");
 
@@ -549,6 +550,18 @@ check_loader(jz::vm& vm)
   for (const char* call : {"parse(\"\")", "parse(\"let\")", "tokenize()"}) {
     check(!vm.exec("import syntax; " + std::string(call) + ";"),
           "wrong declarations of the syntax are reported");
+  }
+
+  library = "package files;\n"
+            "export enum ReadResult { Ok, Failed }\n"
+            "export external read(path: string) -> ReadResult;\n"
+            "export external write(path: string) -> int;\n"
+            "export external exists() -> bool;\n"
+            "export external remove(path: string) -> int;\n";
+  for (const char* call : {"read(\"json.jz\")", "read(\"missing\")",
+                           "write(\"\")", "exists()", "remove(\"\")"}) {
+    check(!vm.exec("import files; " + std::string(call) + ";"),
+          "wrong declarations of the files are reported");
   }
 
   check(vm.set_loader([](std::string_view) {

@@ -1,5 +1,6 @@
 #include "jz_library.h"
 
+#include "jz_files.h"
 #include "jz_syntax.h"
 #include "jz_util.h"
 #include "jz_value.h"
@@ -373,6 +374,11 @@ jz_library_register(jz_vm* vm)
     {".filter", jz_library_filter},
     {".map", jz_library_map},
     {".reduce", jz_library_reduce},
+    {"files.read", jz_files_read},
+    {"files.write", jz_files_write},
+    {"files.append", jz_files_append},
+    {"files.exists", jz_files_exists},
+    {"files.remove", jz_files_remove},
     {"json.encode", jz_library_encode},
     {"json.pretty", jz_library_pretty},
     {"syntax.tokenize", jz_syntax_tokenize},
