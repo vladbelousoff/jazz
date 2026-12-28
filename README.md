@@ -1,49 +1,79 @@
 # Jazz
 
-A small embedded scripting language for gameplay code:
+**A small, strictly typed scripting language for gameplay code.**
+Embed it in a C or C++ game, and write the game logic in scripts.
 
-- Functional, without object-oriented programming
-- Strictly typed, with generics and familiar syntax
-- Immutable values with copy-on-write
-- Pure C, with [yyjson](https://github.com/ibireme/yyjson) as the only dependency
+**[Learn the language](examples/README.md)** ·
+**[Embed it in your game](docs/embedding.md)** ·
+**[Build and run](#build-and-run)**
 
 ```
-import game.math // Loads game/math.jz from the working directory
+struct Player {
+  name: string,
+  hp: int = 100,
+}
 
-struct Player { name: string, hp: int = 100 }
+enum Event {
+  Hit(amount: int),
+  Heal(amount: int),
+  Died,
+}
 
-let player = Player { name: "Мир 🎮" };
-println(player.name + ": " + player.hp.toString());
-println(player.toJson());
+apply(player: Player, event: Event) -> Player {
+  return match event {
+    Hit(amount) => Player { ..player, hp: player.hp - amount },
+    Heal(amount) => Player { ..player, hp: player.hp + amount },
+    Died => Player { ..player, hp: 0 },
+  };
+}
+
+let hero = Player { name: "Ada" };
+let hurt = apply(hero, Event.Hit(30));
+
+println(hurt.toJson()); // {"name":"Ada","hp":70}
+println(hero.hp); // 100, the original didn't change
 ```
 
-See the [examples](examples/README.md) to learn the language.
+## Why Jazz?
 
-## Running
+- **Mistakes show up early.** Types are checked before a script runs. Forget
+  `Died` above, and you get `` Error at 13:10: `match` doesn't handle `Died` ``.
+- **No surprise changes.** Values are immutable. An update makes a new value, and
+  copies memory only when something else still uses the old one.
+- **Data and functions, no classes.** You get structs, enums, traits, generics and
+  closures instead.
+- **Easy to embed.** Jazz is pure C, and its only dependency is
+  [yyjson](https://github.com/ibireme/yyjson), which CMake downloads for you.
+
+## Build and run
+
+You need **CMake 3.21** and a **C17 compiler**.
 
 ```sh
 cmake -S . -B build
 cmake --build build
-ctest --test-dir build -C Debug
+build/jazz examples/hello.jz
 ```
 
-Then run `jazz file.jz`. Add `--ast` or `--bytecode` to print the syntax tree or
-the instructions instead.
+Visual Studio puts the program in `build/Debug` instead.
 
-To see what a change does to the speed, compare two release builds:
+| Command | What it does |
+| --- | --- |
+| `jazz file.jz` | Runs a script |
+| `jazz --ast file.jz` | Prints the syntax tree as JSON |
+| `jazz --bytecode file.jz` | Prints the compiled instructions |
 
-```sh
-python3 bench/compare.py old/jazz new/jazz
-```
+## Add it to your game
 
-## Embedding
+**1. Link the library** in your `CMakeLists.txt`:
 
 ```cmake
 add_subdirectory(jazz)
 target_link_libraries(game PRIVATE jz)
 ```
 
-Use [jz.h](include/jz.h) from C and C++, or [jz.hpp](include/jz.hpp) from C++20:
+**2. Give scripts a function to call.** This is C++20, and there is a
+[C API](docs/embedding.md#c) too:
 
 ```cpp
 #include "jz.hpp"
@@ -60,9 +90,26 @@ main()
     std::printf("Playing %s\n", name.c_str());
   });
 
-  return !vm.exec("external playSound(name: string);\n"
-                  "playSound(\"jump\");\n");
+  return !vm.exec(R"(
+    external playSound(name: string);
+    playSound("jump");
+  )");
 }
 ```
 
-See [docs/embedding.md](docs/embedding.md) for the full reference.
+**3. Read the [embedding guide](docs/embedding.md)** to share your own structs,
+enums and objects with scripts.
+
+## Work on Jazz
+
+**Run the tests:**
+
+```sh
+ctest --test-dir build -C Debug
+```
+
+**Check the speed** by comparing release builds from before and after your change:
+
+```sh
+python3 bench/compare.py old/jazz new/jazz
+```

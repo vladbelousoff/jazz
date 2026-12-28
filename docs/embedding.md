@@ -1,196 +1,54 @@
 # Embedding Jazz
 
-- [C](#c): every function of [jz.h](../include/jz.h)
-- [C++20](#c20): the wrapper [jz.hpp](../include/jz.hpp)
+A script **declares** what it needs from your game with `external`. Your game
+**implements** it under the same name, then runs the script.
 
-## C
+**Pick your API:**
 
-```c
-#include "jz.h"
+- **[C++20](#c20)** converts types for you. Use this one if you can.
+- **[C](#c)** works everywhere, but you convert values and count references.
 
-#include <stdlib.h>
+**Or jump to what you need:**
 
-typedef struct
-{
-  int32_t width;
-} texture;
-
-static bool
-load_texture(jz_vm* vm, const jz_value* args, size_t arg_count,
-             jz_value* result, void* user)
-{
-  int32_t width;
-  if (arg_count != 1 || !jz_get_int(args[0], &width) || width <= 0) {
-    jz_vm_error(vm, "A positive width is needed");
-    return false; // Stops the script
-  }
-
-  texture* image = malloc(sizeof(*image));
-  if (!image) {
-    return false;
-  }
-
-  image->width = width;
-  if (!jz_new_handle(vm, "Texture", image, free, result)) {
-    free(image);
-    return false;
-  }
-
-  ++*(int*)user;
-  return true;
-}
-
-static bool
-texture_size(jz_vm* vm, const jz_value* args, size_t arg_count,
-             jz_value* result, void* user)
-{
-  void* image;
-  if (arg_count != 1 || !jz_get_handle(args[0], "Texture", &image)) {
-    return false;
-  }
-
-  jz_value width = jz_int(((texture*)image)->width);
-  return jz_new_struct(vm, "Size", result)
-      && jz_set_field(result, "width", width)
-      && jz_set_field(result, "height", width);
-}
-
-int
-main(void)
-{
-  if (!jz_init()) {
-    return 1;
-  }
-
-  int loaded = 0;
-  jz_vm* vm = jz_vm_new();
-  bool ok = vm
-         && jz_vm_register(vm, "loadTexture", load_texture, &loaded)
-         && jz_vm_register(vm, "Texture.size", texture_size, NULL)
-         && jz_vm_exec(vm, "external struct Texture;\n"
-                           "struct Size { width: int, height: int }\n"
-                           "struct Texture impl { external size() -> Size; }\n"
-                           "external loadTexture(width: int) -> Texture;\n"
-                           "println(loadTexture(64).size().width); // 64\n");
-  jz_vm_free(vm);
-  jz_shutdown();
-  return !ok;
-}
-```
-
-Functions that return `bool` return `false` on failure, and only write to `out`
-when they succeed.
-
-### Library and machines
-
-| Function | Description |
-| --- | --- |
-| `jz_init()` | Call it first |
-| `jz_shutdown()` | Call it last, with everything freed. Debug builds report leaks |
-| `jz_vm_new()` | Creates a machine, or returns `NULL` when out of memory |
-| `jz_vm_free(vm)` | Frees a machine, `NULL` is fine |
-| `jz_vm_register(vm, name, fn, user)` | Implements an `external` function, or replaces it |
-| `jz_vm_exec(vm, input)` | Checks, compiles and runs a script |
-| `jz_vm_error(vm, fmt, ...)` | Explains why an external function fails |
-| `jz_exec(input)` | Runs a script on a temporary machine |
-| `jz_dump_ast(input)` | Prints the syntax tree as JSON, without checking types or loading imports |
-| `jz_dump_bytecode(input)` | Prints the instructions |
-
-- `input` is null-terminated UTF-8 source code, not a path. Errors go to `stderr`.
-- Imports are relative to the working directory of the process.
-- A machine keeps its functions between scripts, but no variables. It still works
-  after a script fails.
-- Reuse machines, because each reserves over 9 MB.
-- Every thread needs its own machine, and can't share values with others.
-- `jz_vm_register` and `jz_vm_exec` fail while the machine runs a script.
-- The host can replace `print` and `println` too, but scripts can't.
-
-### External functions
-
-- `args` are borrowed, and in the order of the declaration. A method is
-  registered as `"Struct.method"`, and gets `self` first.
-- `result` starts as null, and must match the declared type. The machine releases
-  it when the function fails.
-- `user` must stay valid as long as scripts can call the function.
-- Calling a function that isn't registered stops the script.
-- A generic function like `external get<T>(entity: int) -> ?T;` is registered once
-  for all types. `jz_type_arg(vm, 0)` returns what `T` is in this call, spelled like
-  in the script, or `NULL` if there is no such parameter. Copy it to keep it.
-
-### Values
-
-| Jazz type | Create | Read |
+| I want to... | C++20 | C |
 | --- | --- | --- |
-| `null` | `jz_null()` | `jz_is_null(value)` |
-| `bool` | `jz_bool(value)` | `jz_get_bool(value, &out)` |
-| `int` | `jz_int(value)` | `jz_get_int(value, &out)` |
-| `float` | `jz_float(value)` | `jz_get_float(value, &out)` |
-| `string` | `jz_new_string(text, length, &out)` | `jz_get_string(value, &text, &length)` |
-| `[T]` | `jz_new_array(&out)`<br>`jz_array_push(&array, value)` | `jz_get_length(array, &out)`<br>`jz_get_item(array, index, &out)` |
-| `struct` | `jz_new_struct(vm, name, &out)`<br>`jz_set_field(&target, field, value)` | `jz_get_field(value, field, &out)` |
-| `enum` | `jz_new_enum(vm, name, member, &out)`<br>`jz_set_field(&target, value_name, value)` | `jz_get_enum(value, name, &member)`<br>`jz_get_field(value, value_name, &out)` |
-| `external struct` | `jz_new_handle(vm, name, pointer, release, &out)` | `jz_get_handle(value, name, &out)` |
+| Run my first script | [Quick start](#quick-start) | [Quick start](#quick-start-1) |
+| Stop a script with an error | [Errors](#errors) | [External functions](#external-functions) |
+| Share a struct | [Structs](#structs) | [Values](#values) |
+| Share an enum | [Enums](#enums) | [Values](#values) |
+| Give scripts a game object | [Handles](#handles) | [Handles](#handles-1) |
+| Support any type | [Any type](#any-type) | [Generic functions](#generic-functions) |
+| Avoid leaks and crashes | [Rules](#rules-for-both-apis) | [Ownership](#ownership) |
 
-- Reading fails when the value has another type. Nothing is converted, so
-  `jz_get_float` fails for an `int`.
-- Strings are UTF-8, with the length in bytes. The text that is read ends with a
-  null character, and its length can be `NULL`.
-- Set every field of a new struct, because defaults don't apply. The same goes for
-  the values of a member of an enum.
-- The `member` that `jz_get_enum` finds is valid until the script ends.
-- `release` runs once, when nothing uses the handle anymore, and can be `NULL`.
-  It doesn't run when `jz_new_handle` fails.
-- Dictionaries and functions can only be retained, stored and returned.
+## Rules for both APIs
 
-### Ownership
+A **machine** (`jz::vm` or `jz_vm`) runs your scripts.
 
-Values are reference-counted. `jz_retain(value)` adds a reference and returns the
-value, and `jz_release(value)` drops one. Both do nothing for simple values.
+- **Reuse machines.** Each one reserves over 9 MB.
+- **Use one machine per thread.** Threads can't share values either.
+- **Functions stay, variables don't.** A machine keeps your functions between
+  scripts, and still works after a script fails.
+- **Don't nest.** While a machine runs a script, it can't start another one or
+  register functions.
+- **Let go of values in time.** Structs, handles, enums, functions, and anything
+  that contains them must be released **before the script ends**.
+- **Pass source code, not a path.** It has to be UTF-8. Errors go to `stderr`.
+- **Imports** start in the working directory of your game.
 
-- You own what the `jz_new` functions create. Release it, store it or return it.
-- `jz_array_push` and `jz_set_field` take the value over, even when they fail.
-- Arguments and what the `jz_get` functions return are borrowed. Retain them
-  before you store or return them.
-- Changing an array or a struct with other references copies it first.
-- Release structs, handles, enums, functions, and anything that contains them
-  before `jz_vm_exec` returns. They refer to the program.
-
-### C++ before C++20
-
-`jz.h` works as it is, and lambdas without captures can be callbacks. Don't let
-exceptions leave them, because they can't pass through C code.
+You can replace `print` and `println` with your own functions, for example to
+write to the console of your game.
 
 ## C++20
 
-[jz.hpp](../include/jz.hpp) is a single header that needs neither exceptions nor
-RTTI:
+Include [jz.hpp](../include/jz.hpp). It is a single header, and needs neither
+exceptions nor RTTI.
+
+### Quick start
 
 ```cpp
 #include "jz.hpp"
 
 #include <cstdint>
-#include <memory>
-#include <string>
-#include <utility>
-
-struct vec2
-{
-  float x;
-  float y;
-};
-
-struct texture
-{
-  std::string path;
-  int32_t width;
-};
-
-template <>
-inline constexpr auto jz::type_of<vec2> =
-  jz::as_struct("Vec2", jz::field("x", &vec2::x), jz::field("y", &vec2::y));
-
-template <>
-inline constexpr auto jz::type_of<texture> = jz::as_handle("Texture");
 
 int
 main()
@@ -202,105 +60,366 @@ main()
   }
 
   int32_t score = 0;
-  vm.bind("addScore", [&score](int32_t points) -> jz::result<int32_t> {
-    if (points < 0) {
-      return jz::error("Can't add " + std::to_string(points) + " points");
-    }
-    return score += points;
-  });
-  vm.bind("Vec2.scaled", [](vec2 self, float factor) {
-    return vec2{self.x * factor, self.y * factor};
-  });
-  vm.bind("loadTexture", [](std::string path) {
-    return std::make_unique<texture>(texture{std::move(path), 64});
-  });
-  vm.bind("Texture.width", &texture::width);
+  vm.bind("addScore", [&score](int32_t points) { return score += points; });
 
   return !vm.exec(R"(
-    struct Vec2 { x: float, y: float }
-    struct Vec2 impl { external scaled(factor: float) -> Vec2; }
-    external struct Texture;
-    struct Texture impl { external width() -> int; }
     external addScore(points: int) -> int;
-    external loadTexture(path: string) -> Texture;
-
     println(addScore(10)); // 10
-    println(Vec2 { x: 1.0, y: 2.0 }.scaled(2.0).y); // 4.0
-    println(loadTexture("hero.png").width()); // 64
   )");
 }
 ```
 
-### Functions
+`vm.bind` takes lambdas, function pointers, and members of [handles](#handles).
 
-`vm.bind` takes function pointers, lambdas, and members of handle types.
+- Whatever a lambda **captures by reference** must live as long as scripts can
+  call it.
+- Take parameters **by value or `const&`**. They can't be `auto`.
 
-- What a lambda captures by reference must stay valid as long as scripts can call
-  it.
-- To fail, return a `jz::error` as a `jz::result<T>` or `jz::result<void>`.
-- Parameters are values or `const` references, and can't be `auto`.
-- Take or return a `jz::value` where a generic function has a `T`, and read the
-  type with `vm.type_arg(0)`.
-- An exception that leaves a function ends the process.
+### Errors
+
+Return a `jz::result<T>` to be able to fail. A `jz::error` **stops the script**
+and prints your message:
+
+```cpp
+vm.bind("spend", [&score](int32_t points) -> jz::result<int32_t> {
+  if (points > score) {
+    return jz::error("Not enough points");
+  }
+  return score -= points;
+});
+```
+
+Use `jz::result<void>` when there is nothing to return. **Don't let exceptions
+escape**, because they end the process.
 
 ### Types
 
-| Jazz type | C++ type |
+| Jazz | C++ |
 | --- | --- |
 | `bool` | `bool` |
-| `int` | Any integer. Numbers that don't fit are errors |
+| `int` | Any integer type. A number that doesn't fit is an error |
 | `float` | `float`, or `double` with the precision of a `float` |
-| `string` | `std::string`, `std::string_view`, and `const char*` for results |
+| `string` | `std::string` or `std::string_view`, and `const char*` for results |
 | `?T` | `std::optional<T>` |
 | `[T]` | `std::vector<T>` |
-| `struct` | A type with `jz::as_struct`, which copies the fields |
-| `enum` | A C++ `enum` or a `std::variant` with `jz::as_enum` |
-| `external struct` | A type with `jz::as_handle` |
-| Anything | `jz::value` |
+| `struct` | Your type, with [`jz::as_struct`](#structs) |
+| `enum` | A C++ `enum` or a `std::variant`, with [`jz::as_enum`](#enums) |
+| `external struct` | Your type, with [`jz::as_handle`](#handles) |
+| Anything | [`jz::value`](#any-type) |
 
-- A `std::string_view` parameter is valid until the function returns.
-- To return a struct, list all of its fields.
-- Use a C++ `enum` when no member has values, and a `std::variant` with a type for
-  each member otherwise:
+A `std::string_view` parameter is only valid **until your function returns**. To
+support another type, specialize `jz::converter<T>`.
 
-  ```cpp
-  struct hit { int32_t amount; };
-  struct died {};
-  using event = std::variant<hit, died>;
+### Structs
 
-  template <>
-  inline constexpr auto jz::type_of<state> = jz::as_enum(
-    "State", jz::member("Idle", state::idle),
-    jz::member("Running", state::running));
+Structs are **copied** between the game and the script. List the fields once:
 
-  template <>
-  inline constexpr auto jz::type_of<event> = jz::as_enum(
-    "Event", jz::member<hit>("Hit", jz::field("amount", &hit::amount)),
-    jz::member<died>("Died"));
-  ```
+```cpp
+struct vec2 { float x; float y; };
 
-- A member that `jz::as_enum` doesn't list can't be read.
-- Return a `std::unique_ptr<T>` to give a handle to the script, or a `T*` to keep
-  it. Take a `T&`, or a `T*` for a `?T`.
-- Give every handle type its own name, because only the name is checked before
-  the pointer is cast.
-- Specialize `jz::converter<T>` for other types.
+template <>
+inline constexpr auto jz::type_of<vec2> =
+  jz::as_struct("Vec2", jz::field("x", &vec2::x), jz::field("y", &vec2::y));
+```
 
-### jz::value
+Now functions can take and return it. A method is named `Struct.method`, and gets
+`self` first:
 
-It counts references itself, but the last rule of [ownership](#ownership) still
-applies. All but `is_null` return a `std::optional`, which is empty when the type
-is different:
+```cpp
+vm.bind("Vec2.scaled", [](vec2 self, float factor) {
+  return vec2{self.x * factor, self.y * factor};
+});
+```
 
-| Function | Description |
+```
+struct Vec2 { x: float, y: float }
+struct Vec2 impl { external scaled(factor: float) -> Vec2; }
+```
+
+To return a struct, **list all of its fields**. The defaults in the script don't
+apply.
+
+### Enums
+
+When **no member has values**, use a C++ `enum`:
+
+```cpp
+enum class state { idle, running };
+
+template <>
+inline constexpr auto jz::type_of<state> = jz::as_enum(
+  "State", jz::member("Idle", state::idle),
+  jz::member("Running", state::running));
+```
+
+**Otherwise**, use a `std::variant` with one type for each member:
+
+```cpp
+struct hit { int32_t amount; };
+struct died {};
+using event = std::variant<hit, died>;
+
+template <>
+inline constexpr auto jz::type_of<event> = jz::as_enum(
+  "Event", jz::member<hit>("Hit", jz::field("amount", &hit::amount)),
+  jz::member<died>("Died"));
+```
+
+**List every member.** Reading one that isn't listed fails.
+
+### Handles
+
+A handle lets a script hold an object of your game **without copying it**. The
+script can only use it through your functions:
+
+```cpp
+struct texture { std::string path; int32_t width; };
+
+template <>
+inline constexpr auto jz::type_of<texture> = jz::as_handle("Texture");
+```
+
+```cpp
+vm.bind("loadTexture", [](std::string path) {
+  return std::make_unique<texture>(texture{std::move(path), 64});
+});
+vm.bind("Texture.width", &texture::width);
+```
+
+```
+external struct Texture;
+struct Texture impl { external width() -> int; }
+external loadTexture(path: string) -> Texture;
+```
+
+What you return decides **who owns the object**:
+
+| Type | Meaning |
 | --- | --- |
-| `value.is_null()` | Checks for `null` |
-| `value.as<T>()` | Converts the value |
-| `value.member(name)` | Reads the member of the enum with that name |
-| `value.field<T>(name)` | Converts a field of a struct, or a value of a member |
-| `value.size()` | Reads the length of an array |
-| `value.item<T>(index)` | Converts an item of an array |
+| Return `std::unique_ptr<T>` | The script owns it, and deletes it after the last use |
+| Return `T*` | Your game owns it, and must keep it alive |
+| Take `T&` | Uses the object |
+| Take `T*` | Uses a `?T`, so it can be `nullptr` |
 
-To use `jz.h` as well, `vm.get()` and `value.get()` return the C types.
-`jz::value::adopt` takes a `jz_value` over, `jz::value::retain` adds a reference,
-and `value.release()` gives it away.
+**Give every handle type its own name.** Only the name is checked before the
+pointer is cast.
+
+### Any type
+
+`jz::value` holds a value of **any type**. Use it where a generic function has a
+`T`, and ask for the type with `vm.type_arg`:
+
+```cpp
+vm.bind("log", [&vm](const jz::value& value) {
+  if (auto number = value.as<int32_t>()) {
+    std::printf("%d\n", static_cast<int>(*number));
+  } else {
+    std::printf("A %s\n", std::string(*vm.type_arg(0)).c_str());
+  }
+});
+```
+
+```
+external log<T>(value: T);
+```
+
+| Function | What you get |
+| --- | --- |
+| `value.is_null()` | Whether it is `null` |
+| `value.as<T>()` | The value as a C++ type |
+| `value.field<T>(name)` | A field of a struct, or a value of an enum member |
+| `value.member(enum_name)` | The name of the member, if the value belongs to that enum |
+| `value.size()` | The length of an array |
+| `value.item<T>(index)` | An item of an array |
+
+All but `is_null` return a `std::optional`, which is **empty when the type is
+different**. References are counted for you, but you still have to
+[let go of values in time](#rules-for-both-apis).
+
+### Mixing in the C API
+
+| Function | What it does |
+| --- | --- |
+| `vm.get()`, `value.get()` | Borrows the C type |
+| `jz::value::adopt(raw)` | Takes over your reference |
+| `jz::value::retain(raw)` | Adds a reference |
+| `value.release()` | Gives the reference to you |
+
+## C
+
+Include [jz.h](../include/jz.h). It works in **C++ before C++20** too. There,
+lambdas without captures can be callbacks, but exceptions must not leave them.
+
+### Quick start
+
+```c
+#include "jz.h"
+
+static bool
+add_score(jz_vm* vm, const jz_value* args, size_t arg_count,
+          jz_value* result, void* user)
+{
+  int32_t points;
+  if (arg_count != 1 || !jz_get_int(args[0], &points) || points < 0) {
+    jz_vm_error(vm, "The points can't be negative");
+    return false; // Stops the script
+  }
+
+  int32_t* score = user;
+  *score += points;
+  *result = jz_int(*score);
+  return true;
+}
+
+int
+main(void)
+{
+  if (!jz_init()) {
+    return 1;
+  }
+
+  int32_t score = 0;
+  jz_vm* vm = jz_vm_new();
+  bool ok = vm
+         && jz_vm_register(vm, "addScore", add_score, &score)
+         && jz_vm_exec(vm, "external addScore(points: int) -> int;\n"
+                           "println(addScore(10)); // 10\n");
+  jz_vm_free(vm);
+  jz_shutdown();
+  return !ok;
+}
+```
+
+**Every function that returns `bool` returns `false` on failure**, and only writes
+to `out` when it succeeds.
+
+### Library and machines
+
+| Function | What it does |
+| --- | --- |
+| `jz_init()` | Starts the library. **Call it first** |
+| `jz_shutdown()` | Stops it. **Call it last**, with everything freed. Debug builds report leaks |
+| `jz_vm_new()` | Creates a machine, or returns `NULL` when out of memory |
+| `jz_vm_free(vm)` | Frees a machine. `NULL` is fine |
+| `jz_vm_register(vm, name, fn, user)` | Implements an `external` function, or replaces it |
+| `jz_vm_exec(vm, input)` | Checks, compiles and runs a script |
+| `jz_vm_error(vm, fmt, ...)` | Explains why your function fails |
+| `jz_type_arg(vm, index)` | Tells what a [type parameter](#generic-functions) is |
+
+Three functions need no machine, which is handy for tools:
+
+| Function | What it does |
+| --- | --- |
+| `jz_exec(input)` | Runs a script on a temporary machine |
+| `jz_dump_ast(input)` | Prints the syntax tree as JSON, without checking types or loading imports |
+| `jz_dump_bytecode(input)` | Prints the compiled instructions |
+
+### External functions
+
+- **`args`** has the arguments in the order of the declaration. You only borrow
+  them.
+- **`result`** starts as `null`, and must match the declared type. If you fail, the
+  machine releases it.
+- **`user`** is the pointer you registered. It must stay valid as long as scripts
+  can call the function.
+- **Methods** are registered as `"Struct.method"`, and get `self` first.
+- **Return `false`** to stop the script. Calling a function that isn't registered
+  stops it too.
+
+### Generic functions
+
+Register a function like `external get<T>(entity: int) -> ?T;` **once for all
+types**. Inside it, `jz_type_arg(vm, 0)` returns what `T` is in this call, spelled
+like in the script, or `NULL` if there is no such parameter. **Copy the text** if
+you want to keep it.
+
+### Values
+
+| Jazz | Create | Read |
+| --- | --- | --- |
+| `null` | `jz_null()` | `jz_is_null(value)` |
+| `bool` | `jz_bool(value)` | `jz_get_bool(value, &out)` |
+| `int` | `jz_int(value)` | `jz_get_int(value, &out)` |
+| `float` | `jz_float(value)` | `jz_get_float(value, &out)` |
+| `string` | `jz_new_string(text, length, &out)` | `jz_get_string(value, &text, &length)` |
+| `[T]` | `jz_new_array(&out)`<br>`jz_array_push(&array, value)` | `jz_get_length(array, &out)`<br>`jz_get_item(array, index, &out)` |
+| `struct` | `jz_new_struct(vm, name, &out)`<br>`jz_set_field(&target, field, value)` | `jz_get_field(value, field, &out)` |
+| `enum` | `jz_new_enum(vm, name, member, &out)`<br>`jz_set_field(&target, value_name, value)` | `jz_get_enum(value, name, &member)`<br>`jz_get_field(value, value_name, &out)` |
+| `external struct` | `jz_new_handle(vm, name, pointer, release, &out)` | `jz_get_handle(value, name, &out)` |
+
+- **Nothing is converted.** Reading fails when the type is different, so
+  `jz_get_float` fails for an `int`.
+- **Set every field** of a new struct, and every value of an enum member. Defaults
+  don't apply.
+- **Strings** are UTF-8, with the length in bytes. The text you read ends with a
+  null character, so you can pass `NULL` for the length.
+- **The `member`** from `jz_get_enum` is valid until the script ends.
+- **Dictionaries and functions** can't be read. You can only retain, store and
+  return them.
+
+### Handles
+
+A handle lets a script hold a pointer to an object of your game:
+
+```c
+typedef struct
+{
+  int32_t width;
+} texture;
+
+static bool
+load_texture(jz_vm* vm, const jz_value* args, size_t arg_count,
+             jz_value* result, void* user)
+{
+  texture* image = malloc(sizeof(*image));
+  if (!image) {
+    return false;
+  }
+
+  image->width = 64;
+  if (!jz_new_handle(vm, "Texture", image, free, result)) {
+    free(image); // The script didn't take it
+    return false;
+  }
+  return true;
+}
+
+static bool
+texture_width(jz_vm* vm, const jz_value* args, size_t arg_count,
+              jz_value* result, void* user)
+{
+  void* image;
+  if (arg_count != 1 || !jz_get_handle(args[0], "Texture", &image)) {
+    return false;
+  }
+
+  *result = jz_int(((texture*)image)->width);
+  return true;
+}
+```
+
+Register them as `"loadTexture"` and `"Texture.width"`:
+
+```
+external struct Texture;
+struct Texture impl { external width() -> int; }
+external loadTexture() -> Texture;
+```
+
+The release function, here `free`, runs **once**, when nothing uses the handle
+anymore. Pass `NULL` if your game keeps the object. It **doesn't run** when
+`jz_new_handle` fails.
+
+### Ownership
+
+Values are **reference-counted**. `jz_retain(value)` adds a reference and returns
+the value, and `jz_release(value)` drops one. Both do nothing for simple values.
+
+| Value | Who owns it | What to do |
+| --- | --- | --- |
+| Created with `jz_new_...` | **You** | Release it, store it or return it |
+| Passed to `jz_array_push` or `jz_set_field` | **The array, struct or enum** | Nothing, even when the call fails |
+| From `args` or `jz_get_...` | **Someone else** | Retain it before you store or return it |
+
+Changing an array, struct or enum that has other references **copies it first**, so
+nobody else sees the change.
