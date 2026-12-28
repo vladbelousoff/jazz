@@ -1,6 +1,0 @@
-Error at 1:20: Only parameters of external functions can be `any`
-Error at 4:8: The type `any` is already declared
-Error at 7:10: Only parameters of external functions can be `any`
-Error at 10:13: Only parameters of external functions can be `any`
-Error at 16:20: Only parameters of external functions can be `any`
-Error at 17:5: The argument `value` must be any, not nothing

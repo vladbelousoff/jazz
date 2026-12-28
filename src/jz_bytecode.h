@@ -81,8 +81,10 @@
   X(TEST_EQ_F32, ABC)                                                          \
   X(TEST_LT_F32, ABC)                                                          \
   X(TEST_LE_F32, ABC)                                                          \
-  X(NEXT, TEST) /* R[A+2] = R[A][R[A+1]++], or jumps by sBx at the end */      \
-  X(LOOP, TEST) /* The same, but jumps by sBx unless at the end */             \
+  X(NEXT, TEST)  /* R[A+2] = R[A][R[A+1]++], or jumps by sBx at the end */     \
+  X(LOOP, TEST)  /* The same, but jumps by sBx unless at the end */            \
+  X(SWITCH, INT) /* Continues at the jump for the member of R[A], and at */    \
+                 /* the one after all Bx members when R[A] is null */          \
   X(GET_FIELD, GET_FIELD)                                                      \
   X(BORROW_FIELD, GET_FIELD)                                                   \
   X(SET_FIELD, SET_FIELD)  /* R[A].fields[B] = R[C], moves */                  \
@@ -93,6 +95,8 @@
   X(GET_CONST_KEY, ABK)                                                        \
   X(NEW_STRUCT, STRUCT)  /* R[A] = a struct of type Bx without its fields */   \
   X(MAKE_STRUCT, STRUCT) /* R[A] = Bx { R[A+1], R[A+2], ... }, moves */        \
+  X(MAKE_VARIANT, CONST) /* R[A] = K[Bx](R[A+1], R[A+2], ...), moves */        \
+  X(UNPACK, A)           /* R[A+1], R[A+2], ... = the values of R[A], moves */ \
   X(NEW_ARRAY, INT)                                                            \
   X(APPEND, AB) /* R[A] = [..R[A], R[B]], moves */                             \
   X(EXTEND, AB)                                                                \
@@ -179,6 +183,9 @@ jz_decode_sbx(jz_instruction instruction)
 typedef struct jz_function
 {
   const char* name;
+  const char* host_name;  /* Without the types, only for external functions */
+  const char** type_args; /* The same */
+  size_t type_arg_count;
   const char* file; /* NULL for the script itself */
   const jz_type* type;
   bool external;

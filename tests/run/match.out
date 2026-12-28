@@ -1,0 +1,68 @@
+{"Hit":{"amount":10,"critical":true}}
+{"Hit":{"amount":3,"critical":false}}
+Event.Died
+[{"Say":{"text":"ab"}},"Died"]
+{"name":"Ada","hp":100,"last":{"Hit":{"amount":10,"critical":true}}}
+true
+false
+true
+true
+false
+true
+80
+85
+85
+84
+{"Hit":{"amount":10,"critical":true}}
+0
+hey!
+hit 10
+other
+other
+true
+21
+"idle"
+critical
+10
+[1,2]
+3
+0
+-1
+nothing or running
+705082704
+{"Item":{"value":1,"rest":{"Item":{"value":2,"rest":{"Item":{"value":3,"rest":"End"}}}}}}
+a..4.
+7
+5
+13
+{"Heal":{"amount":5}}
+none
+ab
+a
+c
+6
+1
+closure
+12.0
+1.0
+0.0
+12.0
+{
+  "Path": {
+    "points": [
+      {
+        "x": 1.0,
+        "y": 2.0
+      }
+    ],
+    "next": {
+      "Circle": {
+        "at": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "radius": 2.0
+      }
+    }
+  }
+}

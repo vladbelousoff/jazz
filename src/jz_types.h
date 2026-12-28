@@ -25,11 +25,15 @@ typedef struct
 {
   const jz_enum_info* info;
   const char* name;
+  size_t value_count;
+  const char** value_names;
+  const jz_type** value_types;
 } jz_enum_member;
 
 struct jz_enum_info
 {
   const char* name;
+  bool has_values; /* Whether any member does */
   size_t member_count;
   jz_enum_member* members;
 };
@@ -38,7 +42,6 @@ typedef enum
 {
   JZ_TYPE_ERROR, /* Already reported, so it fits everywhere */
   JZ_TYPE_VOID,
-  JZ_TYPE_ANY,
   JZ_TYPE_NULL,
   JZ_TYPE_BOOL,
   JZ_TYPE_INT,
@@ -52,6 +55,7 @@ typedef enum
   JZ_TYPE_FUNCTION,
   JZ_TYPE_STRUCT,
   JZ_TYPE_ENUM,
+  JZ_TYPE_PARAM, /* The T of a generic function, only while checking it */
 } jz_type_kind;
 
 struct jz_type
@@ -74,12 +78,12 @@ struct jz_type
     } function;
     const jz_struct_info* struct_info;
     const jz_enum_info* enum_info;
+    const char* param;
   };
 };
 
 extern const jz_type jz_type_error;
 extern const jz_type jz_type_void;
-extern const jz_type jz_type_any;
 extern const jz_type jz_type_null;
 extern const jz_type jz_type_bool;
 extern const jz_type jz_type_int;

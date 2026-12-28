@@ -1,10 +1,10 @@
 // Arrays
 let ids = [1, 2, 3];
 let moreIds = [..ids, 4];
-let noIds = [] as [int];
+let noIds: [int] = [];
 let firstId = ids[0];
 
 // Dictionaries
 let scores = ["Ada": 10, "Bob": 20];
 let moreScores = [..scores, "Eve": 15];
-let noScores = [:] as [string: int];
+let noScores: [string: int] = [:];

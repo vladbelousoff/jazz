@@ -47,6 +47,7 @@ typedef enum
   JZ_EXPR_FLOAT,
   JZ_EXPR_STRING,
   JZ_EXPR_ENUM,
+  JZ_EXPR_VARIANT, /* A member of an enum with its values */
   JZ_EXPR_FUNCTION,
   JZ_EXPR_CLOSURE,
   JZ_EXPR_LOCAL,
@@ -61,6 +62,7 @@ typedef enum
   JZ_EXPR_FIELD,
   JZ_EXPR_INDEX,
   JZ_EXPR_CALL,
+  JZ_EXPR_MATCH,
   JZ_EXPR_STRUCT,
   JZ_EXPR_ARRAY,
   JZ_EXPR_DICT,
@@ -101,6 +103,32 @@ typedef struct
   jz_expr* key;
   jz_expr* value;
 } jz_collection_item;
+
+typedef enum
+{
+  JZ_PATTERN_MEMBER,
+  JZ_PATTERN_NULL,
+  JZ_PATTERN_ELSE,
+} jz_pattern_kind;
+
+typedef struct
+{
+  jz_pattern_kind kind;
+  uint32_t line;
+  const jz_enum_member* member; /* Only for JZ_PATTERN_MEMBER */
+  jz_local** locals;            /* One for each value, NULL for `_` */
+  jz_expr* value;               /* NULL when the match is a statement */
+  jz_stmt* body;
+} jz_match_arm;
+
+/* The arms handle everything that the subject can be, and `else` comes last */
+typedef struct jz_match
+{
+  jz_expr* subject;
+  jz_match_arm* arms;
+  size_t arm_count;
+  struct jz_match* next; /* Of the same function */
+} jz_match;
 
 struct jz_expr
 {
@@ -150,7 +178,9 @@ struct jz_expr
       jz_expr* callee;
       jz_call_arg* args;
       size_t arg_count;
+      const jz_enum_member* member; /* Only for a variant */
     } call;
+    jz_match* match;
     struct
     {
       jz_expr* base;
@@ -188,6 +218,7 @@ typedef enum
   JZ_STMT_ASSIGN_GLOBAL,
   JZ_STMT_RETURN,
   JZ_STMT_IF,
+  JZ_STMT_MATCH,
   JZ_STMT_WHILE,
   JZ_STMT_FOR,
   JZ_STMT_BREAK,
@@ -208,11 +239,16 @@ struct jz_stmt
   const jz_global* global;
   jz_stmt* body;
   jz_stmt* otherwise;
+  jz_match* match;
 };
 
 struct jz_hir_function
 {
   const char* name;
+  const char* host_name; /* Without the types, only for external functions */
+  const char** type_args;
+  size_t type_arg_count;
+  struct jz_generic* generic; /* Set when it can't run, only its copies can */
   size_t index;
   const char* file; /* NULL for the script itself */
   uint32_t line;
@@ -224,6 +260,7 @@ struct jz_hir_function
   jz_local** captures; /* Only closures have them */
   size_t capture_count;
   jz_stmt* body;
+  jz_match* matches; /* All of them, also the ones inside expressions */
   jz_hir_function* next;
 };
 

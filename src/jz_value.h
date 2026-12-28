@@ -23,6 +23,7 @@ typedef enum
   JZ_TAG_ARRAY,
   JZ_TAG_DICT,
   JZ_TAG_CLOSURE, /* Functions that capture nothing are JZ_TAG_FUNCTION */
+  JZ_TAG_VARIANT, /* Members of enums without values are JZ_TAG_ENUM */
   JZ_TAG_STRUCT,
 } jz_tag;
 
@@ -83,6 +84,13 @@ typedef struct
   size_t count;
   jz_value captures[];
 } jz_closure_object;
+
+typedef struct
+{
+  jz_object object;
+  const jz_enum_member* member;
+  jz_value values[];
+} jz_variant_object;
 
 /* What all structs start with, `info` tells whether it is an external one */
 typedef struct
@@ -160,10 +168,18 @@ jz_value_same(jz_value a, jz_value b)
   return a.tag == b.tag && a.nonce == b.nonce && a.index == b.index;
 }
 
+static inline jz_variant_object*
+jz_value_variant(jz_value value)
+{
+  return jz_value_pointer(value);
+}
+
+/* For everything that has an enum type */
 static inline const jz_enum_member*
 jz_value_enum(jz_value value)
 {
-  return jz_value_pointer(value);
+  return value.tag == JZ_TAG_VARIANT ? jz_value_variant(value)->member
+                                     : jz_value_pointer(value);
 }
 
 static inline uint32_t
@@ -337,6 +353,21 @@ bool
 jz_closure_new(const struct jz_function* function,
                jz_value* captures,
                jz_value* out);
+
+/* Leaves the values unset */
+bool
+jz_variant_new(const jz_enum_member* member, jz_value* out);
+
+/* Takes over the values, and leaves null in their place */
+bool
+jz_variant_make(const jz_enum_member* member, jz_value* values, jz_value* out);
+
+/* The opposite, the variant is gone afterwards */
+void
+jz_variant_unpack(jz_value* variant, jz_value* values);
+
+bool
+jz_variant_make_unique(jz_value* value);
 
 bool
 jz_struct_new(const jz_struct_info* info, jz_value* out);

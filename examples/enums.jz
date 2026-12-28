@@ -4,3 +4,44 @@ enum PlayerState {
   Running,
   Dead,
 }
+
+// Members can have values
+enum Event {
+  Hit(amount: int, critical: bool),
+  Heal(amount: int),
+  Died,
+}
+
+let hit = Event.Hit(10, true);
+let same = Event.Hit(critical: true, amount: 10);
+
+// `match` has to handle every member. `_` skips a value
+apply(hp: int, event: Event) -> int {
+  match event {
+    Hit(amount, critical) => {
+      if critical {
+        return hp - amount * 2;
+      }
+      return hp - amount;
+    }
+    Heal(amount) => { return hp + amount; }
+    Died => { return 0; }
+  }
+}
+
+let hp = apply(100, hit);
+
+// It can also be a value. `else` handles all other members
+let label = match hit {
+  Hit(amount, _) => "hit for " + amount.toString(),
+  else => "other",
+};
+
+// An optional enum can be null too
+describe(state: ?PlayerState) -> string {
+  return match state {
+    null => "unknown",
+    Dead => "dead",
+    else => "alive",
+  };
+}

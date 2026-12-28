@@ -1,7 +1,7 @@
 Error at 1:6: The type `JsonIndent` is already declared
 Error at 9:21: The argument `indent` must be ?JsonIndent, not int
 Error at 10:14: Expected 1 argument, not 2
-Error at 11:24: The value is ?int and may be null, use `??` first
+Error at 11:26: The value is ?int and may be null, use `??` first
 Error at 12:19: nothing has no field `toJson`
 Error at 13:9: Unknown name `toJson`
 Error at 14:14: [int] has no field `toJson`

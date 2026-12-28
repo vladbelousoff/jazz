@@ -39,7 +39,7 @@ println("a" + "b" == "ab");
 println("a" + "b" != "ba");
 println(["ab": 1]["a" + "b"]);
 println("hp: " + 42.toString());
-println((null as ?string ?? "no") + "body");
+println((cast<?string>(null) ?? "no") + "body");
 for letter in ["a", "b"] {
   println(name + letter);
 }

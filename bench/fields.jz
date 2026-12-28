@@ -39,7 +39,7 @@ build(bodies: [Body], n: int) -> [Body] {
   if n == 0 {
     return bodies;
   }
-  let at = n as float;
+  let at = cast<float>(n);
   let body = Body {
     name: "body",
     position: Vec3 { x: at, y: at * 0.5, z: -at },

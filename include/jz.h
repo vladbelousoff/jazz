@@ -77,6 +77,14 @@ jz_vm_exec(jz_vm* vm, const char* input);
 void
 jz_vm_error(jz_vm* vm, const char* fmt, ...);
 
+/*
+ * What a type parameter of the running `external` function stands for, spelled
+ * like in a script. Returns NULL when there is none. Generic functions are
+ * registered once for all types.
+ */
+const char*
+jz_type_arg(const jz_vm* vm, size_t index);
+
 jz_value
 jz_null(void);
 
@@ -91,7 +99,7 @@ jz_float(float value);
 
 /*
  * Values that do. Each function returns false when it runs out of memory, or
- * when the running program has no such struct.
+ * when the running program has no such struct or member of an enum.
  */
 /* The text should be UTF-8, and the length is in bytes */
 bool
@@ -104,6 +112,10 @@ jz_new_array(jz_value* out);
 bool
 jz_new_struct(jz_vm* vm, const char* name, jz_value* out);
 
+/* The host must set every value that the member has */
+bool
+jz_new_enum(jz_vm* vm, const char* name, const char* member, jz_value* out);
+
 bool
 jz_new_handle(jz_vm* vm,
               const char* name,
@@ -115,8 +127,9 @@ jz_new_handle(jz_vm* vm,
 bool
 jz_array_push(jz_value* array, jz_value value);
 
+/* For the fields of a struct, and the values of a member of an enum */
 bool
-jz_struct_set(jz_value* target, const char* field, jz_value value);
+jz_set_field(jz_value* target, const char* field, jz_value value);
 
 bool
 jz_is_null(jz_value value);
@@ -137,6 +150,11 @@ jz_get_string(jz_value value, const char** text, size_t* length);
 bool
 jz_get_handle(jz_value value, const char* name, void** out);
 
+/* The name of the member, which is valid until the script ends */
+bool
+jz_get_enum(jz_value value, const char* name, const char** member);
+
+/* The same fields as for jz_set_field */
 bool
 jz_get_field(jz_value value, const char* field, jz_value* out);
 

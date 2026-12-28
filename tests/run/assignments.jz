@@ -15,9 +15,9 @@ numbers(n: int) -> int {
   i = -i;
   i = second(1, i);
   i = second(i, i * 2);
-  let half = i as float;
+  let half = cast<float>(i);
   half = half / 2.0;
-  i = half as int;
+  i = cast<int>(half);
   return i;
 }
 
@@ -168,17 +168,17 @@ println(items);
 println(count);
 
 // The type stays the one of the declaration
-let target = null as ?Player;
+let target: ?Player = null;
 target = player;
 target = null;
 println(target);
-let ids = [] as [?int];
+let ids: [?int] = [];
 ids = [1, 2];
 ids = [..ids, null];
 ids = [];
 println(ids);
 let ratio = 1.5;
-ratio = 2 as float;
+ratio = cast<float>(2);
 println(ratio);
 let add = second;
 add = second;

@@ -1,0 +1,35 @@
+struct Player {
+  name: string,
+  hp: int = 100,
+}
+
+// `T` stands for any type. The function can store, pass, return and compare
+// values of it with `==`
+first<T>(items: [T]) -> ?T {
+  for item in items {
+    return item;
+  }
+  return null;
+}
+
+map<T, U>(items: [T], f: (T) -> U) -> [U] {
+  let result: [U] = [];
+  for item in items {
+    result = [..result, f(item)];
+  }
+  return result;
+}
+
+empty<T>() -> [T] {
+  return [];
+}
+
+let players = [Player { name: "Ada" }, Player { name: "Bob", hp: 50 }];
+
+// The types come from the arguments
+let names = map(players, (player: Player) => player.name);
+let best = first(players) ?? Player { name: "Nobody" };
+
+// If they can't, all of them have to be written
+let noNames = empty<string>();
+let nobody = first<Player>([]);

@@ -3,7 +3,7 @@
 A small embedded scripting language for gameplay code:
 
 - Functional, without object-oriented programming
-- Strictly typed, with familiar syntax
+- Strictly typed, with generics and familiar syntax
 - Immutable values with copy-on-write
 - Pure C, with [yyjson](https://github.com/ibireme/yyjson) as the only dependency
 

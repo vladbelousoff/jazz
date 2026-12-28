@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #if defined(__cpp_exceptions) || defined(__cpp_rtti)
@@ -63,6 +64,38 @@ struct sound
   int plays = 0;
 };
 
+enum class state
+{
+  idle,
+  running,
+  unknown, /* The script doesn't have it */
+  unlisted,
+};
+
+struct hit
+{
+  int32_t amount;
+  vec2 at;
+};
+
+struct say
+{
+  std::string text;
+};
+
+struct died
+{};
+
+using event = std::variant<died, hit, say>;
+
+/* Declares a value that the script doesn't have */
+struct old_hit
+{
+  int32_t damage;
+};
+
+using old_event = std::variant<old_hit>;
+
 template <>
 inline constexpr auto jz::type_of<vec2> =
   jz::as_struct("Vec2", jz::field("x", &vec2::x), jz::field("y", &vec2::y));
@@ -84,6 +117,27 @@ inline constexpr auto jz::type_of<texture> = jz::as_handle("Texture");
 template <>
 inline constexpr auto jz::type_of<sound> = jz::as_handle("Sound");
 
+template <>
+inline constexpr auto jz::type_of<state> = jz::as_enum(
+  "State", jz::member("Idle", state::idle),
+  jz::member("Running", state::running), jz::member("Unknown", state::unknown));
+
+template <>
+inline constexpr auto jz::type_of<event> = jz::as_enum(
+  "Event",
+  jz::member<hit>("Hit", jz::field("amount", &hit::amount),
+                  jz::field("at", &hit::at)),
+  jz::member<say>("Say", jz::field("text", &say::text)),
+  jz::member<died>("Died"));
+
+template <>
+inline constexpr auto jz::type_of<old_event> = jz::as_enum(
+  "Event", jz::member<old_hit>("Hit", jz::field("damage", &old_hit::damage)));
+
+static_assert(jz::readable<state> && jz::writable<state>);
+static_assert(jz::readable<event> && jz::writable<event>);
+static_assert(jz::readable<std::vector<std::optional<event>>>);
+static_assert(!jz::readable<std::variant<int32_t>>);
 static_assert(jz::readable<player> && jz::writable<player>);
 static_assert(jz::readable<const texture*> && !jz::writable<const texture*>);
 static_assert(jz::writable<std::vector<std::unique_ptr<texture>>>);
@@ -215,7 +269,7 @@ check_values(jz::vm& vm)
                 "external invert(flags: [bool]) -> [bool];\n"
                 "external nested(rows: [[string]]) -> [[string]];\n"
                 "external same(items: [string: int]) -> [string: int];\n"
-                "external describe(any: any) -> string;\n"
+                "external describe<T>(value: T) -> string;\n"
                 "check(small(255) == 255);\n"
                 "check(half(3.0) == 1.5);\n"
                 "check(literal() == \"text\");\n"
@@ -237,6 +291,14 @@ check_values(jz::vm& vm)
         "arguments out of range are rejected");
   check(!vm.exec("external big() -> int; big();"),
         "results out of range are rejected");
+
+  check(vm.bind("typeName",
+                [&vm] { return std::string(vm.type_arg(0).value_or("none")); })
+          && vm.exec("external typeName<T>() -> string;\n"
+                     "external check(ok: bool);\n"
+                     "check(typeName<[int]>() == \"[int]\");\n")
+          && !vm.type_arg(0),
+        "type arguments are known");
 
   jz::value text;
   check(vm.bind("keep", [&text](jz::value any) { text = std::move(any); })
@@ -289,6 +351,95 @@ check_structs(jz::vm& vm)
         "missing fields are reported");
   check(!vm.exec("external old() -> int; old();"),
         "missing structs are reported");
+}
+
+static void
+check_enums(jz::vm& vm)
+{
+  const std::string declarations =
+    "enum State { Idle, Running, Paused }\n"
+    "enum Event { Hit(amount: int, at: Vec2), Say(text: string), Died, New }\n"
+    "struct Vec2 { x: float, y: float }\n"
+    "external toggle(state: State) -> State;\n"
+    "external broken(kind: int) -> State;\n"
+    "external echo(event: Event) -> Event;\n"
+    "external history() -> [Event];\n"
+    "external last(events: [Event]) -> ?Event;\n"
+    "external old(event: Event) -> Event;\n"
+    "external makeOld() -> Event;\n"
+    "external name<T>(value: T) -> string;\n"
+    "external check(ok: bool);\n";
+  check(vm.bind("toggle",
+                [](state now) {
+                  return now == state::idle ? state::running : state::idle;
+                })
+          && vm.bind("broken",
+                     [](int32_t kind) {
+                       return kind == 0 ? state::unknown : state::unlisted;
+                     })
+          && vm.bind("echo",
+                     [](event any) {
+                       if (hit* found = std::get_if<hit>(&any)) {
+                         found->amount *= 2;
+                         found->at.x += 1;
+                       }
+                       return any;
+                     })
+          && vm.bind("history",
+                     [] {
+                       return std::vector<event>{hit{1, {2, 3}}, say{"hi"},
+                                                 died{}};
+                     })
+          && vm.bind("last",
+                     [](const std::vector<event>& all) {
+                       return all.empty() ? std::nullopt
+                                          : std::optional(all.back());
+                     })
+          && vm.bind("old", [](old_event any) { return any; })
+          && vm.bind("makeOld", [] { return old_event(old_hit{1}); })
+          && vm.bind("name",
+                     [](const jz::value& any) {
+                       auto member = any.member("Event");
+                       auto text = any.field<std::string>("text");
+                       return std::string(member.value_or("none"))
+                            + (text ? " " + *text : "");
+                     }),
+        "enum functions are bound");
+  check(vm.exec(declarations
+                + "check(toggle(State.Idle) == State.Running);\n"
+                  "check(toggle(State.Running) == State.Idle);\n"
+                  "let at = Vec2 { x: 1.0, y: 1.0 };\n"
+                  "let hit = Event.Hit(5, at);\n"
+                  "check(echo(hit) == Event.Hit(10, Vec2 { ..at, x: 2.0 }));\n"
+                  "check(hit == Event.Hit(5, at));\n"
+                  "check(echo(Event.Say(\"a\")) == Event.Say(\"a\"));\n"
+                  "check(echo(Event.Died) == Event.Died);\n"
+                  "let total = 0;\n"
+                  "for event in history() {\n"
+                  "  match event {\n"
+                  "    Hit(amount, at) => { total += amount + cast<int>(at.y); }\n"
+                  "    Say(text) => { check(text == \"hi\"); total += 10; }\n"
+                  "    Died => { total += 100; }\n"
+                  "    New => { check(false); }\n"
+                  "  }\n"
+                  "}\n"
+                  "check(total == 114);\n"
+                  "check(last(history()) == Event.Died);\n"
+                  "check(last([]) == null);\n"
+                  "check(name(Event.Say(\"b\")) == \"Say b\");\n"
+                  "check(name(Event.Died) == \"Died\");\n"
+                  "check(name(State.Idle) == \"none\");\n"),
+        "enums are converted");
+
+  check(!vm.exec(declarations + "toggle(State.Paused);"),
+        "members that the host doesn't know are rejected");
+  check(!vm.exec(declarations + "echo(Event.New);"),
+        "the same for members of a variant");
+  check(!vm.exec(declarations + "broken(0);"), "missing members are reported");
+  check(!vm.exec(declarations + "broken(1);"), "unlisted values are reported");
+  check(!vm.exec(declarations + "old(Event.Hit(1, Vec2 { x: 1.0, y: 1.0 }));"),
+        "missing values are rejected");
+  check(!vm.exec(declarations + "makeOld();"), "missing values are reported");
 }
 
 static void
@@ -378,6 +529,7 @@ main()
   check_functions(vm);
   check_values(vm);
   check_structs(vm);
+  check_enums(vm);
   check_handles(vm);
   check_machines(std::move(vm));
   return failures != 0;

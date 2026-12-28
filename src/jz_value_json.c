@@ -86,6 +86,13 @@ jz_json_value(jz_json_builder* builder, jz_value value)
     }
     case JZ_TAG_DICT:
       return jz_json_container(builder, value, yyjson_mut_obj(doc));
+    case JZ_TAG_VARIANT: {
+      yyjson_mut_val* outer = yyjson_mut_obj(doc);
+      yyjson_mut_val* key = yyjson_mut_str(doc, jz_value_enum(value)->name);
+      yyjson_mut_val* values =
+        jz_json_container(builder, value, yyjson_mut_obj(doc));
+      return yyjson_mut_obj_add(outer, key, values) ? outer : NULL;
+    }
     default:
       return yyjson_mut_null(doc);
   }
@@ -140,14 +147,15 @@ jz_json_fill_dict(jz_json_builder* builder,
 }
 
 static bool
-jz_json_fill_struct(jz_json_builder* builder,
+jz_json_fill_fields(jz_json_builder* builder,
                     yyjson_mut_val* container,
-                    const jz_struct_object* instance)
+                    const char* const* names,
+                    const jz_value* fields,
+                    size_t count)
 {
-  const jz_struct_info* info = instance->base.info;
-  for (size_t i = 0; i < info->field_count; ++i) {
-    yyjson_mut_val* key = yyjson_mut_str(builder->doc, info->field_names[i]);
-    yyjson_mut_val* value = jz_json_value(builder, instance->fields[i]);
+  for (size_t i = 0; i < count; ++i) {
+    yyjson_mut_val* key = yyjson_mut_str(builder->doc, names[i]);
+    yyjson_mut_val* value = jz_json_value(builder, fields[i]);
     if (!yyjson_mut_obj_add(container, key, value)) {
       return false;
     }
@@ -167,9 +175,20 @@ jz_json_fill(jz_json_builder* builder, const jz_json_pending* pending)
     case JZ_TAG_DICT:
       return jz_json_fill_dict(builder, pending->container,
                                jz_value_dict(value));
-    default:
-      return jz_json_fill_struct(builder, pending->container,
-                                 jz_value_struct(value));
+    case JZ_TAG_VARIANT: {
+      const jz_enum_member* member = jz_value_enum(value);
+      return jz_json_fill_fields(builder, pending->container,
+                                 member->value_names,
+                                 jz_value_variant(value)->values,
+                                 member->value_count);
+    }
+    default: {
+      const jz_struct_info* info = jz_value_instance(value)->info;
+      return jz_json_fill_fields(builder, pending->container,
+                                 info->field_names,
+                                 jz_value_struct(value)->fields,
+                                 info->field_count);
+    }
   }
 }
 
@@ -194,7 +213,7 @@ jz_json_build(jz_json_builder* builder, jz_value value)
 }
 
 /* The host should only create UTF-8 strings, but nothing checks that */
-#define JZ_JSON_FLAGS \
+#define JZ_JSON_FLAGS                                                     \
   (YYJSON_WRITE_INF_AND_NAN_AS_NULL | YYJSON_WRITE_ALLOW_INVALID_UNICODE)
 
 static yyjson_mut_doc*

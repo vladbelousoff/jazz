@@ -138,6 +138,38 @@ jz_live_struct(jz_liveness* liveness, jz_expr* expr)
 }
 
 static void
+jz_live_block(jz_liveness* liveness, jz_stmt* first);
+
+static void
+jz_live_match(jz_liveness* liveness, const jz_match* match)
+{
+  jz_live_set spare = liveness->spare;
+  jz_live_set after = jz_live_save(liveness);
+  jz_live_set before = jz_live_save(liveness);
+  memset(before, 0, liveness->width * sizeof(*before));
+
+  for (size_t i = 0; i < match->arm_count; ++i) {
+    const jz_match_arm* arm = &match->arms[i];
+    jz_live_copy(liveness, liveness->live, after);
+    if (arm->value) {
+      jz_live_expr(liveness, arm->value);
+    } else {
+      jz_live_block(liveness, arm->body);
+    }
+    for (size_t j = 0; arm->member && j < arm->member->value_count; ++j) {
+      if (arm->locals[j]) {
+        jz_live_end(liveness, arm->locals[j]);
+      }
+    }
+    jz_live_merge(liveness, before, liveness->live);
+  }
+
+  jz_live_copy(liveness, liveness->live, before);
+  jz_live_expr(liveness, match->subject);
+  liveness->spare = spare;
+}
+
+static void
 jz_live_expr(jz_liveness* liveness, jz_expr* expr)
 {
   switch (expr->kind) {
@@ -173,6 +205,10 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
       jz_live_expr(liveness, expr->index.index);
       jz_live_expr(liveness, expr->index.object);
       break;
+    case JZ_EXPR_MATCH:
+      jz_live_match(liveness, expr->match);
+      break;
+    case JZ_EXPR_VARIANT:
     case JZ_EXPR_CALL:
       for (size_t i = expr->call.arg_count; i > 0; --i) {
         jz_live_expr(liveness, expr->call.args[i - 1].value);
@@ -198,9 +234,6 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
       break;
   }
 }
-
-static void
-jz_live_block(jz_liveness* liveness, jz_stmt* first);
 
 /* Expects what is needed after the loop, and leaves what is needed before */
 static void
@@ -280,6 +313,9 @@ jz_live_statement(jz_liveness* liveness, jz_stmt* stmt)
       jz_live_expr(liveness, stmt->value);
       break;
     }
+    case JZ_STMT_MATCH:
+      jz_live_match(liveness, stmt->match);
+      break;
     case JZ_STMT_WHILE:
     case JZ_STMT_FOR:
       jz_live_repeat(liveness, stmt);
@@ -337,6 +373,9 @@ jz_live_prepare(jz_liveness* liveness, const jz_stmt* stmt)
       jz_live_prepare(liveness, stmt->body);
       jz_live_prepare(liveness, stmt->otherwise);
     }
+    for (size_t i = 0; stmt->match && i < stmt->match->arm_count; ++i) {
+      jz_live_prepare(liveness, stmt->match->arms[i].body);
+    }
   }
 
   --liveness->depth;
@@ -352,14 +391,26 @@ jz_mark_last_uses(const jz_hir_function* function)
   for (size_t i = 0; i < function->capture_count; ++i) {
     function->captures[i]->index = liveness.local_count++;
   }
+  size_t match_count = 0;
+  for (const jz_match* match = function->matches; match; match = match->next) {
+    ++match_count;
+    for (size_t i = 0; i < match->arm_count; ++i) {
+      const jz_match_arm* arm = &match->arms[i];
+      for (size_t j = 0; arm->member && j < arm->member->value_count; ++j) {
+        if (arm->locals[j]) {
+          arm->locals[j]->index = liveness.local_count++;
+        }
+      }
+    }
+  }
   jz_live_prepare(&liveness, function->body);
   if (liveness.local_count == 0) {
     return true;
   }
 
-  /* Every statement around another one saves two sets at most */
+  /* Every statement around another one, and every match, saves two at most */
   liveness.width = (liveness.local_count + 63) / 64;
-  size_t set_count = 1 + 2 * liveness.max_depth;
+  size_t set_count = 1 + 2 * (liveness.max_depth + match_count);
   uint64_t* sets = jz_calloc(set_count * liveness.width, sizeof(*sets));
   if (!sets) {
     return false;

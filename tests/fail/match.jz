@@ -1,0 +1,61 @@
+enum Event {
+  Hit(amount: int, critical: bool),
+  Heal(amount: int),
+  Died,
+}
+
+enum Bad {
+  Empty(),
+  Twice(a: int, a: int),
+  Missing(value: Unknown),
+  Any(value: Missing),
+}
+
+nothing() {
+}
+
+let event = Event.Hit(1, true);
+let maybe: ?Event = null;
+
+let a = Event.Hit;
+let b = Event.Hit(1);
+let c = Event.Hit(1, 2);
+let d = Event.Hit(amount: 1, wrong: true);
+let e = Event.Died();
+let f = Event.Gone(unknown);
+let g = [event: 1];
+let h = cast<[Event: int]>([:]);
+
+match 1 { else => {} }
+match event { Hit(_, _) => {} }
+match maybe { Hit(_, _) => {} Heal(_) => {} Died => {} }
+match maybe { Hit(_, _) => {} }
+match event { Hit(_) => {} Heal => {} Died() => {} }
+match event { Died => {} Died => {} else => {} }
+match event { else => {} Died => {} }
+match event { Hit(_, _) => {} Heal(_) => {} Died => {} else => {} }
+match event { Gone(x) => {} null => {} else(x) => {} }
+match event { Hit(x, x) => {} else => {} }
+match event { Heal(amount) => { amount = "a"; } else => {} }
+match event { Heal(amount) => {} else => { println(amount); } }
+
+let i = match event { Died => 1, else => "a" };
+let j = match event { Died => nothing(), else => 1 };
+let k = match event {};
+let l = match event { else => null };
+
+missing(event: Event) -> int {
+  match event {
+    Died => { return 1; }
+    else => {}
+  }
+}
+
+stuck(event: Event) -> int {
+  while true {
+    match event {
+      Died => { break; }
+      else => {}
+    }
+  }
+}

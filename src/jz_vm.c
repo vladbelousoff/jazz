@@ -41,6 +41,7 @@ struct jz_vm
   const jz_program* program;
   jz_value* globals;
   const jz_external** bindings;
+  const jz_function* external; /* The one that is running */
 
   char error[512];
 };
@@ -120,8 +121,8 @@ jz_vm_new(void)
   if (!vm->stack || !vm->frames
       || !jz_vm_register(vm, "print", jz_vm_print, NULL)
       || !jz_vm_register(vm, "println", jz_vm_println, NULL)
-      || !jz_vm_register(vm, "any.toJson", jz_vm_to_json, NULL)
-      || !jz_vm_register(vm, "any.toString", jz_vm_to_string, NULL)) {
+      || !jz_vm_register(vm, ".toJson", jz_vm_to_json, NULL)
+      || !jz_vm_register(vm, ".toString", jz_vm_to_string, NULL)) {
     jz_vm_free(vm);
     return NULL;
   }
@@ -209,6 +210,15 @@ jz_vm_error(jz_vm* vm, const char* fmt, ...)
   va_end(ap);
 }
 
+const char*
+jz_type_arg(const jz_vm* vm, size_t index)
+{
+  const jz_function* function = vm->external;
+  return function && index < function->type_arg_count
+         ? function->type_args[index]
+         : NULL;
+}
+
 const jz_program*
 jz_vm_program(const jz_vm* vm)
 {
@@ -274,14 +284,16 @@ jz_vm_call_external(jz_vm* vm, const jz_function* function, jz_value* base)
     vm->bindings[function - vm->program->functions];
   if (!external) {
     jz_vm_error(vm, "The external function `%s` is not registered",
-                function->name);
+                function->host_name);
     return false;
   }
 
   jz_value result = {.tag = JZ_TAG_NULL};
   vm->error[0] = 0;
+  vm->external = function;
   bool ok =
     external->fn(vm, base, function->param_count, &result, external->user);
+  vm->external = NULL;
   if (!ok) {
     if (!vm->error[0]) {
       jz_vm_error(vm, "The external function `%s` failed", function->name);
@@ -636,6 +648,11 @@ next:
     NEXT;
   }
 
+  OP(SWITCH)
+    pc += A.tag == JZ_TAG_NULL ? jz_decode_bx(code) : jz_value_enum_index(A);
+    pc += jz_decode_sbx(*pc) + 1;
+    NEXT;
+
   OP(GET_FIELD)
     A = jz_value_copy(jz_value_struct(B)->fields[jz_decode_c(code)]);
     NEXT;
@@ -703,6 +720,20 @@ next:
                         &A)) {
       OUT_OF_MEMORY;
     }
+    NEXT;
+  }
+  OP(MAKE_VARIANT) {
+    jz_value* values = &A + 1;
+    const jz_enum_member* member =
+      jz_value_enum(frame->function->constants[jz_decode_bx(code)]);
+    if (!jz_variant_make(member, values, &A)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  }
+  OP(UNPACK) {
+    jz_value* values = &A + 1;
+    jz_variant_unpack(&A, values);
     NEXT;
   }
   OP(NEW_ARRAY)
@@ -908,7 +939,7 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
     for (size_t i = 0; i < program->function_count; ++i) {
       if (program->functions[i].external) {
         vm->bindings[i] =
-          jz_vm_find_external(vm, program->functions[i].name);
+          jz_vm_find_external(vm, program->functions[i].host_name);
       }
     }
 

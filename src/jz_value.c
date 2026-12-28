@@ -162,6 +162,13 @@ jz_object_destroy(jz_object* object)
         }
         break;
       }
+      case JZ_TAG_VARIANT: {
+        const jz_variant_object* variant = (jz_variant_object*)object;
+        for (size_t i = 0; i < variant->member->value_count; ++i) {
+          jz_object_drop(&pending, variant->values[i]);
+        }
+        break;
+      }
       case JZ_TAG_STRUCT: {
         const jz_instance* instance = (jz_instance*)object;
         jz_structs_remove(&jz_structs, instance->index);
@@ -630,6 +637,80 @@ jz_closure_new(const jz_function* function, jz_value* captures, jz_value* out)
 }
 
 bool
+jz_variant_new(const jz_enum_member* member, jz_value* out)
+{
+  size_t size = member->value_count * sizeof(jz_value);
+  jz_variant_object* variant =
+    jz_object_new(sizeof(*variant) + size, JZ_TAG_VARIANT, out);
+  if (!variant) {
+    return false;
+  }
+
+  variant->member = member;
+  for (size_t i = 0; i < member->value_count; ++i) {
+    variant->values[i] = (jz_value){.tag = JZ_TAG_UNSET};
+  }
+
+  return true;
+}
+
+bool
+jz_variant_make(const jz_enum_member* member, jz_value* values, jz_value* out)
+{
+  jz_value value;
+  if (!jz_variant_new(member, &value)) {
+    return false;
+  }
+
+  for (size_t i = 0; i < member->value_count; ++i) {
+    jz_value_variant(value)->values[i] = jz_value_take(&values[i]);
+  }
+
+  *out = value;
+  return true;
+}
+
+void
+jz_variant_unpack(jz_value* value, jz_value* values)
+{
+  jz_variant_object* variant = jz_value_variant(*value);
+  size_t count = variant->member->value_count;
+  value->tag = JZ_TAG_NULL;
+  if (variant->object.count == 1) {
+    memcpy(values, variant->values, count * sizeof(*values));
+    jz_free(variant);
+    return;
+  }
+
+  --variant->object.count;
+  for (size_t i = 0; i < count; ++i) {
+    values[i] = jz_value_copy(variant->values[i]);
+  }
+}
+
+bool
+jz_variant_make_unique(jz_value* value)
+{
+  const jz_variant_object* variant = jz_value_variant(*value);
+  if (variant->object.count == 1) {
+    return true;
+  }
+
+  jz_value copy;
+  if (!jz_variant_new(variant->member, &copy)) {
+    return false;
+  }
+
+  for (size_t i = 0; i < variant->member->value_count; ++i) {
+    jz_value_variant(copy)->values[i] = jz_value_copy(variant->values[i]);
+  }
+
+  jz_value_clear(value);
+  *value = copy;
+  return true;
+}
+
+bool
 jz_struct_new(const jz_struct_info* info, jz_value* out)
 {
   size_t size = sizeof(jz_struct_object)
@@ -703,6 +784,26 @@ jz_external_new(const jz_struct_info* info,
 }
 
 static bool
+jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth);
+
+static bool
+jz_values_equal_at(const jz_value* left,
+                   const jz_value* right,
+                   size_t count,
+                   bool* equal,
+                   int depth)
+{
+  *equal = true;
+  for (size_t i = 0; i < count && *equal; ++i) {
+    if (!jz_value_equal_at(left[i], right[i], equal, depth)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+static bool
 jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
 {
   *equal = false;
@@ -735,20 +836,9 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
     case JZ_TAG_ARRAY: {
       const jz_array_object* left = jz_value_array(a);
       const jz_array_object* right = jz_value_array(b);
-      if (left->count != right->count) {
-        return true;
-      }
-      for (size_t i = 0; i < left->count; ++i) {
-        if (!jz_value_equal_at(left->items[i], right->items[i],
-                               equal, depth + 1)) {
-          return false;
-        }
-        if (!*equal) {
-          return true;
-        }
-      }
-      *equal = true;
-      return true;
+      return left->count != right->count
+          || jz_values_equal_at(left->items, right->items, left->count,
+                                equal, depth + 1);
     }
     case JZ_TAG_DICT: {
       const jz_dict_object* left = jz_value_dict(a);
@@ -775,20 +865,16 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
     case JZ_TAG_CLOSURE: {
       const jz_closure_object* left = jz_value_closure(a);
       const jz_closure_object* right = jz_value_closure(b);
-      if (left->function != right->function) {
-        return true;
-      }
-      for (size_t i = 0; i < left->count; ++i) {
-        if (!jz_value_equal_at(left->captures[i], right->captures[i],
-                               equal, depth + 1)) {
-          return false;
-        }
-        if (!*equal) {
-          return true;
-        }
-      }
-      *equal = true;
-      return true;
+      return left->function != right->function
+          || jz_values_equal_at(left->captures, right->captures, left->count,
+                                equal, depth + 1);
+    }
+    case JZ_TAG_VARIANT: {
+      const jz_variant_object* left = jz_value_variant(a);
+      const jz_variant_object* right = jz_value_variant(b);
+      return left->member != right->member
+          || jz_values_equal_at(left->values, right->values,
+                                left->member->value_count, equal, depth + 1);
     }
     case JZ_TAG_STRUCT: {
       const jz_struct_info* info = jz_value_instance(a)->info;
@@ -800,19 +886,9 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
           jz_value_external(a)->pointer == jz_value_external(b)->pointer;
         return true;
       }
-      const jz_struct_object* left = jz_value_struct(a);
-      const jz_struct_object* right = jz_value_struct(b);
-      for (size_t i = 0; i < info->field_count; ++i) {
-        if (!jz_value_equal_at(left->fields[i], right->fields[i],
-                               equal, depth + 1)) {
-          return false;
-        }
-        if (!*equal) {
-          return true;
-        }
-      }
-      *equal = true;
-      return true;
+      return jz_values_equal_at(jz_value_struct(a)->fields,
+                                jz_value_struct(b)->fields, info->field_count,
+                                equal, depth + 1);
     }
     default:
       *equal = true;
@@ -824,6 +900,19 @@ bool
 jz_value_equal(jz_value a, jz_value b, bool* equal)
 {
   return jz_value_equal_at(a, b, equal, 0);
+}
+
+/* The types of the values were checked when they were set */
+static bool
+jz_values_are_set(const jz_value* values, size_t count)
+{
+  for (size_t i = 0; i < count; ++i) {
+    if (values[i].tag == JZ_TAG_UNSET) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 bool
@@ -844,8 +933,13 @@ jz_value_fits(jz_value value, const jz_type* type)
     case JZ_TYPE_OPTIONAL:
       return value.tag == JZ_TAG_NULL || jz_value_fits(value, type->element);
     case JZ_TYPE_ENUM:
+      if ((value.tag != JZ_TAG_ENUM && value.tag != JZ_TAG_VARIANT)
+          || jz_value_enum(value)->info != type->enum_info) {
+        return false;
+      }
       return value.tag == JZ_TAG_ENUM
-          && jz_value_enum(value)->info == type->enum_info;
+          || jz_values_are_set(jz_value_variant(value)->values,
+                               jz_value_enum(value)->value_count);
     case JZ_TYPE_FUNCTION:
       return (value.tag == JZ_TAG_FUNCTION || value.tag == JZ_TAG_CLOSURE)
           && jz_value_function(value)->type == type;
@@ -882,14 +976,8 @@ jz_value_fits(jz_value value, const jz_type* type)
       if (!base || base->info != type->struct_info) {
         return false;
       }
-      const jz_struct_object* instance = (const jz_struct_object*)base;
-      /* The types of the fields were checked when they were set */
-      for (size_t i = 0; i < type->struct_info->field_count; ++i) {
-        if (instance->fields[i].tag == JZ_TAG_UNSET) {
-          return false;
-        }
-      }
-      return true;
+      return jz_values_are_set(((const jz_struct_object*)base)->fields,
+                               base->info->field_count);
     }
     default:
       return false;
@@ -961,6 +1049,7 @@ jz_value_to_string(jz_value value, jz_value* out)
     }
     case JZ_TAG_ARRAY:
     case JZ_TAG_DICT:
+    case JZ_TAG_VARIANT:
       return jz_value_json_string(value, JZ_JSON_COMPACT, out);
     default:
       return jz_string_format(out, "null");

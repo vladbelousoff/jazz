@@ -14,6 +14,8 @@ typedef enum
   JZ_RULE_FIELD,
   JZ_RULE_FIELD_DEFAULT,
   JZ_RULE_ENUM,
+  JZ_RULE_ENUM_MEMBER,
+  JZ_RULE_ENUM_VALUES,
   JZ_RULE_TRAIT,
   JZ_RULE_TRAIT_METHOD,
   JZ_RULE_IMPL,
@@ -21,12 +23,14 @@ typedef enum
   JZ_RULE_EXTERNAL_FUNCTION,
   JZ_RULE_FUNCTION,
   JZ_RULE_SIGNATURE,
+  JZ_RULE_TYPE_PARAMS,
   JZ_RULE_PARAM,
   JZ_RULE_RETURN_TYPE,
   JZ_RULE_PATH,
   JZ_RULE_PATH_TAIL,
   JZ_RULE_TYPE,
   JZ_RULE_TYPE_ANNOTATION,
+  JZ_RULE_TYPE_ARGS,
   JZ_RULE_NAMED_TYPE,
   JZ_RULE_OPTIONAL_TYPE,
   JZ_RULE_ARRAY_TYPE,
@@ -39,6 +43,8 @@ typedef enum
   JZ_RULE_RETURN,
   JZ_RULE_IF,
   JZ_RULE_ELSE,
+  JZ_RULE_MATCH_STATEMENT,
+  JZ_RULE_BLOCK_ARM,
   JZ_RULE_FOR,
   JZ_RULE_WHILE,
   JZ_RULE_BREAK,
@@ -47,6 +53,10 @@ typedef enum
   JZ_RULE_EXPRESSION,
   JZ_RULE_HEAD_EXPRESSION,
   JZ_RULE_CLOSURE,
+  JZ_RULE_MATCH,
+  JZ_RULE_VALUE_ARM,
+  JZ_RULE_PATTERN,
+  JZ_RULE_PATTERN_VALUES,
   JZ_RULE_NAMED_ARG,
   JZ_RULE_LITERAL,
   JZ_RULE_NAME,
@@ -136,7 +146,6 @@ typedef enum
   JZ_AST_NODE_RULE,
   JZ_AST_NODE_BINARY,
   JZ_AST_NODE_UNARY,
-  JZ_AST_NODE_CAST,
   JZ_AST_NODE_MEMBER,
   JZ_AST_NODE_INDEX,
   JZ_AST_NODE_CALL,
@@ -167,11 +176,6 @@ struct jz_ast_node
     } unary;
     struct
     {
-      jz_ast_node* operand;
-      jz_ast_node* type;
-    } cast;
-    struct
-    {
       jz_ast_node* object;
       const jz_token* name;
     } member;
@@ -183,7 +187,8 @@ struct jz_ast_node
     struct
     {
       jz_ast_node* callee;
-      jz_list_head args; /* Expressions, or named_arg rules */
+      jz_ast_node* type_args; /* NULL without `<...>` */
+      jz_list_head args;      /* Expressions, or named_arg rules */
     } call;
   };
 };

@@ -104,20 +104,6 @@ jz_ast_node_new_unary(jz_parser* parser,
 }
 
 static inline jz_ast_node*
-jz_ast_node_new_cast(jz_parser* parser,
-                     jz_ast_node* operand,
-                     jz_ast_node* type)
-{
-  jz_ast_node* node = jz_ast_node_new(parser, JZ_AST_NODE_CAST);
-  if (node) {
-    node->cast.operand = operand;
-    node->cast.type = type;
-  }
-
-  return node;
-}
-
-static inline jz_ast_node*
 jz_ast_node_new_member(jz_parser* parser,
                        jz_ast_node* object,
                        const jz_token* name)
@@ -151,6 +137,7 @@ jz_ast_node_new_call(jz_parser* parser, jz_ast_node* callee)
   jz_ast_node* node = jz_ast_node_new(parser, JZ_AST_NODE_CALL);
   if (node) {
     node->call.callee = callee;
+    node->call.type_args = NULL;
     jz_list_init(&node->call.args);
   }
 
@@ -397,6 +384,7 @@ jz_parse_primary(jz_parser* parser, bool struct_literals)
     JZ_RULE_LITERAL,
     JZ_RULE_NAME,
     JZ_RULE_GROUP,
+    JZ_RULE_MATCH,
     JZ_RULE_ARRAY,
     JZ_RULE_EMPTY_DICT,
     JZ_RULE_DICT,
@@ -485,6 +473,26 @@ jz_parse_call(jz_parser* parser, jz_ast_node* callee)
   return NULL;
 }
 
+/*
+ * `name<types>(` is always a call. Anything else that starts like this is a
+ * comparison.
+ */
+static jz_ast_node*
+jz_parse_generic_call(jz_parser* parser, jz_ast_node* callee)
+{
+  bool is_name = callee->kind == JZ_AST_NODE_MEMBER
+              || (callee->kind == JZ_AST_NODE_RULE
+                  && callee->rule == JZ_RULE_NAME);
+  jz_ast_node* type_args =
+    is_name ? jz_parse_rule(parser, JZ_RULE_TYPE_ARGS) : NULL;
+  jz_ast_node* node = type_args ? jz_parse_call(parser, callee) : NULL;
+  if (node) {
+    node->call.type_args = type_args;
+  }
+
+  return node;
+}
+
 /* On failure the caller rewinds the parser and keeps the operand */
 static jz_ast_node*
 jz_parse_suffix(jz_parser* parser, jz_ast_node* operand)
@@ -501,6 +509,8 @@ jz_parse_suffix(jz_parser* parser, jz_ast_node* operand)
       return jz_parse_index(parser, operand);
     case JZ_TOKEN_PUNCT_LPAREN:
       return jz_parse_call(parser, operand);
+    case JZ_TOKEN_PUNCT_LESS:
+      return jz_parse_generic_call(parser, operand);
     default:
       return NULL;
   }
@@ -539,40 +549,9 @@ jz_parse_unary(jz_parser* parser, bool struct_literals)
 }
 
 static jz_ast_node*
-jz_parse_cast(jz_parser* parser, bool struct_literals)
-{
-  static const jz_grammar_token as = {
-    .token_kind = JZ_TOKEN_KEYWORD,
-    .keyword = JZ_TOKEN_KEYWORD_AS,
-  };
-
-  jz_ast_node* operand = jz_parse_unary(parser, struct_literals);
-  if (!operand) {
-    return NULL;
-  }
-
-  for (;;) {
-    jz_parser_mark start = jz_parser_save(parser);
-    if (!jz_parser_accept(parser, &as)) {
-      return operand;
-    }
-
-    jz_ast_node* type = jz_parse_rule(parser, JZ_RULE_TYPE);
-    jz_ast_node* node =
-      type ? jz_ast_node_new_cast(parser, operand, type) : NULL;
-    if (!node) {
-      jz_parser_rewind(parser, start);
-      return operand;
-    }
-
-    operand = node;
-  }
-}
-
-static jz_ast_node*
 jz_parse_binary(jz_parser* parser, int min_precedence, bool struct_literals)
 {
-  jz_ast_node* lhs = jz_parse_cast(parser, struct_literals);
+  jz_ast_node* lhs = jz_parse_unary(parser, struct_literals);
   if (!lhs) {
     return NULL;
   }

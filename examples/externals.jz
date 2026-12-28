@@ -13,5 +13,6 @@ struct Texture impl {
 external playSound(name: string);
 external loadPlayer(path: string) -> Player;
 
-// Only the host can take values of any type
-external log(value: any);
+// One function of the host implements it for all types
+external log<T>(value: T);
+external get<T>(entity: int) -> ?T;

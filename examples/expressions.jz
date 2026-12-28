@@ -64,7 +64,7 @@ let moved = Player {
   ..player,
   position.x: player.position.x + 1.0,
 };
-let nobody = null as ?Player;
+let nobody: ?Player = null;
 let addFive = makeAdder(5);
 
 // Complex expressions
@@ -75,7 +75,7 @@ let combined = apply(y, (value: int) => apply(value, addFive) * -value);
 let chained = move(player.damage(ids[1] * 10), -x / 2.0).damage(5).position.x;
 let fallback = (nobody ?? player).damage(5).hp - maxHealth / 4;
 let facing = Vec2 { x: 1.0, y: -0.5 }.dot(moved.position) >= 0.0;
-let scaled = -(moved.hp - addFive(y)) as float * x + player.position.x;
+let scaled = cast<float>(-(moved.hp - addFive(y))) * x + player.position.x;
 let party = [player, ..[moved, nobody ?? loadPlayer("bob.save")]];
 let secondHp = [player, moved][y - 1].damage(amount: curried + 1).hp;
 let canFight = player.isAlive()

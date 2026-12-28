@@ -2,19 +2,19 @@ Error at 19:11: `+` needs two ints, two floats or two strings, not int and float
 Error at 20:13: `-` needs two ints or two floats, not string and string
 Error at 21:9: `!` needs a bool, not int
 Error at 22:13: Items must have the same type, not int and string
-Error at 23:9: The type of null is not known here
-Error at 24:9: The type of [] is not known here
+Error at 23:9: The type of null is not known here, add one like in `let e: ?int`
+Error at 24:9: The type of [] is not known here, add one like in `let f: [int]`
 Error at 25:9: Expected 2 arguments, not 1
 Error at 26:16: The argument `b` must be int, not string
 Error at 27:19: `add` has no parameter `c`
 Error at 28:9: The field `y` is missing
 Error at 29:32: Vec2 has no field `z`
 Error at 30:19: The field must be float, not int
-Error at 31:25: The value is ?Vec2 and may be null, use `??` first
+Error at 31:27: The value is ?Vec2 and may be null, use `??` first
 Error at 32:15: The enum `State` has no member `Missing`
 Error at 33:9: Unknown name `unknown`
 Error at 34:9: The expression has no value
-Error at 35:16: Can't cast string to int
+Error at 35:14: Can't cast string to int
 Error at 36:11: `??` needs an optional on the left, int is never null
 Error at 37:9: `Texture` can't be created with a literal
 Error at 39:5: `t` is already declared

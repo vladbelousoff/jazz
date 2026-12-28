@@ -706,7 +706,7 @@ jz_equality_opcode(const jz_expr* expr)
     if (type->kind == JZ_TYPE_STRING) {
       return JZ_OP_EQ_STRING;
     }
-    if (type->kind == JZ_TYPE_ENUM) {
+    if (type->kind == JZ_TYPE_ENUM && !type->enum_info->has_values) {
       return JZ_OP_EQ_SAME;
     }
   }
@@ -807,33 +807,57 @@ jz_compile_access(jz_compiler* compiler, const jz_expr* expr, int dest)
   compiler->top = top;
 }
 
+/* Makes all registers before the given one belong to something */
+static void
+jz_alloc_until(jz_compiler* compiler, int end)
+{
+  while (compiler->top < end) {
+    jz_alloc_register(compiler);
+  }
+}
+
+/* The arguments go into consecutive registers, which start at the top */
+static void
+jz_compile_args_at(jz_compiler* compiler, const jz_expr* expr, int first)
+{
+  int count = (int)expr->call.arg_count;
+  bool in_order = true;
+  for (int i = 0; i < count; ++i) {
+    in_order &= expr->call.args[i].slot == (size_t)i;
+  }
+
+  for (int i = 0; i < count; ++i) {
+    const jz_call_arg* arg = &expr->call.args[i];
+    jz_alloc_until(compiler, first + (in_order ? i + 1 : count));
+    jz_compile_expr(compiler, arg->value, first + (int)arg->slot);
+  }
+}
+
 /*
- * The arguments go into consecutive registers at the top, where they become
- * the first registers of the called function. The result replaces the first.
- * Returns that register.
+ * The arguments become the first registers of the called function. The result
+ * replaces the first. Returns that register.
  */
 static int
 jz_compile_args(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
   int window = dest == compiler->top - 1 ? dest : jz_alloc_register(compiler);
-
-  bool in_order = true;
-  for (size_t i = 0; i < expr->call.arg_count; ++i) {
-    in_order &= expr->call.args[i].slot == i;
-  }
-  for (size_t i = 1; i < expr->call.arg_count && !in_order; ++i) {
-    jz_alloc_register(compiler);
-  }
-
-  for (size_t i = 0; i < expr->call.arg_count; ++i) {
-    const jz_call_arg* arg = &expr->call.args[i];
-    if (in_order && i > 0) {
-      jz_alloc_register(compiler);
-    }
-    jz_compile_expr(compiler, arg->value, window + (int)arg->slot);
-  }
-
+  jz_compile_args_at(compiler, expr, window);
   return window;
+}
+
+static void
+jz_compile_variant(jz_compiler* compiler, const jz_expr* expr, int dest)
+{
+  int top = compiler->top;
+  int window = dest == compiler->top - 1 ? dest : jz_alloc_register(compiler);
+  jz_compile_args_at(compiler, expr, window + 1);
+  size_t member = jz_add_constant(
+    compiler, jz_value_from_pointer(JZ_TAG_ENUM, expr->call.member));
+  jz_emit_abx(compiler, expr->line, JZ_OP_MAKE_VARIANT, window, member);
+  if (window != dest) {
+    jz_emit_abc(compiler, expr->line, JZ_OP_MOVE, dest, window, 0);
+  }
+  compiler->top = top;
 }
 
 static void
@@ -1030,6 +1054,10 @@ jz_compile_closure(jz_compiler* compiler, const jz_expr* expr, int dest)
   compiler->top = top;
 }
 
+/* The arms that are blocks don't need the register */
+static void
+jz_compile_match(jz_compiler* compiler, const jz_match* match, int dest);
+
 static void
 jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
@@ -1054,6 +1082,9 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
       break;
     case JZ_EXPR_ENUM:
       jz_emit_constant(compiler, expr->line, dest, jz_enum_constant(expr));
+      break;
+    case JZ_EXPR_VARIANT:
+      jz_compile_variant(compiler, expr, dest);
       break;
     case JZ_EXPR_FUNCTION: {
       const jz_function* function =
@@ -1092,6 +1123,9 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
     case JZ_EXPR_CALL:
       jz_compile_call(compiler, expr, dest);
       break;
+    case JZ_EXPR_MATCH:
+      jz_compile_match(compiler, expr->match, dest);
+      break;
     case JZ_EXPR_STRUCT:
       jz_compile_struct(compiler, expr, dest);
       break;
@@ -1116,6 +1150,107 @@ jz_compile_block(jz_compiler* compiler, uint32_t line, const jz_stmt* body)
   jz_clear_locals(compiler, line, local_count);
   compiler->region = parent;
   compiler->local_count = local_count;
+  compiler->top = top;
+}
+
+/* The subject is in the last register, and the arm removes it */
+static void
+jz_compile_arm(jz_compiler* compiler,
+               const jz_match* match,
+               const jz_match_arm* arm,
+               int dest)
+{
+  int top = compiler->top;
+  int local_count = compiler->local_count;
+  jz_region parent;
+  compiler->region = jz_enter_region(compiler, &parent);
+
+  if (arm->kind == JZ_PATTERN_ELSE) {
+    jz_emit_clear(compiler, arm->line, match->subject->type, top - 1);
+  } else if (arm->member && arm->member->value_count > 0) {
+    jz_emit_abc(compiler, arm->line, JZ_OP_UNPACK, top - 1, 0, 0);
+    for (size_t i = 0; i < arm->member->value_count; ++i) {
+      int reg = jz_alloc_register(compiler);
+      if (arm->locals[i]) {
+        jz_add_local(compiler, arm->locals[i], reg);
+      } else {
+        jz_emit_clear(compiler, arm->line, arm->member->value_types[i], reg);
+      }
+    }
+  }
+
+  if (arm->value) {
+    jz_compile_expr(compiler, arm->value, dest);
+  } else {
+    jz_compile_block(compiler, arm->line, arm->body);
+  }
+
+  jz_clear_locals(compiler, arm->line, local_count);
+  compiler->region = parent;
+  compiler->local_count = local_count;
+  compiler->top = top;
+}
+
+/* The place of a pattern in the jumps, where null comes after all members */
+static size_t
+jz_pattern_index(const jz_enum_info* info, const jz_match_arm* arm)
+{
+  return arm->kind == JZ_PATTERN_NULL ? info->member_count
+                                      : (size_t)(arm->member - info->members);
+}
+
+static bool
+jz_needs_else(const jz_match* match, const jz_enum_info* info, size_t index)
+{
+  for (size_t i = 0; i < match->arm_count; ++i) {
+    const jz_match_arm* arm = &match->arms[i];
+    if (arm->kind != JZ_PATTERN_ELSE
+        && jz_pattern_index(info, arm) == index) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+static void
+jz_compile_match(jz_compiler* compiler, const jz_match* match, int dest)
+{
+  uint32_t line = match->subject->line;
+  const jz_type* type = match->subject->type;
+  bool is_optional = type->kind == JZ_TYPE_OPTIONAL;
+  const jz_enum_info* info =
+    is_optional ? type->element->enum_info : type->enum_info;
+
+  int top = compiler->top;
+  int subject = jz_alloc_register(compiler);
+  jz_compile_expr(compiler, match->subject, subject);
+  jz_emit_abx(compiler, line, JZ_OP_SWITCH, subject, info->member_count);
+
+  size_t table = compiler->code_count;
+  size_t count = info->member_count + (is_optional ? 1 : 0);
+  for (size_t i = 0; i < count; ++i) {
+    jz_emit_jump(compiler, line, JZ_OP_JUMP, 0);
+  }
+
+  jz_jumps end = {0};
+  for (size_t i = 0; i < match->arm_count; ++i) {
+    const jz_match_arm* arm = &match->arms[i];
+    if (arm->kind != JZ_PATTERN_ELSE) {
+      jz_patch_jump(compiler, table + jz_pattern_index(info, arm));
+    }
+    for (size_t j = 0; arm->kind == JZ_PATTERN_ELSE && j < count; ++j) {
+      if (jz_needs_else(match, info, j)) {
+        jz_patch_jump(compiler, table + j);
+      }
+    }
+    jz_compile_arm(compiler, match, arm, dest);
+    if (i + 1 < match->arm_count) {
+      jz_emit_jump_into(compiler, arm->line, JZ_OP_JUMP, 0, &end);
+    }
+  }
+
+  jz_patch_jumps(compiler, end);
   compiler->top = top;
 }
 
@@ -1378,7 +1513,7 @@ jz_compile_assign_local(jz_compiler* compiler, const jz_stmt* stmt)
   /* These can write to the register before they are done reading the local */
   bool is_early = value->kind == JZ_EXPR_AND || value->kind == JZ_EXPR_OR
                || value->kind == JZ_EXPR_COALESCE
-               || value->kind == JZ_EXPR_CALL;
+               || value->kind == JZ_EXPR_CALL || value->kind == JZ_EXPR_MATCH;
   if (!is_early && !jz_type_is_counted(local->type)) {
     jz_compile_expr(compiler, value, local->reg);
     return;
@@ -1462,6 +1597,9 @@ jz_compile_statement(jz_compiler* compiler, const jz_stmt* stmt)
     case JZ_STMT_IF:
       jz_compile_if(compiler, stmt);
       break;
+    case JZ_STMT_MATCH:
+      jz_compile_match(compiler, stmt->match, top);
+      break;
     case JZ_STMT_WHILE:
       jz_compile_while(compiler, stmt);
       break;
@@ -1509,6 +1647,9 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
 {
   jz_function* function = &compiler->program->functions[source->index];
   function->name = source->name;
+  function->host_name = source->host_name;
+  function->type_args = source->type_args;
+  function->type_arg_count = source->type_arg_count;
   function->file = source->file;
   function->type = source->type;
   function->external = source->external;

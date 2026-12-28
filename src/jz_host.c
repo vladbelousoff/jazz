@@ -58,6 +58,40 @@ jz_new_struct(jz_vm* vm, const char* name, jz_value* out)
   return info && jz_struct_new(info, out);
 }
 
+static const jz_enum_info*
+jz_host_find_enum(const jz_vm* vm, const char* name)
+{
+  const jz_program* program = jz_vm_program(vm);
+  const jz_type* type = program ? program->types.types : NULL;
+  for (; type; type = type->next) {
+    if (type->kind == JZ_TYPE_ENUM
+        && strcmp(type->enum_info->name, name) == 0) {
+      return type->enum_info;
+    }
+  }
+
+  return NULL;
+}
+
+bool
+jz_new_enum(jz_vm* vm, const char* name, const char* member, jz_value* out)
+{
+  const jz_enum_info* info = jz_host_find_enum(vm, name);
+  for (size_t i = 0; info && i < info->member_count; ++i) {
+    const jz_enum_member* found = &info->members[i];
+    if (strcmp(found->name, member) != 0) {
+      continue;
+    }
+    if (found->value_count > 0) {
+      return jz_variant_new(found, out);
+    }
+    *out = jz_value_from_pointer(JZ_TAG_ENUM, found);
+    return true;
+  }
+
+  return false;
+}
+
 bool
 jz_new_handle(jz_vm* vm,
               const char* name,
@@ -82,41 +116,63 @@ jz_array_push(jz_value* array, jz_value value)
   return true;
 }
 
-static bool
-jz_host_find_field(jz_value value, const char* name, size_t* out)
+/* Returns NULL when there is no such field. The type can be NULL */
+static jz_value*
+jz_host_find_field(jz_value value, const char* name, const jz_type** type)
 {
-  if (value.tag != JZ_TAG_STRUCT) {
-    return false;
+  size_t count;
+  const char* const* names;
+  const jz_type* const* types;
+  jz_value* fields;
+  if (value.tag == JZ_TAG_STRUCT) {
+    jz_instance* instance = jz_value_instance(value);
+    if (!instance || instance->info->external) {
+      return NULL;
+    }
+    count = instance->info->field_count;
+    names = instance->info->field_names;
+    types = instance->info->field_types;
+    fields = ((jz_struct_object*)instance)->fields;
+  } else if (value.tag == JZ_TAG_VARIANT) {
+    const jz_enum_member* member = jz_value_enum(value);
+    count = member->value_count;
+    names = member->value_names;
+    types = member->value_types;
+    fields = jz_value_variant(value)->values;
+  } else {
+    return NULL;
   }
 
-  const jz_instance* instance = jz_value_instance(value);
-  if (!instance) {
-    return false;
-  }
-
-  const jz_struct_info* info = instance->info;
-  for (size_t i = 0; i < info->field_count; ++i) {
-    if (strcmp(info->field_names[i], name) == 0) {
-      *out = i;
-      return true;
+  for (size_t i = 0; i < count; ++i) {
+    if (strcmp(names[i], name) == 0) {
+      if (type) {
+        *type = types[i];
+      }
+      return &fields[i];
     }
   }
 
-  return false;
+  return NULL;
+}
+
+static bool
+jz_host_make_unique(jz_value* value)
+{
+  return value->tag == JZ_TAG_STRUCT ? jz_struct_make_unique(value)
+                                     : jz_variant_make_unique(value);
 }
 
 bool
-jz_struct_set(jz_value* target, const char* field, jz_value value)
+jz_set_field(jz_value* target, const char* field, jz_value value)
 {
-  size_t i;
-  if (!jz_host_find_field(*target, field, &i)
-      || !jz_value_fits(value, jz_value_instance(*target)->info->field_types[i])
-      || !jz_struct_make_unique(target)) {
+  const jz_type* type;
+  if (!jz_host_find_field(*target, field, &type)
+      || !jz_value_fits(value, type) || !jz_host_make_unique(target)) {
     jz_value_clear(&value);
     return false;
   }
 
-  jz_value* slot = &jz_value_struct(*target)->fields[i];
+  jz_value* slot = jz_host_find_field(*target, field, NULL);
   jz_value_clear(slot);
   *slot = value;
   return true;
@@ -194,15 +250,26 @@ jz_get_handle(jz_value value, const char* name, void** out)
 }
 
 bool
-jz_get_field(jz_value value, const char* field, jz_value* out)
+jz_get_enum(jz_value value, const char* name, const char** member)
 {
-  size_t i;
-  if (!jz_host_find_field(value, field, &i)
-      || jz_value_struct(value)->fields[i].tag == JZ_TAG_UNSET) {
+  if ((value.tag != JZ_TAG_ENUM && value.tag != JZ_TAG_VARIANT)
+      || strcmp(jz_value_enum(value)->info->name, name) != 0) {
     return false;
   }
 
-  *out = jz_value_struct(value)->fields[i];
+  *member = jz_value_enum(value)->name;
+  return true;
+}
+
+bool
+jz_get_field(jz_value value, const char* field, jz_value* out)
+{
+  const jz_value* found = jz_host_find_field(value, field, NULL);
+  if (!found || found->tag == JZ_TAG_UNSET) {
+    return false;
+  }
+
+  *out = *found;
   return true;
 }
 

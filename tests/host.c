@@ -28,12 +28,12 @@ load_player(jz_vm* vm,
   jz_value position;
   return jz_new_struct(vm, "Player", result)
       && jz_new_struct(vm, "Vec2", &position)
-      && jz_struct_set(&position, "x", jz_float(1.0f))
-      && jz_struct_set(&position, "y", jz_float(2.0f))
-      && jz_struct_set(result, "position", position)
+      && jz_set_field(&position, "x", jz_float(1.0f))
+      && jz_set_field(&position, "y", jz_float(2.0f))
+      && jz_set_field(result, "position", position)
       && jz_new_string(path, strlen(path), &name)
-      && jz_struct_set(result, "name", name)
-      && jz_struct_set(result, "hp", jz_int(50));
+      && jz_set_field(result, "name", name)
+      && jz_set_field(result, "hp", jz_int(50));
 }
 
 static bool
@@ -187,6 +187,37 @@ describe(jz_vm* vm,
   return jz_new_string(kind, strlen(kind), result);
 }
 
+/* Returns the first type, and fails unless there is only one */
+static bool
+type_name(jz_vm* vm,
+          const jz_value* args,
+          size_t arg_count,
+          jz_value* result,
+          void* user)
+{
+  (void)args;
+  (void)arg_count;
+  (void)user;
+  const char* name = jz_type_arg(vm, 0);
+  return name && !jz_type_arg(vm, 1)
+      && jz_new_string(name, strlen(name), result);
+}
+
+/* Returns what it gets as any type, which the machine has to check */
+static bool
+convert(jz_vm* vm,
+        const jz_value* args,
+        size_t arg_count,
+        jz_value* result,
+        void* user)
+{
+  (void)vm;
+  (void)arg_count;
+  (void)user;
+  *result = jz_retain(args[0]);
+  return true;
+}
+
 static bool
 same(jz_vm* vm,
      const jz_value* args,
@@ -199,6 +230,58 @@ same(jz_vm* vm,
   (void)user;
   *result = jz_retain(args[0]);
   return true;
+}
+
+/* Turns `Hit` into a `Hit` with twice the amount, and the rest into `Died` */
+static bool
+double_hit(jz_vm* vm,
+           const jz_value* args,
+           size_t arg_count,
+           jz_value* result,
+           void* user)
+{
+  (void)user;
+  const char* member;
+  if (arg_count != 1 || !jz_get_enum(args[0], "Event", &member)
+      || jz_get_enum(args[0], "Other", &member)) {
+    return false;
+  }
+
+  jz_value value;
+  int32_t amount;
+  if (strcmp(member, "Hit") != 0) {
+    return !jz_get_field(args[0], "amount", &value)
+        && jz_new_enum(vm, "Event", "Died", result)
+        && !jz_set_field(result, "amount", jz_int(1));
+  }
+
+  /* The argument has another reference, so this changes a copy */
+  *result = jz_retain(args[0]);
+  return jz_get_field(args[0], "amount", &value) && jz_get_int(value, &amount)
+      && jz_set_field(result, "amount", jz_int(amount * 2))
+      && !jz_set_field(result, "amount", jz_bool(true))
+      && !jz_set_field(result, "missing", jz_int(1))
+      && jz_get_field(args[0], "amount", &value) && jz_get_int(value, &amount)
+      && amount == 21;
+}
+
+/* Never sets the text */
+static bool
+incomplete_hit(jz_vm* vm,
+               const jz_value* args,
+               size_t arg_count,
+               jz_value* result,
+               void* user)
+{
+  (void)args;
+  (void)arg_count;
+  (void)user;
+  jz_value value;
+  return !jz_new_enum(vm, "Event", "Missing", &value)
+      && !jz_new_enum(vm, "Missing", "Hit", &value)
+      && jz_new_enum(vm, "Event", "Hit", result)
+      && !jz_get_field(*result, "amount", &value)
+      && jz_set_field(result, "amount", jz_int(1));
 }
 
 static bool
@@ -233,19 +316,19 @@ outdated(jz_vm* vm,
   jz_value old;
   jz_value hp;
   if (!jz_new_struct(vm, "Player", &old)
-      || !jz_struct_set(&old, "hp", jz_int(1))) {
+      || !jz_set_field(&old, "hp", jz_int(1))) {
     return false;
   }
 
   jz_release(old);
   if (!jz_new_struct(vm, "Player", result)
-      || !jz_struct_set(result, "hp", jz_int(2))) {
+      || !jz_set_field(result, "hp", jz_int(2))) {
     return false;
   }
 
   jz_value items;
   bool ok = !jz_get_field(old, "hp", &hp)
-         && !jz_struct_set(&old, "hp", jz_int(3))
+         && !jz_set_field(&old, "hp", jz_int(3))
          && jz_new_array(&items);
   if (!ok) {
     return false;
@@ -296,12 +379,12 @@ check_utf8(jz_vm* vm)
     "\"\xF0\x90\x80\x80 \xF4\x8F\xBF\xBF\";",
   };
   static const char* const invalid[] = {
-    "\"\x80\";",             /* A continuation without a start */
-    "\"\xC3\";",             /* Missing continuations */
+    "\"\x80\";", /* A continuation without a start */
+    "\"\xC3\";", /* Missing continuations */
     "\"\xE2\x82\";",
     "\"\xF0\x9F\x98\";",
-    "// \xF0\x9F\x98",       /* The same at the end of the text */
-    "\"\xC1\xBF\";",         /* Longer than necessary */
+    "// \xF0\x9F\x98", /* The same at the end of the text */
+    "\"\xC1\xBF\";",   /* Longer than necessary */
     "\"\xE0\x9F\xBF\";",
     "\"\xF0\x8F\xBF\xBF\";",
     "\"\xED\xA0\x80\";",     /* A surrogate */
@@ -382,8 +465,8 @@ host_main(int argc, char** argv)
   ok &= jz_vm_register(vm, "describe", describe, NULL)
      && jz_vm_register(vm, "describeAll", describe, NULL);
   ok &= check(jz_vm_exec(vm, "struct Player { hp: int = 100 }\n"
-                             "external describe(value: any) -> string;\n"
-                             "external describeAll(items: [any]) -> string;\n"
+                             "external describe<T>(value: T) -> string;\n"
+                             "external describeAll<T>(items: [T]) -> string;\n"
                              "external expect(ok: bool);\n"
                              "expect(describe(null) == \"null\");\n"
                              "expect(describe(1) == \"int\");\n"
@@ -394,9 +477,40 @@ host_main(int argc, char** argv)
                              "expect(describeAll([1, 2]) == \"array\");\n"
                              "expect(describeAll([\"a\"]) == \"array\");\n"
                              "expect(describeAll([]) == \"array\");\n"
-                             "let f = describe;\n"
+                             "let f = (n: int) => describe(n);\n"
                              "expect(f(1) == \"int\");\n"),
-              "any");
+              "generic external functions");
+
+  ok &= jz_vm_register(vm, "typeName", type_name, NULL)
+     && jz_vm_register(vm, "Player.typeName", type_name, NULL)
+     && jz_vm_register(vm, "convert", convert, NULL);
+  ok &= check(!jz_type_arg(vm, 0), "no types outside of functions");
+  ok &= check(jz_vm_exec(vm, "struct Player { hp: int = 100 }\n"
+                             "struct Player impl {\n"
+                             "  external typeName<T>(value: T) -> string;\n"
+                             "}\n"
+                             "external typeName<T>() -> string;\n"
+                             "external convert<T, U>(value: T) -> U;\n"
+                             "external expect(ok: bool);\n"
+                             "expect(typeName<int>() == \"int\");\n"
+                             "expect(typeName<[?Player]>()\n"
+                             "  == \"[?Player]\");\n"
+                             "expect(Player {}.typeName([1.5])\n"
+                             "  == \"[float]\");\n"
+                             "nested<T>(value: T) -> string {\n"
+                             "  return typeName<[T]>();\n"
+                             "}\n"
+                             "expect(nested(true) == \"[bool]\");\n"
+                             "expect(convert<int, ?int>(1) == 1);\n"
+                             "expect(convert<?Player, Player>(Player {}).hp\n"
+                             "  == 100);\n"),
+              "type arguments");
+  ok &= check(!jz_vm_exec(vm, "external convert<T, U>(value: T) -> U;\n"
+                              "convert<int, string>(1);\n"),
+              "wrong generic results are reported");
+  ok &= check(!jz_vm_exec(vm, "external missing<T>(value: T);\n"
+                              "missing(1);\n"),
+              "generic functions have to be registered");
 
   ok &= jz_vm_register(vm, "same", same, NULL)
      && jz_vm_register(vm, "wrongType", same, NULL);
@@ -424,6 +538,21 @@ host_main(int argc, char** argv)
                              "expect(outdated().hp == 2);\n"
                              "expect(outdated() == Player { hp: 2 });\n"),
               "outdated structs are noticed");
+
+  ok &= jz_vm_register(vm, "doubleHit", double_hit, NULL)
+     && jz_vm_register(vm, "incompleteHit", incomplete_hit, NULL);
+  const char* enums = "enum Event { Hit(amount: int, by: string), Died }\n"
+                      "external doubleHit(event: Event) -> Event;\n"
+                      "external incompleteHit() -> Event;\n"
+                      "external expect(ok: bool);\n"
+                      "let hit = Event.Hit(21, \"a\" + \"b\");\n"
+                      "expect(doubleHit(hit) == Event.Hit(42, \"ab\"));\n"
+                      "expect(hit == Event.Hit(21, \"ab\"));\n"
+                      "expect(doubleHit(Event.Died) == Event.Died);\n";
+  ok &= check(jz_vm_exec(vm, enums), "enums");
+  char incomplete[1024];
+  snprintf(incomplete, sizeof(incomplete), "%sincompleteHit();\n", enums);
+  ok &= check(!jz_vm_exec(vm, incomplete), "missing values are reported");
 
   const char* wrong = "struct Player { name: string }\n"
                       "external loadPlayer(path: string) -> Player;\n"

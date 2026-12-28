@@ -23,7 +23,7 @@ compose(f: (int) -> int, g: (int) -> int) -> (int) -> int {
 }
 
 map(items: [int], f: (int) -> string) -> [string] {
-  let result = [] as [string];
+  let result: [string] = [];
   for item in items {
     result = [..result, f(item)];
   }
@@ -141,7 +141,7 @@ shadow();
 
 // Loops
 loops() {
-  let all = [] as [() -> string];
+  let all: [() -> string] = [];
   for name in ["a", "b", "c"] {
     if name == "b" {
       continue;

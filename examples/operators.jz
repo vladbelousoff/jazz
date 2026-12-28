@@ -12,7 +12,7 @@ let greeting = "Hello, " + "World";
 let label = "y: " + y.toString();
 
 // Casts
-let ratio = y as float / x;
+let ratio = cast<float>(y) / x;
 
 // Comparison and logic
 let inRange = y >= 0 && y <= 10 || y == 42;

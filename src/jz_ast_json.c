@@ -120,19 +120,6 @@ jz_ast_json_unary(yyjson_mut_doc* doc, const jz_ast_node* node)
 }
 
 static yyjson_mut_val*
-jz_ast_json_cast(yyjson_mut_doc* doc, const jz_ast_node* node)
-{
-  yyjson_mut_val* operand = jz_ast_json_node(doc, node->cast.operand);
-  yyjson_mut_val* type = jz_ast_json_node(doc, node->cast.type);
-
-  yyjson_mut_val* object = yyjson_mut_obj(doc);
-  bool ok = yyjson_mut_obj_add_str(doc, object, "rule", "cast")
-         && yyjson_mut_obj_add_val(doc, object, "operand", operand)
-         && yyjson_mut_obj_add_val(doc, object, "type", type);
-  return ok ? object : NULL;
-}
-
-static yyjson_mut_val*
 jz_ast_json_member(yyjson_mut_doc* doc, const jz_ast_node* node)
 {
   yyjson_mut_val* target = jz_ast_json_node(doc, node->member.object);
@@ -166,8 +153,12 @@ jz_ast_json_call(yyjson_mut_doc* doc, const jz_ast_node* node)
 
   yyjson_mut_val* object = yyjson_mut_obj(doc);
   bool ok = yyjson_mut_obj_add_str(doc, object, "rule", "call")
-         && yyjson_mut_obj_add_val(doc, object, "callee", callee)
-         && yyjson_mut_obj_add_val(doc, object, "args", args);
+         && yyjson_mut_obj_add_val(doc, object, "callee", callee);
+  if (node->call.type_args) {
+    yyjson_mut_val* types = jz_ast_json_node(doc, node->call.type_args);
+    ok = ok && yyjson_mut_obj_add_val(doc, object, "type_args", types);
+  }
+  ok = ok && yyjson_mut_obj_add_val(doc, object, "args", args);
   return ok ? object : NULL;
 }
 
@@ -183,8 +174,6 @@ jz_ast_json_node(yyjson_mut_doc* doc, const jz_ast_node* node)
       return jz_ast_json_binary(doc, node);
     case JZ_AST_NODE_UNARY:
       return jz_ast_json_unary(doc, node);
-    case JZ_AST_NODE_CAST:
-      return jz_ast_json_cast(doc, node);
     case JZ_AST_NODE_MEMBER:
       return jz_ast_json_member(doc, node);
     case JZ_AST_NODE_INDEX:

@@ -6,7 +6,6 @@
 
 const jz_type jz_type_error = {.kind = JZ_TYPE_ERROR};
 const jz_type jz_type_void = {.kind = JZ_TYPE_VOID};
-const jz_type jz_type_any = {.kind = JZ_TYPE_ANY};
 const jz_type jz_type_null = {.kind = JZ_TYPE_NULL};
 const jz_type jz_type_bool = {.kind = JZ_TYPE_BOOL};
 const jz_type jz_type_int = {.kind = JZ_TYPE_INT};
@@ -154,8 +153,6 @@ jz_type_assignable(const jz_type* from, const jz_type* to)
   }
 
   switch (to->kind) {
-    case JZ_TYPE_ANY:
-      return from->kind != JZ_TYPE_VOID;
     case JZ_TYPE_OPTIONAL:
       if (from->kind == JZ_TYPE_OPTIONAL) {
         return jz_type_assignable(from->element, to->element);
@@ -270,7 +267,6 @@ bool
 jz_type_is_counted(const jz_type* type)
 {
   switch (type->kind) {
-    case JZ_TYPE_ANY:
     case JZ_TYPE_STRING:
     case JZ_TYPE_EMPTY_ARRAY:
     case JZ_TYPE_EMPTY_DICT:
@@ -279,6 +275,8 @@ jz_type_is_counted(const jz_type* type)
     case JZ_TYPE_FUNCTION: /* It can be a closure */
     case JZ_TYPE_STRUCT:
       return true;
+    case JZ_TYPE_ENUM:
+      return type->enum_info->has_values;
     case JZ_TYPE_OPTIONAL:
       return jz_type_is_counted(type->element);
     default:
@@ -310,9 +308,6 @@ jz_type_write(jz_type_writer* writer, const jz_type* type)
       break;
     case JZ_TYPE_VOID:
       jz_type_put(writer, "nothing");
-      break;
-    case JZ_TYPE_ANY:
-      jz_type_put(writer, "any");
       break;
     case JZ_TYPE_NULL:
       jz_type_put(writer, "null");
@@ -367,6 +362,9 @@ jz_type_write(jz_type_writer* writer, const jz_type* type)
       break;
     case JZ_TYPE_ENUM:
       jz_type_put(writer, type->enum_info->name);
+      break;
+    case JZ_TYPE_PARAM:
+      jz_type_put(writer, type->param);
       break;
   }
 }

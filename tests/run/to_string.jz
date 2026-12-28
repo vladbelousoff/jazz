@@ -40,7 +40,7 @@ println(["a", "b"].toString() == ["a", "b"].toJson());
 println(["a": 1].toString());
 println(point.toString());
 println([point].toString() + name);
-println(((null as ?int) ?? 3).toString());
+println((cast<?int>(null) ?? 3).toString());
 
 println(Custom { value: 1 }.toString());
 println(Custom { value: 1 });

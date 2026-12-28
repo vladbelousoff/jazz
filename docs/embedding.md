@@ -51,8 +51,8 @@ texture_size(jz_vm* vm, const jz_value* args, size_t arg_count,
 
   jz_value width = jz_int(((texture*)image)->width);
   return jz_new_struct(vm, "Size", result)
-      && jz_struct_set(result, "width", width)
-      && jz_struct_set(result, "height", width);
+      && jz_set_field(result, "width", width)
+      && jz_set_field(result, "height", width);
 }
 
 int
@@ -113,6 +113,9 @@ when they succeed.
   it when the function fails.
 - `user` must stay valid as long as scripts can call the function.
 - Calling a function that isn't registered stops the script.
+- A generic function like `external get<T>(entity: int) -> ?T;` is registered once
+  for all types. `jz_type_arg(vm, 0)` returns what `T` is in this call, spelled like
+  in the script, or `NULL` if there is no such parameter. Copy it to keep it.
 
 ### Values
 
@@ -124,17 +127,20 @@ when they succeed.
 | `float` | `jz_float(value)` | `jz_get_float(value, &out)` |
 | `string` | `jz_new_string(text, length, &out)` | `jz_get_string(value, &text, &length)` |
 | `[T]` | `jz_new_array(&out)`<br>`jz_array_push(&array, value)` | `jz_get_length(array, &out)`<br>`jz_get_item(array, index, &out)` |
-| `struct` | `jz_new_struct(vm, name, &out)`<br>`jz_struct_set(&target, field, value)` | `jz_get_field(value, field, &out)` |
+| `struct` | `jz_new_struct(vm, name, &out)`<br>`jz_set_field(&target, field, value)` | `jz_get_field(value, field, &out)` |
+| `enum` | `jz_new_enum(vm, name, member, &out)`<br>`jz_set_field(&target, value_name, value)` | `jz_get_enum(value, name, &member)`<br>`jz_get_field(value, value_name, &out)` |
 | `external struct` | `jz_new_handle(vm, name, pointer, release, &out)` | `jz_get_handle(value, name, &out)` |
 
 - Reading fails when the value has another type. Nothing is converted, so
   `jz_get_float` fails for an `int`.
 - Strings are UTF-8, with the length in bytes. The text that is read ends with a
   null character, and its length can be `NULL`.
-- Set every field of a new struct, because defaults don't apply.
+- Set every field of a new struct, because defaults don't apply. The same goes for
+  the values of a member of an enum.
+- The `member` that `jz_get_enum` finds is valid until the script ends.
 - `release` runs once, when nothing uses the handle anymore, and can be `NULL`.
   It doesn't run when `jz_new_handle` fails.
-- Dictionaries, enums and functions can only be retained, stored and returned.
+- Dictionaries and functions can only be retained, stored and returned.
 
 ### Ownership
 
@@ -142,7 +148,7 @@ Values are reference-counted. `jz_retain(value)` adds a reference and returns th
 value, and `jz_release(value)` drops one. Both do nothing for simple values.
 
 - You own what the `jz_new` functions create. Release it, store it or return it.
-- `jz_array_push` and `jz_struct_set` take the value over, even when they fail.
+- `jz_array_push` and `jz_set_field` take the value over, even when they fail.
 - Arguments and what the `jz_get` functions return are borrowed. Retain them
   before you store or return them.
 - Changing an array or a struct with other references copies it first.
@@ -233,6 +239,8 @@ main()
   it.
 - To fail, return a `jz::error` as a `jz::result<T>` or `jz::result<void>`.
 - Parameters are values or `const` references, and can't be `auto`.
+- Take or return a `jz::value` where a generic function has a `T`, and read the
+  type with `vm.type_arg(0)`.
 - An exception that leaves a function ends the process.
 
 ### Types
@@ -246,11 +254,32 @@ main()
 | `?T` | `std::optional<T>` |
 | `[T]` | `std::vector<T>` |
 | `struct` | A type with `jz::as_struct`, which copies the fields |
+| `enum` | A C++ `enum` or a `std::variant` with `jz::as_enum` |
 | `external struct` | A type with `jz::as_handle` |
 | Anything | `jz::value` |
 
 - A `std::string_view` parameter is valid until the function returns.
 - To return a struct, list all of its fields.
+- Use a C++ `enum` when no member has values, and a `std::variant` with a type for
+  each member otherwise:
+
+  ```cpp
+  struct hit { int32_t amount; };
+  struct died {};
+  using event = std::variant<hit, died>;
+
+  template <>
+  inline constexpr auto jz::type_of<state> = jz::as_enum(
+    "State", jz::member("Idle", state::idle),
+    jz::member("Running", state::running));
+
+  template <>
+  inline constexpr auto jz::type_of<event> = jz::as_enum(
+    "Event", jz::member<hit>("Hit", jz::field("amount", &hit::amount)),
+    jz::member<died>("Died"));
+  ```
+
+- A member that `jz::as_enum` doesn't list can't be read.
 - Return a `std::unique_ptr<T>` to give a handle to the script, or a `T*` to keep
   it. Take a `T&`, or a `T*` for a `?T`.
 - Give every handle type its own name, because only the name is checked before
@@ -267,7 +296,8 @@ is different:
 | --- | --- |
 | `value.is_null()` | Checks for `null` |
 | `value.as<T>()` | Converts the value |
-| `value.field<T>(name)` | Converts a field of a struct |
+| `value.member(name)` | Reads the member of the enum with that name |
+| `value.field<T>(name)` | Converts a field of a struct, or a value of a member |
 | `value.size()` | Reads the length of an array |
 | `value.item<T>(index)` | Converts an item of an array |
 

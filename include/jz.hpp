@@ -20,6 +20,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <new>
@@ -29,6 +30,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace jz {
@@ -121,7 +123,7 @@ private:
 };
 
 /*
- * Specialize it to connect a C++ type to a struct of the script. Fields are
+ * Specialize it to connect a C++ type to a type of the script. Fields are
  * copied for a normal struct, and an `external struct` holds a pointer:
  *
  *   template <>
@@ -130,6 +132,21 @@ private:
  *
  *   template <>
  *   inline constexpr auto jz::type_of<texture> = jz::as_handle("Texture");
+ *
+ * An enum is a C++ enum when no member has values. Otherwise it is a
+ * std::variant with a type of its own for each member:
+ *
+ *   template <>
+ *   inline constexpr auto jz::type_of<state> = jz::as_enum(
+ *     "State", jz::member("Idle", state::idle),
+ *     jz::member("Running", state::running));
+ *
+ *   using event = std::variant<hit, died>;
+ *
+ *   template <>
+ *   inline constexpr auto jz::type_of<event> = jz::as_enum(
+ *     "Event", jz::member<hit>("Hit", jz::field("amount", &hit::amount)),
+ *     jz::member<died>("Died"));
  *
  * Every handle type needs a name of its own, because only the name is checked
  * before the pointer is cast.
@@ -159,6 +176,29 @@ struct handle_info
   const char* name;
 };
 
+template <class E>
+struct enum_constant
+{
+  const char* name;
+  E value;
+};
+
+template <class T, class... Fields>
+struct enum_alternative
+{
+  using type = T;
+
+  const char* name;
+  std::tuple<Fields...> fields;
+};
+
+template <class... Members>
+struct enum_info
+{
+  const char* name;
+  std::tuple<Members...> members;
+};
+
 template <class... C, class... M>
 constexpr struct_info<field<C, M>...>
 as_struct(const char* name, field<C, M>... fields)
@@ -170,6 +210,28 @@ constexpr handle_info
 as_handle(const char* name)
 {
   return {name};
+}
+
+template <class E>
+  requires std::is_enum_v<E>
+constexpr enum_constant<E>
+member(const char* name, E value)
+{
+  return {name, value};
+}
+
+template <class T, class... M>
+constexpr enum_alternative<T, field<T, M>...>
+member(const char* name, field<T, M>... fields)
+{
+  return {name, {fields...}};
+}
+
+template <class... Members>
+constexpr enum_info<Members...>
+as_enum(const char* name, Members... members)
+{
+  return {name, {members...}};
 }
 
 /*
@@ -250,6 +312,19 @@ public:
   std::optional<T>
   as() const { return read<T>(raw_); }
 
+  /*
+   * The name of the member when this belongs to the enum. The values of the
+   * member are fields.
+   */
+  std::optional<std::string_view>
+  member(const char* enum_name) const
+  {
+    const char* name;
+    return jz_get_enum(raw_, enum_name, &name)
+           ? std::optional<std::string_view>(name)
+           : std::nullopt;
+  }
+
   template <readable T = value>
   std::optional<T>
   field(const char* name) const
@@ -301,6 +376,9 @@ concept integer = std::integral<T> && std::same_as<T, std::remove_cv_t<T>>
 
 template <class T>
 concept structure = requires { type_of<T>.fields; };
+
+template <class T>
+concept enumeration = requires { type_of<T>.members; };
 
 template <class T>
 concept handle =
@@ -540,22 +618,74 @@ struct converter<std::vector<T>>
   }
 };
 
+namespace detail {
+
+template <class T, class... Fields>
+bool
+read_fields(jz_value from, T& out, const std::tuple<Fields...>& fields)
+{
+  auto read_field = [&](const auto& field) {
+    using type = std::remove_cvref_t<decltype(out.*field.member)>;
+    static_assert(readable<type>, "This field can't be read from Jazz");
+    jz_value raw;
+    return jz_get_field(from, field.name, &raw)
+        && converter<type>::read(raw, out.*field.member);
+  };
+  return std::apply(
+    [&](const auto&... all) { return (read_field(all) && ...); }, fields);
+}
+
+/* Takes over the target, and only sets `out` when it succeeds */
+template <class T, class... Fields>
+bool
+write_fields(jz_vm* vm, const char* name, T& from,
+             const std::tuple<Fields...>& fields, jz_value target,
+             jz_value* out)
+{
+  auto write_field = [&](const auto& field) {
+    using type = std::remove_cvref_t<decltype(from.*field.member)>;
+    static_assert(writable<type>, "This field can't be written to Jazz");
+    jz_value raw;
+    if (!converter<type>::write(vm, std::move(from.*field.member), &raw)) {
+      return false;
+    }
+    if (!jz_set_field(&target, field.name, raw)) {
+      jz_vm_error(vm, "The field `%s.%s` is missing or has another type",
+                  name, field.name);
+      return false;
+    }
+    return true;
+  };
+  if (!std::apply([&](const auto&... all) { return (write_field(all) && ...); },
+                  fields)) {
+    jz_release(target);
+    return false;
+  }
+
+  *out = target;
+  return true;
+}
+
+inline bool
+new_member(jz_vm* vm, const char* name, const char* member, jz_value* out)
+{
+  if (!jz_new_enum(vm, name, member, out)) {
+    jz_vm_error(vm, "Can't create `%s.%s`, the script has to declare it", name,
+                member);
+    return false;
+  }
+  return true;
+}
+
+} // namespace detail
+
 template <detail::structure T>
 struct converter<T>
 {
   static bool
   read(jz_value from, T& out)
   {
-    auto read_field = [&](const auto& field) {
-      using member = std::remove_cvref_t<decltype(out.*field.member)>;
-      static_assert(readable<member>, "This field can't be read from Jazz");
-      jz_value raw;
-      return jz_get_field(from, field.name, &raw)
-          && converter<member>::read(raw, out.*field.member);
-    };
-    return std::apply(
-      [&](const auto&... fields) { return (read_field(fields) && ...); },
-      type_of<T>.fields);
+    return detail::read_fields(from, out, type_of<T>.fields);
   }
 
   static bool
@@ -568,31 +698,111 @@ struct converter<T>
       return false;
     }
 
-    auto write_field = [&](const auto& field) {
-      using member = std::remove_cvref_t<decltype(from.*field.member)>;
-      static_assert(writable<member>, "This field can't be written to Jazz");
-      jz_value raw;
-      if (!converter<member>::write(vm, std::move(from.*field.member), &raw)) {
-        return false;
-      }
-      if (!jz_struct_set(&target, field.name, raw)) {
-        jz_vm_error(vm, "The field `%s.%s` is missing or has another type",
-                    name, field.name);
-        return false;
-      }
-      return true;
-    };
-    bool ok = std::apply(
-      [&](const auto&... fields) { return (write_field(fields) && ...); },
-      type_of<T>.fields);
-    if (!ok) {
-      jz_release(target);
+    return detail::write_fields(vm, name, from, type_of<T>.fields, target, out);
+  }
+};
+
+template <detail::enumeration T>
+  requires std::is_enum_v<T>
+struct converter<T>
+{
+  static bool
+  read(jz_value from, T& out)
+  {
+    const char* name;
+    if (!jz_get_enum(from, type_of<T>.name, &name)) {
       return false;
     }
 
-    *out = target;
-    return true;
+    auto read_member = [&](const auto& member) {
+      if (std::strcmp(member.name, name) != 0) {
+        return false;
+      }
+      out = member.value;
+      return true;
+    };
+    return std::apply(
+      [&](const auto&... all) { return (read_member(all) || ...); },
+      type_of<T>.members);
   }
+
+  static bool
+  write(jz_vm* vm, T&& from, jz_value* out)
+  {
+    const char* name = nullptr;
+    auto find_member = [&](const auto& member) {
+      if (member.value != from) {
+        return false;
+      }
+      name = member.name;
+      return true;
+    };
+    if (!std::apply(
+          [&](const auto&... all) { return (find_member(all) || ...); },
+          type_of<T>.members)) {
+      jz_vm_error(vm, "`%s` has no member with the value of the host",
+                  type_of<T>.name);
+      return false;
+    }
+
+    return detail::new_member(vm, type_of<T>.name, name, out);
+  }
+};
+
+template <class... Ts>
+  requires detail::enumeration<std::variant<Ts...>>
+struct converter<std::variant<Ts...>>
+{
+  using type = std::variant<Ts...>;
+
+  static bool
+  read(jz_value from, type& out)
+  {
+    const char* name;
+    if (!jz_get_enum(from, type_of<type>.name, &name)) {
+      return false;
+    }
+
+    auto read_member = [&]<class M>(const M& member) {
+      if (std::strcmp(member.name, name) != 0) {
+        return false;
+      }
+      typename M::type values{};
+      if (!detail::read_fields(from, values, member.fields)) {
+        return false;
+      }
+      out = std::move(values);
+      return true;
+    };
+    return std::apply(
+      [&](const auto&... all) { return (read_member(all) || ...); },
+      type_of<type>.members);
+  }
+
+  static bool
+  write(jz_vm* vm, type&& from, jz_value* out)
+  {
+    const char* name = type_of<type>.name;
+    auto write_member = [&]<class M>(const M& member) {
+      auto* values = std::get_if<typename M::type>(&from);
+      jz_value target;
+      return values && detail::new_member(vm, name, member.name, &target)
+          && detail::write_fields(vm, member.name, *values, member.fields,
+                                  target, out);
+    };
+    return std::apply(
+      [&]<class... M>(const M&... all) {
+        static_assert((is_listed_once<Ts, M...> && ...),
+                      "List every type of the variant once in jz::as_enum");
+        return (write_member(all) || ...);
+      },
+      type_of<type>.members);
+  }
+
+private:
+  template <class T, class... M>
+  static constexpr bool is_listed_once =
+    (int(std::same_as<T, typename M::type>) + ... + 0) == 1;
 };
 
 namespace detail {
@@ -896,6 +1106,17 @@ public:
 
   bool
   exec(const std::string& input) { return exec(input.c_str()); }
+
+  /*
+   * What a type parameter of the running `external` function stands for,
+   * spelled like in a script
+   */
+  std::optional<std::string_view>
+  type_arg(size_t index) const
+  {
+    const char* name = raw_ ? jz_type_arg(get(), index) : nullptr;
+    return name ? std::optional<std::string_view>(name) : std::nullopt;
+  }
 
 private:
   using closure = std::unique_ptr<void, void (*)(void*)>;

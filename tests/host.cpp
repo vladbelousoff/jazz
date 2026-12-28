@@ -68,13 +68,13 @@ make_player(jz_vm* vm,
   jz_value scores;
   return jz_new_struct(vm, "Player", result)
       && jz_new_string("Ada", 3, &name)
-      && jz_struct_set(result, "name", name)
-      && jz_struct_set(result, "speed", jz_float(1.5f))
-      && jz_struct_set(result, "alive", jz_bool(true))
-      && jz_struct_set(result, "target", jz_null())
+      && jz_set_field(result, "name", name)
+      && jz_set_field(result, "speed", jz_float(1.5f))
+      && jz_set_field(result, "alive", jz_bool(true))
+      && jz_set_field(result, "target", jz_null())
       && jz_new_array(&scores)
       && jz_array_push(&scores, jz_int(7))
-      && jz_struct_set(result, "scores", scores);
+      && jz_set_field(result, "scores", scores);
 }
 
 static bool
