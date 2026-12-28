@@ -1,0 +1,19 @@
+Error at 31:12: Unknown trait `Missing`
+Error at 32:13: Unknown trait `Player`
+Error at 33:10: `T` needs a trait after `:`
+Error at 54:1: `greet` needs a type with the trait `Named`, but Crate doesn't implement it
+Error at 55:1: `greet` needs a type with the trait `Named`, but int doesn't implement it
+Error at 56:1: `greet` needs a type with the trait `Named`, but ?Player doesn't implement it
+Error at 57:1: `greet` needs a type with the trait `Named`, but [Player] doesn't implement it
+Error at 58:1: `both` needs a type with the trait `Other`, but Player doesn't implement it
+Error at 59:12: The trait `Named` can't be used as a type yet
+Error at 42:5: T has no method `missing`, it needs a trait like in `<T: Trait>`
+Error at 43:5: Expected 0 arguments, not 1
+Error at 44:12: The argument `name` must be string, not int
+Error at 45:5: T has no field `hp`
+Error at 46:5: U has no method `name`, it needs a trait like in `<U: Trait>`
+Error at 47:3: `greet` needs a type with the trait `Named`, but U doesn't implement it
+Error at 48:3: `both` needs a type with the trait `Other`, but T doesn't implement it
+Error at 49:3: `greet` needs a type with the trait `Named`, but [T] doesn't implement it
+Error at 50:16: `==` can't compare T and V
+Error at 51:12: The returned value must be T, not V

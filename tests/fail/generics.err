@@ -33,7 +33,7 @@ Error at 107:9: The type of [] is not known here, add one like in `let y: [int]`
 Error at 108:9: The type of [:] is not known here, add one like in `let z: [string: int]`
 Error at 48:12: `+` needs two ints, two floats or two strings, not T and T
 Error at 52:18: The value of `other` must be T, not int
-Error at 53:9: T has no field `hit`
+Error at 53:9: T has no method `hit`, it needs a trait like in `<T: Trait>`
 Error at 54:16: T has no field `name`
 Error at 58:26: The key must be string, not T
 Error at 59:15: Dictionary keys must be int, bool, string or an enum, not T

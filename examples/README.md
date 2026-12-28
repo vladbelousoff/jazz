@@ -12,7 +12,7 @@ To learn the language, read them in this order:
 8. [functions.jz](functions.jz): named arguments, function types and closures
 9. [generics.jz](generics.jz): functions for many types
 10. [control_flow.jz](control_flow.jz)
-11. [traits.jz](traits.jz)
+11. [traits.jz](traits.jz): also as bounds for generic functions
 12. [imports.jz](imports.jz): run it from this directory. All files share one
     namespace, and each runs once
 13. [externals.jz](externals.jz): what the host implements

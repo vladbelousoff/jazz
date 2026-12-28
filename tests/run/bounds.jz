@@ -1,0 +1,116 @@
+trait Damageable {
+  isAlive() -> bool;
+  damage(amount: int) -> Self;
+}
+
+trait Named {
+  name() -> string;
+}
+
+trait Ordered {
+  isBefore(other: Self) -> bool;
+}
+
+struct Player {
+  text: string,
+  hp: int = 100,
+}
+
+struct Player impl Damageable {
+  isAlive() -> bool { return self.hp > 0; }
+  damage(amount: int) -> Self { return Player { ..self, hp: self.hp - amount }; }
+}
+
+struct Player impl Named {
+  name() -> string { return self.text; }
+}
+
+struct Crate {
+  parts: [string],
+}
+
+struct Crate impl Damageable {
+  isAlive() -> bool { return self.parts != []; }
+  damage(amount: int) -> Crate { return Crate { parts: [] }; }
+}
+
+struct Score {
+  value: int,
+}
+
+struct Score impl Ordered {
+  isBefore(other: Score) -> bool { return self.value < other.value; }
+}
+
+// The type stays known, so all of its fields are there after the call
+hit<T: Damageable>(target: T, amount: int) -> T {
+  return target.damage(amount);
+}
+println(hit(Player { text: "A" + "da" }, 10).hp);
+println(hit(Crate { parts: ["a"] }, 10).parts);
+
+hitAll<T: Damageable>(targets: [T], amount: int) -> [T] {
+  let alive: [T] = [];
+  for target in targets {
+    let next = hit(target: target, amount: amount);
+    if next.isAlive() {
+      alive = [..alive, next];
+    }
+  }
+  return alive;
+}
+println(hitAll([Player { text: "a" }, Player { text: "b", hp: 5 }], 10));
+println(hitAll<Crate>([], 10));
+
+// Several traits, and several parameters
+report<T: Damageable + Named, U: Damageable>(a: T, b: U) -> string {
+  let weak = (n: int) => a.damage(amount: n).name() + a.isAlive().toString();
+  return weak(500) + " " + b.damage(1).isAlive().toString();
+}
+println(report(Player { text: "Ada" }, Crate { parts: ["a", "b"] }));
+println(report<Player, Player>(Player { text: "Ada" }, Player { text: "Bob" }));
+
+// `Self` in the parameters of a trait is the same type
+smallest<T: Ordered>(items: [T]) -> ?T {
+  let best: ?T = null;
+  for item in items {
+    if best == null || item.isBefore(best) {
+      best = item;
+    }
+  }
+  return best;
+}
+println(smallest([Score { value: 3 }, Score { value: 1 }, Score { value: 2 }]));
+println(smallest<Score>([]));
+
+// Built-in methods work as before, also when a trait has one of their names
+trait Text {
+  toString() -> string;
+}
+struct Label { text: string }
+struct Label impl Text {
+  toString() -> string { return "<" + self.text + ">"; }
+}
+plain<T>(value: T) -> string { return value.toString(); }
+custom<T: Text>(value: T) -> string { return value.toString() + value.toJson(); }
+println(plain(Label { text: "a" }));
+println(custom(Label { text: "a" }));
+
+// Methods can have bounds, and handles can have traits
+struct Score impl {
+  versus<T: Named>(other: T) -> string { return other.name() + self.value.toString(); }
+}
+println(Score { value: 7 }.versus(Player { text: "Ada" }));
+external struct Texture;
+struct Texture impl Named {
+  external name() -> string;
+}
+useTexture(texture: Texture) -> string {
+  return Score { value: 1 }.versus(texture);
+}
+
+// Traits without methods still say something about a type
+trait Marker {}
+struct Score impl Marker {}
+marked<T: Marker>(value: T) -> T { return value; }
+println(marked(Score { value: 1 }));

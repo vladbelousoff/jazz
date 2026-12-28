@@ -26,6 +26,21 @@ typedef struct jz_method
   struct jz_method* next;
 } jz_method;
 
+typedef struct jz_trait_decl
+{
+  const char* name;
+  const jz_ast_node* node;
+  struct jz_trait_decl* next;
+} jz_trait_decl;
+
+/* A trait that a struct implements, or that a type parameter needs */
+typedef struct jz_bound
+{
+  const jz_trait_decl* trait;
+  jz_method* methods; /* Only for type parameters, which are their Self */
+  struct jz_bound* next;
+} jz_bound;
+
 typedef struct jz_struct_decl
 {
   jz_struct_info* info;
@@ -34,6 +49,7 @@ typedef struct jz_struct_decl
   const jz_ast_node** defaults;
   jz_hir_function** default_functions; /* NULL for literals */
   jz_method* methods;
+  jz_bound* traits;
   struct jz_struct_decl* next;
 } jz_struct_decl;
 
@@ -45,13 +61,6 @@ typedef struct jz_enum_decl
   jz_hir_function** constructors; /* NULL for members without values */
   struct jz_enum_decl* next;
 } jz_enum_decl;
-
-typedef struct jz_trait_decl
-{
-  const char* name;
-  const jz_ast_node* node;
-  struct jz_trait_decl* next;
-} jz_trait_decl;
 
 /*
  * A variable that can't be null at some point of a function, although its type
@@ -111,15 +120,16 @@ typedef struct jz_copy
 } jz_copy;
 
 /*
- * The body is checked once with the parameters as types that nothing is known
- * about. Copies are checked again with real types, but the calls and the
- * variables inside keep the types that were found the first time. So only the
- * first check can find errors.
+ * The body is checked once with the parameters as types of which only the
+ * traits are known. Copies are checked again with real types, but the calls and
+ * the variables inside keep the types that were found the first time. So only
+ * the first check can find errors.
  */
 typedef struct jz_generic
 {
   jz_hir_function* pattern; /* The parameters are part of its type */
   const jz_type** params;
+  jz_bound** bounds; /* A list for each parameter */
   size_t param_count;
   const jz_token* token;
   const jz_ast_node* body; /* NULL for external functions */
@@ -1911,6 +1921,39 @@ jz_check_copy(jz_checker* checker,
   return function;
 }
 
+static const jz_bound*
+jz_find_bounds(const jz_checker* checker, const jz_type* type);
+
+/* Checks that the types have the traits that a generic function needs */
+static bool
+jz_check_bounds(jz_checker* checker,
+                const jz_token* token,
+                const jz_generic* generic,
+                const jz_type* const* types)
+{
+  bool ok = true;
+  for (size_t i = 0; i < generic->param_count; ++i) {
+    for (const jz_bound* needed = generic->bounds[i]; needed;
+         needed = needed->next) {
+      const jz_bound* bound = jz_find_bounds(checker, types[i]);
+      while (bound && bound->trait != needed->trait) {
+        bound = bound->next;
+      }
+      if (!bound) {
+        char text[JZ_TYPE_TEXT_MAX];
+        jz_check_error(checker, token,
+                       "`%s` needs a type with the trait `%s`, but %s doesn't "
+                       "implement it",
+                       generic->pattern->name, needed->trait->name,
+                       jz_type_format(types[i], text, sizeof(text)));
+        ok = false;
+      }
+    }
+  }
+
+  return ok;
+}
+
 /* What the first check found for a call, for the copies that come later */
 static const jz_generic_call*
 jz_find_generic_call(const jz_checker* checker, const jz_token* token)
@@ -1948,7 +1991,8 @@ jz_check_generic_call(jz_checker* checker,
   } else {
     types = jz_check_infer_types(checker, token, generic, args);
   }
-  if (!types) {
+  if (!types
+      || (!known && !jz_check_bounds(checker, token, generic, types))) {
     return NULL;
   }
 
@@ -1959,6 +2003,42 @@ jz_check_generic_call(jz_checker* checker,
   }
 
   return jz_check_copy(checker, token, generic, types);
+}
+
+static const jz_bound*
+jz_find_bounds(const jz_checker* checker, const jz_type* type)
+{
+  if (type->kind == JZ_TYPE_STRUCT) {
+    return jz_struct_of(checker, type)->traits;
+  }
+
+  const jz_generic* generic = checker->generic;
+  for (size_t i = 0; generic && i < generic->param_count; ++i) {
+    if (generic->params[i] == type) {
+      return generic->bounds[i];
+    }
+  }
+
+  return NULL;
+}
+
+/* Only for the first check of a body. The copies use the methods of structs */
+static const jz_hir_function*
+jz_find_bound_method(const jz_checker* checker,
+                     const jz_type* type,
+                     const jz_token* name)
+{
+  const jz_bound* bound = jz_find_bounds(checker, type);
+  for (; bound; bound = bound->next) {
+    for (const jz_method* method = bound->methods; method;
+         method = method->next) {
+      if (jz_ident_is(name, method->name)) {
+        return method->function;
+      }
+    }
+  }
+
+  return NULL;
 }
 
 /* The methods that every value has. The members of a struct come first */
@@ -2069,6 +2149,9 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
     if (known) {
       function = known->generic->pattern;
       self = object;
+    } else if (object->type->kind == JZ_TYPE_PARAM) {
+      function = jz_find_bound_method(checker, object->type, token);
+      self = object;
     } else if (object->type->kind == JZ_TYPE_STRUCT) {
       const jz_method* method =
         jz_find_method(jz_struct_of(checker, object->type), token);
@@ -2087,6 +2170,13 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
           && !jz_find_field(object->type->struct_info, token, &field)) {
         jz_check_error(checker, token, "%s has no method `%.*s`",
                        object->type->struct_info->name, jz_ident_args(token));
+        callee = jz_expr_error(checker, token);
+      } else if (object->type->kind == JZ_TYPE_PARAM) {
+        jz_check_error(checker, token,
+                       "%s has no method `%.*s`, it needs a trait like in "
+                       "`<%s: Trait>`",
+                       object->type->param, jz_ident_args(token),
+                       object->type->param);
         callee = jz_expr_error(checker, token);
       } else {
         callee = jz_check_field_of(checker, object, token);
@@ -3991,6 +4081,86 @@ jz_check_new_param(jz_checker* checker, const char* name)
   return type;
 }
 
+/* The methods of a trait for a type parameter */
+static jz_method*
+jz_check_bound_methods(jz_checker* checker,
+                       const jz_trait_decl* trait,
+                       const jz_type* param)
+{
+  const jz_type* self = checker->self;
+  checker->self = param;
+
+  jz_method* methods = NULL;
+  jz_list_entry* entry;
+  jz_list_for_each(entry, &trait->node->children) {
+    if (!jz_node_is(jz_node_of(entry), JZ_RULE_TRAIT_METHOD)) {
+      continue;
+    }
+
+    const jz_ast_node* signature =
+      jz_node_child(jz_node_of(entry), JZ_RULE_SIGNATURE);
+    jz_method* method = jz_check_new(checker, jz_method, 1);
+    method->name = jz_check_name(checker, jz_node_ident(signature));
+    method->next = methods;
+    methods = method;
+
+    jz_hir_function* function = jz_check_new(checker, jz_hir_function, 1);
+    function->name = jz_check_join_name(checker, trait->name, method->name);
+    function->param_count = jz_node_count(signature, JZ_RULE_PARAM) + 1;
+    function->params =
+      jz_check_new(checker, jz_local, function->param_count);
+    function->type =
+      jz_check_signature(checker, signature, param, function->params);
+    method->function = function;
+  }
+
+  checker->self = self;
+  return methods;
+}
+
+/* The traits in `<T: A + B>` */
+static jz_bound*
+jz_check_type_bounds(jz_checker* checker,
+                     const jz_ast_node* node,
+                     const jz_type* param)
+{
+  node = jz_node_child(node, JZ_RULE_TYPE_BOUNDS);
+  if (!node) {
+    return NULL;
+  }
+
+  size_t count = 0;
+  jz_bound* bounds = NULL;
+  jz_bound** last = &bounds;
+  jz_list_entry* entry;
+  jz_list_for_each(entry, &node->children) {
+    if (!jz_node_is_ident(jz_node_of(entry))) {
+      continue;
+    }
+
+    ++count;
+    const jz_token* name = jz_node_of(entry)->token;
+    const jz_trait_decl* trait = jz_find_trait(checker, name);
+    if (!trait) {
+      jz_check_error(checker, name, "Unknown trait `%.*s`",
+                     jz_ident_args(name));
+      continue;
+    }
+
+    *last = jz_check_new(checker, jz_bound, 1);
+    (*last)->trait = trait;
+    (*last)->methods = jz_check_bound_methods(checker, trait, param);
+    last = &(*last)->next;
+  }
+
+  if (count == 0) {
+    jz_check_error(checker, jz_node_token(node), "`%s` needs a trait after `:`",
+                   param->param);
+  }
+
+  return bounds;
+}
+
 /* Returns NULL for functions without `<T>` */
 static jz_generic*
 jz_check_type_params(jz_checker* checker, const jz_ast_node* signature)
@@ -4000,26 +4170,24 @@ jz_check_type_params(jz_checker* checker, const jz_ast_node* signature)
     return NULL;
   }
 
-  size_t count = 0;
-  jz_list_entry* entry;
-  jz_list_for_each(entry, &node->children) {
-    count += jz_node_is_ident(jz_node_of(entry));
-  }
-
+  size_t count = jz_node_count(node, JZ_RULE_TYPE_PARAM);
   jz_generic* generic = jz_check_new(checker, jz_generic, 1);
   generic->params = jz_check_new(checker, const jz_type*, count);
+  generic->bounds = jz_check_new(checker, jz_bound*, count);
   if (count == 0) {
     jz_check_error(checker, jz_node_ident(signature),
                    "`%.*s` has no type parameters, remove the `<>`",
                    jz_ident_args(jz_node_ident(signature)));
   }
 
+  jz_list_entry* entry;
   jz_list_for_each(entry, &node->children) {
-    if (!jz_node_is_ident(jz_node_of(entry))) {
+    const jz_ast_node* child = jz_node_of(entry);
+    if (!jz_node_is(child, JZ_RULE_TYPE_PARAM)) {
       continue;
     }
 
-    const jz_token* name = jz_node_of(entry)->token;
+    const jz_token* name = jz_node_ident(child);
     jz_check_type_name(checker, name);
     for (size_t i = 0; i < generic->param_count; ++i) {
       if (jz_ident_is(name, generic->params[i]->param)) {
@@ -4027,8 +4195,11 @@ jz_check_type_params(jz_checker* checker, const jz_ast_node* signature)
                        generic->params[i]->param);
       }
     }
-    generic->params[generic->param_count++] =
+    const jz_type* param =
       jz_check_new_param(checker, jz_check_name(checker, name));
+    generic->params[generic->param_count] = param;
+    generic->bounds[generic->param_count++] =
+      jz_check_type_bounds(checker, child, param);
   }
 
   return generic;
@@ -4108,7 +4279,7 @@ jz_find_signature(const jz_ast_node* parent,
 
 static void
 jz_check_trait_impl(jz_checker* checker,
-                    const jz_struct_decl* decl,
+                    jz_struct_decl* decl,
                     const jz_ast_node* impl,
                     const jz_token* name)
 {
@@ -4117,6 +4288,10 @@ jz_check_trait_impl(jz_checker* checker,
     jz_check_error(checker, name, "Unknown trait `%.*s`", jz_ident_args(name));
     return;
   }
+
+  jz_bound* bound = jz_check_new(checker, jz_bound, 1);
+  *bound = (jz_bound){.trait = trait, .next = decl->traits};
+  decl->traits = bound;
 
   jz_list_entry* entry;
   jz_list_for_each(entry, &trait->node->children) {
@@ -4216,6 +4391,7 @@ jz_check_declare_builtin(jz_checker* checker,
 {
   jz_generic* generic = jz_check_new(checker, jz_generic, 1);
   generic->params = jz_check_new(checker, const jz_type*, 1);
+  generic->bounds = jz_check_new(checker, jz_bound*, 1);
   generic->params[0] = jz_check_new_param(checker, "T");
   generic->param_count = 1;
 

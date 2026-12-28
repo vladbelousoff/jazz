@@ -476,8 +476,8 @@ static const jz_grammar_rule jz_grammar[] = {
         .repeat = JZ_GRAMMAR_REPEAT_ONCE,
       },
       {
-        .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
-        .token = {JZ_TOKEN_IDENT},
+        .item_kind = JZ_GRAMMAR_ITEM_RULE,
+        .rule = JZ_RULE_TYPE_PARAM,
         .repeat = JZ_GRAMMAR_REPEAT_SEPARATED,
         .separator = JZ_TOKEN_PUNCT_COMMA,
       },
@@ -488,6 +488,42 @@ static const jz_grammar_rule jz_grammar[] = {
           .punct = JZ_TOKEN_PUNCT_GREATER,
         },
         .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {JZ_GRAMMAR_ITEM_NULL},
+    },
+  },
+
+  [JZ_RULE_TYPE_PARAM] = {
+    .items = (const jz_grammar_item[]){
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
+        .token = {JZ_TOKEN_IDENT},
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_RULE,
+        .rule = JZ_RULE_TYPE_BOUNDS,
+        .repeat = JZ_GRAMMAR_REPEAT_OPTIONAL,
+      },
+      {JZ_GRAMMAR_ITEM_NULL},
+    },
+  },
+
+  [JZ_RULE_TYPE_BOUNDS] = {
+    .items = (const jz_grammar_item[]){
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
+        .token = {
+          .token_kind = JZ_TOKEN_PUNCT,
+          .punct = JZ_TOKEN_PUNCT_COLON,
+        },
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
+        .token = {JZ_TOKEN_IDENT},
+        .repeat = JZ_GRAMMAR_REPEAT_SEPARATED,
+        .separator = JZ_TOKEN_PUNCT_PLUS,
       },
       {JZ_GRAMMAR_ITEM_NULL},
     },
@@ -1665,6 +1701,8 @@ static const char* const jz_rule_spellings[] = {
   [JZ_RULE_FUNCTION] = "function",
   [JZ_RULE_SIGNATURE] = "signature",
   [JZ_RULE_TYPE_PARAMS] = "type_params",
+  [JZ_RULE_TYPE_PARAM] = "type_param",
+  [JZ_RULE_TYPE_BOUNDS] = "type_bounds",
   [JZ_RULE_PARAM] = "param",
   [JZ_RULE_RETURN_TYPE] = "return_type",
   [JZ_RULE_PATH] = "path",

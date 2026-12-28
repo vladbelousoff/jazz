@@ -21,3 +21,13 @@ struct Player impl Damageable {
 
 let player = Player { name: "Ada" };
 let hurt = player.damage(10).isAlive();
+
+// `<T: Damageable>` accepts every type with the trait. `T: A + B` needs both
+hit<T: Damageable>(target: T, amount: int) -> T {
+  if target.isAlive() {
+    return target.damage(amount);
+  }
+  return target;
+}
+
+let hitTwice = hit(hit(player, 10), 20).hp;
