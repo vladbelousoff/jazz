@@ -3,6 +3,12 @@
 #include <stddef.h>
 #include <string.h>
 
+#if defined(_MSC_VER)
+#define JZ_THREAD_LOCAL __declspec(thread)
+#else
+#define JZ_THREAD_LOCAL _Thread_local
+#endif
+
 #define jz_container_of(ptr, type, member)         \
   ((type*)((char*)(ptr) - offsetof(type, member)))
 

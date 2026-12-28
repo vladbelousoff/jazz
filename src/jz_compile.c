@@ -149,9 +149,8 @@ jz_constant_same(jz_value a, jz_value b)
     case JZ_TAG_FLOAT: /* Tells 0.0 from -0.0 */
       return memcmp(&a.f32, &b.f32, sizeof(a.f32)) == 0;
     case JZ_TAG_FUNCTION:
-      return a.info == b.info;
     case JZ_TAG_ENUM:
-      return a.info == b.info && a.index == b.index;
+      return jz_value_same(a, b);
     case JZ_TAG_STRING: {
       bool equal;
       return jz_value_equal(a, b, &equal) && equal;
@@ -603,20 +602,16 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
       const jz_type* type = expr->type->kind == JZ_TYPE_OPTIONAL
                             ? expr->type->element
                             : expr->type;
-      jz_value value = {
-        .tag = JZ_TAG_ENUM,
-        .index = (uint32_t)expr->member,
-        .info = type->enum_info,
-      };
-      jz_emit_constant(compiler, expr->line, dest, value);
+      const jz_enum_member* member = &type->enum_info->members[expr->member];
+      jz_emit_constant(compiler, expr->line, dest,
+                       jz_value_from_pointer(JZ_TAG_ENUM, member));
       break;
     }
     case JZ_EXPR_FUNCTION: {
-      jz_value value = {
-        .tag = JZ_TAG_FUNCTION,
-        .info = &compiler->program->functions[expr->function->index],
-      };
-      jz_emit_constant(compiler, expr->line, dest, value);
+      const jz_function* function =
+        &compiler->program->functions[expr->function->index];
+      jz_emit_constant(compiler, expr->line, dest,
+                       jz_value_from_pointer(JZ_TAG_FUNCTION, function));
       break;
     }
     case JZ_EXPR_LOCAL:

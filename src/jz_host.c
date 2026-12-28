@@ -66,13 +66,15 @@ jz_new_handle(jz_vm* vm,
               jz_value* out)
 {
   const jz_struct_info* info = jz_host_find_struct(vm, name, true);
-  return info && jz_handle_new(info, pointer, release, out);
+  return info && jz_external_new(info, pointer, release, out);
 }
 
 bool
 jz_array_push(jz_value* array, jz_value value)
 {
-  if (array->tag != JZ_TAG_ARRAY || !jz_array_append(array, value)) {
+  bool is_gone = value.tag == JZ_TAG_STRUCT && !jz_value_instance(value);
+  if (array->tag != JZ_TAG_ARRAY || is_gone
+      || !jz_array_append(array, value)) {
     jz_value_clear(&value);
     return false;
   }
@@ -87,7 +89,12 @@ jz_host_find_field(jz_value value, const char* name, size_t* out)
     return false;
   }
 
-  const jz_struct_info* info = jz_value_struct(value)->info;
+  const jz_instance* instance = jz_value_instance(value);
+  if (!instance) {
+    return false;
+  }
+
+  const jz_struct_info* info = instance->info;
   for (size_t i = 0; i < info->field_count; ++i) {
     if (strcmp(info->field_names[i], name) == 0) {
       *out = i;
@@ -103,7 +110,7 @@ jz_struct_set(jz_value* target, const char* field, jz_value value)
 {
   size_t i;
   if (!jz_host_find_field(*target, field, &i)
-      || !jz_value_fits(value, jz_value_struct(*target)->info->field_types[i])
+      || !jz_value_fits(value, jz_value_instance(*target)->info->field_types[i])
       || !jz_struct_make_unique(target)) {
     jz_value_clear(&value);
     return false;
@@ -161,7 +168,7 @@ jz_get_string(jz_value value, const char** text, size_t* length)
     return false;
   }
 
-  const jz_string_object* string = value.object;
+  const jz_string_object* string = jz_value_string(value);
   *text = string->data;
   if (length) {
     *length = string->length;
@@ -172,16 +179,17 @@ jz_get_string(jz_value value, const char** text, size_t* length)
 bool
 jz_get_handle(jz_value value, const char* name, void** out)
 {
-  if (value.tag != JZ_TAG_HANDLE) {
+  if (value.tag != JZ_TAG_STRUCT) {
     return false;
   }
 
-  const jz_handle_object* handle = value.object;
-  if (strcmp(handle->info->name, name) != 0) {
+  const jz_external_object* external = jz_value_external(value);
+  if (!external || !external->base.info->external
+      || strcmp(external->base.info->name, name) != 0) {
     return false;
   }
 
-  *out = handle->pointer;
+  *out = external->pointer;
   return true;
 }
 

@@ -86,7 +86,8 @@ jz_vm_to_json(jz_vm* vm,
   (void)user;
   jz_json_style style = JZ_JSON_COMPACT;
   if (args[1].tag == JZ_TAG_ENUM) {
-    style = args[1].index == 0 ? JZ_JSON_TWO_SPACES : JZ_JSON_FOUR_SPACES;
+    style = jz_value_enum_index(args[1]) == 0 ? JZ_JSON_TWO_SPACES
+                                              : JZ_JSON_FOUR_SPACES;
   }
 
   return jz_value_json_string(args[0], style, result);
@@ -580,7 +581,7 @@ jz_vm_loop(jz_vm* vm)
         const jz_function* function =
           jz_decode_op(code) == JZ_OP_CALL
             ? &vm->program->functions[jz_decode_bx(code)]
-            : B.info;
+            : jz_value_pointer(B);
         jz_value* base = &A;
         if (function->external) {
           if (!jz_vm_call_external(vm, function, base)) {
@@ -679,6 +680,7 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
     for (size_t i = 0; i < program->global_count; ++i) {
       jz_value_clear(&vm->globals[i]);
     }
+    jz_structs_trim();
     vm->program = NULL;
   }
 

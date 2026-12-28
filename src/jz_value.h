@@ -2,7 +2,9 @@
 
 #include "jz.h"
 #include "jz_types.h"
+#include "jz_util.h"
 
+#include <assert.h>
 #include <stdio.h>
 
 typedef enum
@@ -19,8 +21,13 @@ typedef enum
   JZ_TAG_ARRAY,
   JZ_TAG_DICT,
   JZ_TAG_STRUCT,
-  JZ_TAG_HANDLE,
 } jz_tag;
+
+#define JZ_NONCE_BITS 28
+#define JZ_NONCE_MAX  (((uint32_t)1 << JZ_NONCE_BITS) - 1)
+
+static_assert(sizeof(jz_value) == 8, "jz_value must take 64 bits");
+static_assert(JZ_TAG_STRUCT < 16, "The tag of jz_value has 4 bits");
 
 typedef struct jz_object
 {
@@ -62,23 +69,119 @@ typedef struct
   size_t slot_count;
 } jz_dict_object;
 
+/* What all structs start with, `info` tells whether it is an external one */
 typedef struct
 {
   jz_object object;
   const jz_struct_info* info;
+  uint32_t index;
+} jz_instance;
+
+typedef struct
+{
+  jz_instance base;
   jz_value fields[];
 } jz_struct_object;
 
 typedef struct
 {
-  jz_object object;
-  const jz_struct_info* info;
+  jz_instance base;
   void* pointer;
   void (*release)(void* pointer);
-} jz_handle_object;
+} jz_external_object;
+
+/* The nonce changes when the instance is destroyed */
+typedef struct
+{
+  jz_instance* instance;
+  uint32_t nonce;
+  uint32_t next_free;
+} jz_struct_slot;
+
+/* The free slots are a list of indices plus one, which ends with zero */
+typedef struct
+{
+  jz_struct_slot* slots;
+  uint32_t count;
+  uint32_t capacity;
+  uint32_t first_free;
+  uint32_t live_count;
+} jz_struct_table;
+
+/* Threads don't share values, so this needs no lock */
+extern JZ_THREAD_LOCAL jz_struct_table jz_structs;
 
 void
 jz_object_destroy(jz_object* object);
+
+/* Frees the table, unless the host still holds a struct */
+void
+jz_structs_trim(void);
+
+/* Addresses have up to 57 bits on the supported platforms, and 60 fit */
+static inline jz_value
+jz_value_from_pointer(jz_tag tag, const void* pointer)
+{
+  uint64_t address = (uintptr_t)pointer;
+  assert(address >> (32 + JZ_NONCE_BITS) == 0);
+  return (jz_value){
+    .tag = tag,
+    .nonce = (uint32_t)(address >> 32) & JZ_NONCE_MAX,
+    .index = (uint32_t)address,
+  };
+}
+
+/* For all tags from JZ_TAG_ENUM on, except for structs */
+static inline void*
+jz_value_pointer(jz_value value)
+{
+  return (void*)(uintptr_t)((uint64_t)value.nonce << 32 | value.index);
+}
+
+/* Whether both are the same object, function or member of an enum */
+static inline bool
+jz_value_same(jz_value a, jz_value b)
+{
+  return a.tag == b.tag && a.nonce == b.nonce && a.index == b.index;
+}
+
+static inline const jz_enum_member*
+jz_value_enum(jz_value value)
+{
+  return jz_value_pointer(value);
+}
+
+static inline uint32_t
+jz_value_enum_index(jz_value value)
+{
+  const jz_enum_member* member = jz_value_enum(value);
+  return (uint32_t)(member - member->info->members);
+}
+
+/* Returns NULL when the instance is gone, which only a host can cause */
+static inline jz_instance*
+jz_value_instance(jz_value value)
+{
+  const jz_struct_table* table = &jz_structs;
+  if (value.index >= table->count
+      || table->slots[value.index].nonce != value.nonce) {
+    return NULL;
+  }
+
+  return table->slots[value.index].instance;
+}
+
+static inline jz_struct_object*
+jz_value_struct(jz_value value)
+{
+  return (jz_struct_object*)jz_value_instance(value);
+}
+
+static inline jz_external_object*
+jz_value_external(jz_value value)
+{
+  return (jz_external_object*)jz_value_instance(value);
+}
 
 static inline bool
 jz_value_is_object(jz_value value)
@@ -86,11 +189,24 @@ jz_value_is_object(jz_value value)
   return value.tag >= JZ_TAG_STRING;
 }
 
+/* Returns NULL for simple values, and for structs that are gone */
+static inline jz_object*
+jz_value_object(jz_value value)
+{
+  if (!jz_value_is_object(value)) {
+    return NULL;
+  }
+
+  return value.tag == JZ_TAG_STRUCT ? (jz_object*)jz_value_instance(value)
+                                    : jz_value_pointer(value);
+}
+
 static inline jz_value
 jz_value_copy(jz_value value)
 {
-  if (jz_value_is_object(value)) {
-    ++((jz_object*)value.object)->count;
+  jz_object* object = jz_value_object(value);
+  if (object) {
+    ++object->count;
   }
 
   return value;
@@ -107,8 +223,8 @@ jz_value_take(jz_value* value)
 static inline void
 jz_value_clear(jz_value* value)
 {
-  if (jz_value_is_object(*value)) {
-    jz_object* object = value->object;
+  jz_object* object = jz_value_object(*value);
+  if (object) {
     value->tag = JZ_TAG_NULL;
     if (--object->count == 0) {
       jz_object_destroy(object);
@@ -119,25 +235,19 @@ jz_value_clear(jz_value* value)
 static inline jz_string_object*
 jz_value_string(jz_value value)
 {
-  return value.object;
+  return jz_value_pointer(value);
 }
 
 static inline jz_array_object*
 jz_value_array(jz_value value)
 {
-  return value.object;
+  return jz_value_pointer(value);
 }
 
 static inline jz_dict_object*
 jz_value_dict(jz_value value)
 {
-  return value.object;
-}
-
-static inline jz_struct_object*
-jz_value_struct(jz_value value)
-{
-  return value.object;
+  return jz_value_pointer(value);
 }
 
 bool
@@ -177,10 +287,10 @@ bool
 jz_struct_make_unique(jz_value* value);
 
 bool
-jz_handle_new(const jz_struct_info* info,
-              void* pointer,
-              void (*release)(void* pointer),
-              jz_value* out);
+jz_external_new(const jz_struct_info* info,
+                void* pointer,
+                void (*release)(void* pointer),
+                jz_value* out);
 
 /* Returns false when the values are nested too deeply to compare */
 bool

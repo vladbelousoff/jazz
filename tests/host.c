@@ -67,6 +67,48 @@ texture_load(jz_vm* vm,
   return jz_new_handle(vm, "Texture", user, texture_release, result);
 }
 
+/* Scripts can't write strings with quotes */
+static bool
+is_expected_json(jz_vm* vm,
+                 const jz_value* args,
+                 size_t arg_count,
+                 jz_value* result,
+                 void* user)
+{
+  (void)vm;
+  (void)user;
+  const char* text;
+  if (arg_count != 1 || !jz_get_string(args[0], &text, NULL)) {
+    return false;
+  }
+
+  *result = jz_bool(strcmp(text, "[\"<Texture>\",\"<Texture>\"]") == 0);
+  return true;
+}
+
+static bool
+texture_outdated(jz_vm* vm,
+                 const jz_value* args,
+                 size_t arg_count,
+                 jz_value* result,
+                 void* user)
+{
+  (void)args;
+  (void)arg_count;
+  jz_value old;
+  jz_value field;
+  void* pointer;
+  if (!jz_new_handle(vm, "Texture", user, NULL, &old)) {
+    return false;
+  }
+
+  bool ok = jz_get_handle(old, "Texture", &pointer) && pointer == user
+         && !jz_get_field(old, "width", &field);
+  jz_release(old);
+  *result = jz_bool(ok && !jz_get_handle(old, "Texture", &pointer));
+  return true;
+}
+
 static bool
 texture_width(jz_vm* vm,
               const jz_value* args,
@@ -163,6 +205,47 @@ expect(jz_vm* vm,
   return true;
 }
 
+/* An outdated struct is noticed, even when its slot is in use again */
+static bool
+outdated(jz_vm* vm,
+         const jz_value* args,
+         size_t arg_count,
+         jz_value* result,
+         void* user)
+{
+  (void)args;
+  (void)arg_count;
+  (void)user;
+  jz_value old;
+  jz_value hp;
+  if (!jz_new_struct(vm, "Player", &old)
+      || !jz_struct_set(&old, "hp", jz_int(1))) {
+    return false;
+  }
+
+  jz_release(old);
+  if (!jz_new_struct(vm, "Player", result)
+      || !jz_struct_set(result, "hp", jz_int(2))) {
+    return false;
+  }
+
+  jz_value items;
+  bool ok = !jz_get_field(old, "hp", &hp)
+         && !jz_struct_set(&old, "hp", jz_int(3))
+         && jz_new_array(&items);
+  if (!ok) {
+    return false;
+  }
+
+  void* pointer;
+  ok = !jz_array_push(&items, old)
+    && !jz_get_handle(*result, "Player", &pointer);
+  jz_release(items);
+  jz_release(jz_retain(old));
+  jz_release(old);
+  return ok;
+}
+
 static bool
 check(bool ok, const char* what)
 {
@@ -237,6 +320,8 @@ host_main(int argc, char** argv)
   bool ok = jz_vm_register(vm, "loadPlayer", load_player, NULL)
          && jz_vm_register(vm, "loadTexture", texture_load, &image)
          && jz_vm_register(vm, "Texture.width", texture_width, NULL)
+         && jz_vm_register(vm, "isExpectedJson", is_expected_json, NULL)
+         && jz_vm_register(vm, "textureOutdated", texture_outdated, &image)
          && jz_vm_register(vm, "twice", twice, NULL)
          && jz_vm_register(vm, "expect", expect, &expectations);
 
@@ -270,9 +355,15 @@ host_main(int argc, char** argv)
                              "let same = [texture, texture];\n"
                              "expect(same[1].width() == 64);\n"
                              "expect(texture.toString() == \"<Texture>\");\n"
+                             "external isExpectedJson(text: string) -> bool;\n"
+                             "expect(isExpectedJson(same.toJson()));\n"
+                             "expect(texture == same[0]);\n"
+                             "expect(texture == loadTexture());\n"
+                             "external textureOutdated() -> bool;\n"
+                             "expect(textureOutdated());\n"
                              "expect(twice([1, 2]) == [2, 4]);\n"),
               "handles and arrays");
-  ok &= check(image.releases == 1, "the handle is released once");
+  ok &= check(image.releases == 2, "each handle is released once");
 
   ok &= jz_vm_register(vm, "describe", describe, NULL)
      && jz_vm_register(vm, "describeAll", describe, NULL);
@@ -292,6 +383,14 @@ host_main(int argc, char** argv)
                              "let f = describe;\n"
                              "expect(f(1) == \"int\");\n"),
               "any");
+
+  ok &= jz_vm_register(vm, "outdated", outdated, NULL);
+  ok &= check(jz_vm_exec(vm, "struct Player { hp: int }\n"
+                             "external outdated() -> Player;\n"
+                             "external expect(ok: bool);\n"
+                             "expect(outdated().hp == 2);\n"
+                             "expect(outdated() == Player { hp: 2 });\n"),
+              "outdated structs are noticed");
 
   const char* wrong = "struct Player { name: string }\n"
                       "external loadPlayer(path: string) -> Player;\n"

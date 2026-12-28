@@ -896,7 +896,7 @@ jz_check_enum_member(jz_checker* checker,
                      const jz_token* name)
 {
   for (size_t i = 0; i < decl->info->member_count; ++i) {
-    if (jz_ident_is(name, decl->info->members[i])) {
+    if (jz_ident_is(name, decl->info->members[i].name)) {
       jz_expr* expr = jz_expr_new(checker, JZ_EXPR_ENUM, name, decl->type);
       expr->member = i;
       return expr;
@@ -1899,7 +1899,7 @@ jz_check_declare_enum(jz_checker* checker, const jz_ast_node* node)
 
   jz_enum_info* info = jz_check_new_static(checker, jz_enum_info, 1);
   info->name = jz_check_name(checker, name);
-  info->members = jz_check_new_static(checker, const char*, count);
+  info->members = jz_check_new_static(checker, jz_enum_member, count);
   jz_list_for_each(entry, &node->children) {
     const jz_ast_node* child = jz_node_of(entry);
     if (!jz_node_is_ident(child) || child->token == name) {
@@ -1907,12 +1907,15 @@ jz_check_declare_enum(jz_checker* checker, const jz_ast_node* node)
     }
 
     for (size_t i = 0; i < info->member_count; ++i) {
-      if (jz_ident_is(child->token, info->members[i])) {
+      if (jz_ident_is(child->token, info->members[i].name)) {
         jz_check_error(checker, child->token, "`%s` is already declared",
-                       info->members[i]);
+                       info->members[i].name);
       }
     }
-    info->members[info->member_count++] = jz_check_name(checker, child->token);
+    info->members[info->member_count++] = (jz_enum_member){
+      .info = info,
+      .name = jz_check_name(checker, child->token),
+    };
   }
 
   jz_check_add_enum(checker, info);
@@ -2255,9 +2258,9 @@ jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
 
   jz_enum_info* info = jz_check_new_static(checker, jz_enum_info, 1);
   info->name = "JsonIndent";
-  info->members = jz_check_new_static(checker, const char*, 2);
-  info->members[info->member_count++] = "TwoSpaces";
-  info->members[info->member_count++] = "FourSpaces";
+  info->members = jz_check_new_static(checker, jz_enum_member, 2);
+  info->members[info->member_count++] = (jz_enum_member){info, "TwoSpaces"};
+  info->members[info->member_count++] = (jz_enum_member){info, "FourSpaces"};
   const jz_type* indent = jz_check_add_enum(checker, info);
 
   /* No name in a script has a dot, so only method calls can find it */

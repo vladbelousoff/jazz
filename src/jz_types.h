@@ -18,12 +18,21 @@ typedef struct
   const jz_type** field_types;
 } jz_struct_info;
 
+typedef struct jz_enum_info jz_enum_info;
+
+/* Values point to these, so a member has to know its enum */
 typedef struct
+{
+  const jz_enum_info* info;
+  const char* name;
+} jz_enum_member;
+
+struct jz_enum_info
 {
   const char* name;
   size_t member_count;
-  const char** members;
-} jz_enum_info;
+  jz_enum_member* members;
+};
 
 typedef enum
 {

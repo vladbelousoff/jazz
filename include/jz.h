@@ -28,17 +28,21 @@ jz_dump_ast(const char* input);
 bool
 jz_dump_bytecode(const char* input);
 
+/*
+ * Takes 64 bits. A struct is an index into the instances of the thread, and
+ * the nonce tells whether the instance is still the same one. Values that
+ * need a pointer keep its upper bits in the nonce, and the rest in the index.
+ */
 typedef struct
 {
-  uint32_t tag;
-  uint32_t index;
+  uint32_t tag   : 4;
+  uint32_t nonce : 28;
   union
   {
     bool boolean;
     int32_t i32;
     float f32;
-    void* object;
-    const void* info;
+    uint32_t index;
   };
 } jz_value;
 

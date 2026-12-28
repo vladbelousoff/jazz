@@ -10,6 +10,8 @@
 
 #define JZ_VALUE_MAX_DEPTH 4096
 
+JZ_THREAD_LOCAL jz_struct_table jz_structs;
+
 static void*
 jz_object_new(size_t size, jz_tag tag, jz_value* out)
 {
@@ -19,20 +21,100 @@ jz_object_new(size_t size, jz_tag tag, jz_value* out)
   }
 
   *object = (jz_object){.count = 1, .tag = tag};
-  *out = (jz_value){.tag = tag, .object = object};
+  *out = jz_value_from_pointer(tag, object);
   return object;
+}
+
+static bool
+jz_structs_reserve(jz_struct_table* table)
+{
+  if (table->first_free || table->count < table->capacity) {
+    return true;
+  }
+
+  size_t capacity = table->capacity ? (size_t)table->capacity * 2 : 64;
+  if (capacity > UINT32_MAX || capacity > SIZE_MAX / sizeof(jz_struct_slot)) {
+    return false;
+  }
+
+  jz_struct_slot* slots =
+    jz_realloc(table->slots, capacity * sizeof(*slots));
+  if (!slots) {
+    return false;
+  }
+
+  table->slots = slots;
+  table->capacity = (uint32_t)capacity;
+  return true;
+}
+
+/* Leaves everything after the common part to the caller */
+static void*
+jz_instance_new(size_t size, const jz_struct_info* info, jz_value* out)
+{
+  jz_struct_table* table = &jz_structs;
+  if (!jz_structs_reserve(table)) {
+    return NULL;
+  }
+
+  jz_instance* instance = jz_malloc(size);
+  if (!instance) {
+    return NULL;
+  }
+
+  uint32_t index;
+  if (table->first_free) {
+    index = table->first_free - 1;
+    table->first_free = table->slots[index].next_free;
+  } else {
+    index = table->count++;
+    table->slots[index].nonce = 0;
+  }
+
+  jz_struct_slot* slot = &table->slots[index];
+  slot->instance = instance;
+  ++table->live_count;
+  *instance = (jz_instance){
+    .object = {.count = 1, .tag = JZ_TAG_STRUCT},
+    .info = info,
+    .index = index,
+  };
+  *out = (jz_value){
+    .tag = JZ_TAG_STRUCT,
+    .nonce = slot->nonce & JZ_NONCE_MAX,
+    .index = index,
+  };
+  return instance;
+}
+
+/* A slot that ran out of nonces is not used again */
+static void
+jz_structs_remove(jz_struct_table* table, uint32_t index)
+{
+  jz_struct_slot* slot = &table->slots[index];
+  slot->instance = NULL;
+  if (++slot->nonce <= JZ_NONCE_MAX) {
+    slot->next_free = table->first_free;
+    table->first_free = index + 1;
+  }
+  --table->live_count;
+}
+
+void
+jz_structs_trim(void)
+{
+  if (jz_structs.slots && jz_structs.live_count == 0) {
+    jz_free(jz_structs.slots);
+    jz_structs = (jz_struct_table){0};
+  }
 }
 
 /* Queues the value instead of recursing, since values can nest deeply */
 static void
 jz_object_drop(jz_object** pending, jz_value value)
 {
-  if (!jz_value_is_object(value)) {
-    return;
-  }
-
-  jz_object* object = value.object;
-  if (--object->count == 0) {
+  jz_object* object = jz_value_object(value);
+  if (object && --object->count == 0) {
     object->next = *pending;
     *pending = object;
   }
@@ -74,16 +156,18 @@ jz_object_destroy(jz_object* object)
         break;
       }
       case JZ_TAG_STRUCT: {
-        jz_struct_object* instance = (jz_struct_object*)object;
-        for (size_t i = 0; i < instance->info->field_count; ++i) {
-          jz_object_drop(&pending, instance->fields[i]);
+        const jz_instance* instance = (jz_instance*)object;
+        jz_structs_remove(&jz_structs, instance->index);
+        if (instance->info->external) {
+          const jz_external_object* external = (jz_external_object*)object;
+          if (external->release) {
+            external->release(external->pointer);
+          }
+          break;
         }
-        break;
-      }
-      case JZ_TAG_HANDLE: {
-        jz_handle_object* handle = (jz_handle_object*)object;
-        if (handle->release) {
-          handle->release(handle->pointer);
+        const jz_struct_object* fields = (jz_struct_object*)object;
+        for (size_t i = 0; i < instance->info->field_count; ++i) {
+          jz_object_drop(&pending, fields->fields[i]);
         }
         break;
       }
@@ -254,7 +338,7 @@ static uint32_t
 jz_value_hash(jz_value key)
 {
   if (key.tag == JZ_TAG_STRING) {
-    const jz_string_object* string = key.object;
+    const jz_string_object* string = jz_value_string(key);
     uint32_t hash = 2166136261u;
     for (size_t i = 0; i < string->length; ++i) {
       hash = (hash ^ (unsigned char)string->data[i]) * 16777619u;
@@ -262,7 +346,7 @@ jz_value_hash(jz_value key)
     return hash;
   }
 
-  uint32_t hash = key.tag == JZ_TAG_ENUM ? key.index
+  uint32_t hash = key.tag == JZ_TAG_ENUM ? jz_value_enum_index(key)
                 : key.tag == JZ_TAG_BOOL ? key.boolean
                                          : (uint32_t)key.i32;
   hash = (hash ^ (hash >> 16)) * 0x45d9f3bu;
@@ -274,14 +358,14 @@ jz_key_equal(jz_value a, jz_value b)
 {
   switch (a.tag) {
     case JZ_TAG_STRING: {
-      const jz_string_object* left = a.object;
-      const jz_string_object* right = b.object;
+      const jz_string_object* left = jz_value_string(a);
+      const jz_string_object* right = jz_value_string(b);
       return left == right
           || (left->length == right->length
               && memcmp(left->data, right->data, left->length) == 0);
     }
     case JZ_TAG_ENUM:
-      return a.index == b.index;
+      return jz_value_same(a, b);
     case JZ_TAG_BOOL:
       return a.boolean == b.boolean;
     default:
@@ -455,12 +539,11 @@ jz_struct_new(const jz_struct_info* info, jz_value* out)
 {
   size_t size = sizeof(jz_struct_object)
               + info->field_count * sizeof(jz_value);
-  jz_struct_object* instance = jz_object_new(size, JZ_TAG_STRUCT, out);
+  jz_struct_object* instance = jz_instance_new(size, info, out);
   if (!instance) {
     return false;
   }
 
-  instance->info = info;
   for (size_t i = 0; i < info->field_count; ++i) {
     instance->fields[i] = (jz_value){.tag = JZ_TAG_UNSET};
   }
@@ -472,16 +555,16 @@ bool
 jz_struct_make_unique(jz_value* value)
 {
   const jz_struct_object* instance = jz_value_struct(*value);
-  if (instance->object.count == 1) {
+  if (instance->base.object.count == 1) {
     return true;
   }
 
   jz_value copy;
-  if (!jz_struct_new(instance->info, &copy)) {
+  if (!jz_struct_new(instance->base.info, &copy)) {
     return false;
   }
 
-  for (size_t i = 0; i < instance->info->field_count; ++i) {
+  for (size_t i = 0; i < instance->base.info->field_count; ++i) {
     jz_value_struct(copy)->fields[i] = jz_value_copy(instance->fields[i]);
   }
 
@@ -491,20 +574,19 @@ jz_struct_make_unique(jz_value* value)
 }
 
 bool
-jz_handle_new(const jz_struct_info* info,
-              void* pointer,
-              void (*release)(void* pointer),
-              jz_value* out)
+jz_external_new(const jz_struct_info* info,
+                void* pointer,
+                void (*release)(void* pointer),
+                jz_value* out)
 {
-  jz_handle_object* handle =
-    jz_object_new(sizeof(*handle), JZ_TAG_HANDLE, out);
-  if (!handle) {
+  jz_external_object* external =
+    jz_instance_new(sizeof(*external), info, out);
+  if (!external) {
     return false;
   }
 
-  handle->info = info;
-  handle->pointer = pointer;
-  handle->release = release;
+  external->pointer = pointer;
+  external->release = release;
   return true;
 }
 
@@ -520,7 +602,7 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
     return true;
   }
 
-  if (jz_value_is_object(a) && a.object == b.object) {
+  if (jz_value_is_object(a) && jz_value_same(a, b)) {
     *equal = true;
     return true;
   }
@@ -530,7 +612,7 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
       *equal = a.f32 == b.f32;
       return true;
     case JZ_TAG_FUNCTION:
-      *equal = a.info == b.info;
+      *equal = jz_value_same(a, b);
       return true;
     case JZ_TAG_BOOL:
     case JZ_TAG_INT:
@@ -579,9 +661,18 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
       return true;
     }
     case JZ_TAG_STRUCT: {
+      const jz_struct_info* info = jz_value_instance(a)->info;
+      if (info != jz_value_instance(b)->info) {
+        return true;
+      }
+      if (info->external) {
+        *equal =
+          jz_value_external(a)->pointer == jz_value_external(b)->pointer;
+        return true;
+      }
       const jz_struct_object* left = jz_value_struct(a);
       const jz_struct_object* right = jz_value_struct(b);
-      for (size_t i = 0; i < left->info->field_count; ++i) {
+      for (size_t i = 0; i < info->field_count; ++i) {
         if (!jz_value_equal_at(left->fields[i], right->fields[i],
                                equal, depth + 1)) {
           return false;
@@ -591,12 +682,6 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
         }
       }
       *equal = true;
-      return true;
-    }
-    case JZ_TAG_HANDLE: {
-      const jz_handle_object* left = a.object;
-      const jz_handle_object* right = b.object;
-      *equal = left->pointer == right->pointer;
       return true;
     }
     default:
@@ -629,10 +714,11 @@ jz_value_fits(jz_value value, const jz_type* type)
     case JZ_TYPE_OPTIONAL:
       return value.tag == JZ_TAG_NULL || jz_value_fits(value, type->element);
     case JZ_TYPE_ENUM:
-      return value.tag == JZ_TAG_ENUM && value.info == type->enum_info;
+      return value.tag == JZ_TAG_ENUM
+          && jz_value_enum(value)->info == type->enum_info;
     case JZ_TYPE_FUNCTION:
       return value.tag == JZ_TAG_FUNCTION
-          && ((const jz_function*)value.info)->type == type;
+          && ((const jz_function*)jz_value_pointer(value))->type == type;
     case JZ_TYPE_ARRAY: {
       if (value.tag != JZ_TAG_ARRAY) {
         return false;
@@ -659,17 +745,16 @@ jz_value_fits(jz_value value, const jz_type* type)
       return true;
     }
     case JZ_TYPE_STRUCT: {
-      if (type->struct_info->external) {
-        const jz_handle_object* handle = value.object;
-        return value.tag == JZ_TAG_HANDLE && handle->info == type->struct_info;
+      if (value.tag != JZ_TAG_STRUCT) {
+        return false;
       }
-      if (value.tag != JZ_TAG_STRUCT
-          || jz_value_struct(value)->info != type->struct_info) {
+      const jz_struct_object* instance = jz_value_struct(value);
+      if (!instance || instance->base.info != type->struct_info) {
         return false;
       }
       /* The types of the fields were checked when they were set */
       for (size_t i = 0; i < type->struct_info->field_count; ++i) {
-        if (jz_value_struct(value)->fields[i].tag == JZ_TAG_UNSET) {
+        if (instance->fields[i].tag == JZ_TAG_UNSET) {
           return false;
         }
       }
@@ -726,25 +811,26 @@ jz_value_to_string(jz_value value, jz_value* out)
     case JZ_TAG_FLOAT:
       return jz_float_to_string(value.f32, out);
     case JZ_TAG_ENUM: {
-      const jz_enum_info* info = value.info;
-      return jz_string_format(out, "%s.%s", info->name,
-                              info->members[value.index]);
+      const jz_enum_member* member = jz_value_enum(value);
+      return jz_string_format(out, "%s.%s", member->info->name, member->name);
     }
     case JZ_TAG_FUNCTION: {
-      const jz_function* function = value.info;
+      const jz_function* function = jz_value_pointer(value);
       return jz_string_format(out, "<function %s>", function->name);
     }
     case JZ_TAG_STRING:
       *out = jz_value_copy(value);
       return true;
+    case JZ_TAG_STRUCT: {
+      const jz_struct_info* info = jz_value_instance(value)->info;
+      if (info->external) {
+        return jz_string_format(out, "<%s>", info->name);
+      }
+      return jz_value_json_string(value, JZ_JSON_COMPACT, out);
+    }
     case JZ_TAG_ARRAY:
     case JZ_TAG_DICT:
-    case JZ_TAG_STRUCT:
       return jz_value_json_string(value, JZ_JSON_COMPACT, out);
-    case JZ_TAG_HANDLE: {
-      const jz_handle_object* handle = value.object;
-      return jz_string_format(out, "<%s>", handle->info->name);
-    }
     default:
       return jz_string_format(out, "null");
   }

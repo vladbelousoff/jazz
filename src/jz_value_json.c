@@ -66,27 +66,27 @@ jz_json_value(jz_json_builder* builder, jz_value value)
       return yyjson_mut_sint(doc, value.i32);
     case JZ_TAG_FLOAT:
       return yyjson_mut_float(doc, value.f32);
-    case JZ_TAG_ENUM: {
-      const jz_enum_info* info = value.info;
-      return yyjson_mut_str(doc, info->members[value.index]);
-    }
+    case JZ_TAG_ENUM:
+      return yyjson_mut_str(doc, jz_value_enum(value)->name);
     case JZ_TAG_FUNCTION: {
-      const jz_function* function = value.info;
+      const jz_function* function = jz_value_pointer(value);
       return jz_json_label(doc, "function ", function->name);
     }
     case JZ_TAG_STRING: {
-      const jz_string_object* string = value.object;
+      const jz_string_object* string = jz_value_string(value);
       return yyjson_mut_strn(doc, string->data, string->length);
     }
     case JZ_TAG_ARRAY:
       return jz_json_container(builder, value, yyjson_mut_arr(doc));
-    case JZ_TAG_DICT:
-    case JZ_TAG_STRUCT:
+    case JZ_TAG_STRUCT: {
+      const jz_struct_info* info = jz_value_instance(value)->info;
+      if (info->external) {
+        return jz_json_label(doc, "", info->name);
+      }
       return jz_json_container(builder, value, yyjson_mut_obj(doc));
-    case JZ_TAG_HANDLE: {
-      const jz_handle_object* handle = value.object;
-      return jz_json_label(doc, "", handle->info->name);
     }
+    case JZ_TAG_DICT:
+      return jz_json_container(builder, value, yyjson_mut_obj(doc));
     default:
       return yyjson_mut_null(doc);
   }
@@ -145,7 +145,7 @@ jz_json_fill_struct(jz_json_builder* builder,
                     yyjson_mut_val* container,
                     const jz_struct_object* instance)
 {
-  const jz_struct_info* info = instance->info;
+  const jz_struct_info* info = instance->base.info;
   for (size_t i = 0; i < info->field_count; ++i) {
     yyjson_mut_val* key = yyjson_mut_str(builder->doc, info->field_names[i]);
     yyjson_mut_val* value = jz_json_value(builder, instance->fields[i]);
