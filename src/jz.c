@@ -12,31 +12,16 @@
 #include "jz_token.h"
 #include "jz_vm.h"
 
-static bool
-jz_core_init(void)
+bool
+jz_init(void)
 {
-  if (!jz_memory_init())
-    return false;
-
-  return true;
+  return jz_memory_init();
 }
 
-static void
-jz_core_shutdown(void)
+void
+jz_shutdown(void)
 {
   jz_memory_shutdown();
-}
-
-int
-jz_main(int argc, char** argv, int (*main_fn)(int, char**))
-{
-  if (!jz_core_init())
-    return 1;
-
-  int retval = main_fn(argc, argv);
-  jz_core_shutdown();
-
-  return retval;
 }
 
 static bool

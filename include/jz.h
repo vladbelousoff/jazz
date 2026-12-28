@@ -8,8 +8,16 @@
 extern "C" {
 #endif
 
-int
-jz_main(int argc, char** argv, int (*main_fn)(int, char**));
+/* Call it once, before any other function. Returns false on failure */
+bool
+jz_init(void);
+
+/*
+ * Call it last, when all machines are freed and all values are released.
+ * Debug builds report leaked memory here.
+ */
+void
+jz_shutdown(void);
 
 bool
 jz_exec(const char* input);

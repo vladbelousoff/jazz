@@ -63,25 +63,31 @@ play_sound(jz_vm* vm, const jz_value* args, size_t arg_count,
   return true;
 }
 
-static int
-game_main(int argc, char** argv)
+static bool
+run_script(void)
 {
   jz_vm* vm = jz_vm_new();
   if (!vm) {
-    return 1;
+    return false;
   }
 
   bool ok = jz_vm_register(vm, "playSound", play_sound, NULL)
          && jz_vm_exec(vm, "external playSound(name: string);\n"
                            "playSound(\"jump\");\n");
   jz_vm_free(vm);
-  return !ok;
+  return ok;
 }
 
 int
-main(int argc, char** argv)
+main(void)
 {
-  return jz_main(argc, argv, game_main);
+  if (!jz_init()) {
+    return 1;
+  }
+
+  bool ok = run_script();
+  jz_shutdown();
+  return !ok;
 }
 ```
 

@@ -46,8 +46,8 @@ fail:
   return NULL;
 }
 
-static int
-jazz_main(int argc, char* argv[])
+int
+main(int argc, char* argv[])
 {
   bool (*run)(const char*) = jz_exec;
   const char* path = NULL;
@@ -76,14 +76,13 @@ jazz_main(int argc, char* argv[])
     return 1;
   }
 
-  bool ok = run(input);
+  bool ok = jz_init();
+  if (ok) {
+    ok = run(input);
+    jz_shutdown();
+  }
+
   free(input);
 
   return !ok;
-}
-
-int
-main(int argc, char* argv[])
-{
-  return jz_main(argc, argv, jazz_main);
 }

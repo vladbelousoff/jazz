@@ -6,14 +6,16 @@ example, see the [README](../README.md#embedding).
 Functions that return `bool` return `false` on failure, and only write to `out`
 when they succeed.
 
-## Starting up
+## Starting up and shutting down
 
 | Function | Description |
 | --- | --- |
-| `jz_main(argc, argv, main_fn)` | Sets up the library, calls `main_fn(argc, argv)` and returns its result, or 1 when the setup fails |
+| `jz_init()` | Sets up the library |
+| `jz_shutdown()` | Cleans up, and reports leaked memory in debug builds |
 
-Call `jz_main` once, and use all other functions only while `main_fn` runs. In
-debug builds it reports leaked memory at the end.
+Call `jz_init` once before any other function, and `jz_shutdown` last. Free all
+machines and release all values before the shutdown, because debug builds free
+whatever is left.
 
 ## Running a script without a host
 
@@ -421,22 +423,32 @@ log_message(jz_vm* vm, const jz_value* args, size_t arg_count,
   }
 }
 
-int
-main(int argc, char** argv)
+static bool
+run_script()
 {
-  return jz_main(argc, argv, [](int, char**) {
-    std::unique_ptr<jz_vm, decltype(&jz_vm_free)> vm(jz_vm_new(), jz_vm_free);
-    std::vector<std::string> messages;
-    if (!vm || !jz_vm_register(vm.get(), "log", log_message, &messages)
-        || !jz_vm_exec(vm.get(), "external log(text: string);\n"
-                                 "log(\"Hello from C++\");\n")) {
-      return 1;
-    }
+  std::unique_ptr<jz_vm, decltype(&jz_vm_free)> vm(jz_vm_new(), jz_vm_free);
+  std::vector<std::string> messages;
+  if (!vm || !jz_vm_register(vm.get(), "log", log_message, &messages)
+      || !jz_vm_exec(vm.get(), "external log(text: string);\n"
+                               "log(\"Hello from C++\");\n")) {
+    return false;
+  }
 
-    for (const auto& message : messages) {
-      std::cout << message << '\n';
-    }
-    return 0;
-  });
+  for (const auto& message : messages) {
+    std::cout << message << '\n';
+  }
+  return true;
+}
+
+int
+main()
+{
+  if (!jz_init()) {
+    return 1;
+  }
+
+  bool ok = run_script(); // Frees the machine before the shutdown
+  jz_shutdown();
+  return !ok;
 }
 ```

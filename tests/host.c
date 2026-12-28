@@ -276,5 +276,11 @@ host_main(int argc, char** argv)
 int
 main(int argc, char** argv)
 {
-  return jz_main(argc, argv, host_main);
+  if (!jz_init()) {
+    return 1;
+  }
+
+  int status = host_main(argc, argv);
+  jz_shutdown();
+  return status;
 }
