@@ -1,0 +1,357 @@
+#include "jz_liveness.h"
+
+#include "jz_memory.h"
+
+#include <string.h>
+
+/* The set of locals that are still needed, one bit for each */
+typedef uint64_t* jz_live_set;
+
+typedef struct jz_live_loop
+{
+  jz_live_set at_break;
+  jz_live_set at_continue;
+  struct jz_live_loop* parent;
+} jz_live_loop;
+
+/* A struct update whose values are being visited */
+typedef struct jz_live_update
+{
+  const jz_expr* expr;
+  bool is_used; /* Something later needs the whole struct */
+  uint64_t is_field_used[4];
+  struct jz_live_update* parent;
+} jz_live_update;
+
+typedef struct
+{
+  jz_live_set live;
+  size_t width;      /* Words in a set */
+  jz_live_set spare; /* The next unused set */
+  uint32_t local_count;
+  size_t depth;
+  size_t max_depth;
+  bool marking;
+  jz_live_loop* loop;
+  jz_live_update* update;
+} jz_liveness;
+
+static void
+jz_live_copy(const jz_liveness* liveness, jz_live_set to, jz_live_set from)
+{
+  memcpy(to, from, liveness->width * sizeof(*to));
+}
+
+static void
+jz_live_merge(const jz_liveness* liveness, jz_live_set to, jz_live_set from)
+{
+  for (size_t i = 0; i < liveness->width; ++i) {
+    to[i] |= from[i];
+  }
+}
+
+static jz_live_set
+jz_live_save(jz_liveness* liveness)
+{
+  jz_live_set saved = liveness->spare;
+  liveness->spare += liveness->width;
+  jz_live_copy(liveness, saved, liveness->live);
+  return saved;
+}
+
+static void
+jz_live_end(jz_liveness* liveness, const jz_local* local)
+{
+  liveness->live[local->index / 64] &= ~((uint64_t)1 << local->index % 64);
+}
+
+static void
+jz_live_use(jz_liveness* liveness, jz_expr* expr)
+{
+  uint64_t* word = &liveness->live[expr->local->index / 64];
+  uint64_t bit = (uint64_t)1 << expr->local->index % 64;
+  if (liveness->marking) {
+    expr->is_last_use = !(*word & bit);
+  }
+  *word |= bit;
+}
+
+/* Everything is visited in the opposite order of its evaluation */
+static void
+jz_live_expr(jz_liveness* liveness, jz_expr* expr);
+
+static void
+jz_live_field(jz_liveness* liveness, jz_expr* expr)
+{
+  jz_expr* object = expr->field.object;
+  if (object->kind != JZ_EXPR_LOCAL) {
+    jz_live_expr(liveness, object);
+    return;
+  }
+
+  size_t field = expr->field.field;
+  uint64_t bit = (uint64_t)1 << field % 64;
+  bool can_take = false;
+  for (jz_live_update* update = liveness->update; update;
+       update = update->parent) {
+    const jz_expr* target = update->expr;
+    if (target->structure.base->local != object->local) {
+      continue;
+    }
+
+    uint64_t* used = &update->is_field_used[field / 64];
+    for (size_t i = 0; i < target->structure.init_count; ++i) {
+      const jz_field_init* init = &target->structure.inits[i];
+      can_take |= init->path_length == 1 && init->path[0] == field
+               && !update->is_used && !(*used & bit);
+    }
+    *used |= bit;
+  }
+
+  if (liveness->marking) {
+    expr->field.can_take = can_take;
+  }
+  jz_live_use(liveness, object);
+}
+
+static void
+jz_live_struct(jz_liveness* liveness, jz_expr* expr)
+{
+  jz_expr* base = expr->structure.base;
+  bool is_deferred = jz_is_deferred_update(expr);
+  jz_live_update update = {.expr = expr, .parent = liveness->update};
+  if (is_deferred) {
+    jz_live_expr(liveness, base);
+    if (base->is_last_use) {
+      liveness->update = &update;
+    }
+  }
+
+  for (size_t i = expr->structure.init_count; i > 0; --i) {
+    jz_live_expr(liveness, expr->structure.inits[i - 1].value);
+  }
+
+  liveness->update = update.parent;
+  if (base && !is_deferred) {
+    jz_live_expr(liveness, base);
+  }
+}
+
+static void
+jz_live_expr(jz_liveness* liveness, jz_expr* expr)
+{
+  switch (expr->kind) {
+    case JZ_EXPR_LOCAL:
+      for (jz_live_update* update = liveness->update; update;
+           update = update->parent) {
+        update->is_used |=
+          update->expr->structure.base->local == expr->local;
+      }
+      jz_live_use(liveness, expr);
+      break;
+    case JZ_EXPR_NOT:
+    case JZ_EXPR_NEGATE:
+    case JZ_EXPR_CONVERT:
+      jz_live_expr(liveness, expr->operand);
+      break;
+    case JZ_EXPR_BINARY:
+    case JZ_EXPR_AND:
+    case JZ_EXPR_OR:
+    case JZ_EXPR_COALESCE:
+      jz_live_expr(liveness, expr->binary.rhs);
+      jz_live_expr(liveness, expr->binary.lhs);
+      break;
+    case JZ_EXPR_FIELD:
+      jz_live_field(liveness, expr);
+      break;
+    case JZ_EXPR_INDEX:
+      jz_live_expr(liveness, expr->index.index);
+      jz_live_expr(liveness, expr->index.object);
+      break;
+    case JZ_EXPR_CALL:
+      for (size_t i = expr->call.arg_count; i > 0; --i) {
+        jz_live_expr(liveness, expr->call.args[i - 1].value);
+      }
+      if (!expr->call.function) {
+        jz_live_expr(liveness, expr->call.callee);
+      }
+      break;
+    case JZ_EXPR_STRUCT:
+      jz_live_struct(liveness, expr);
+      break;
+    case JZ_EXPR_ARRAY:
+    case JZ_EXPR_DICT:
+      for (size_t i = expr->collection.item_count; i > 0; --i) {
+        const jz_collection_item* item = &expr->collection.items[i - 1];
+        jz_live_expr(liveness, item->value);
+        if (item->key) {
+          jz_live_expr(liveness, item->key);
+        }
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+static void
+jz_live_block(jz_liveness* liveness, jz_stmt* first);
+
+/* Expects what is needed after the loop, and leaves what is needed before */
+static void
+jz_live_loop_pass(jz_liveness* liveness, jz_stmt* stmt, jz_live_set after)
+{
+  jz_live_block(liveness, stmt->body);
+  if (stmt->kind == JZ_STMT_FOR) {
+    jz_live_end(liveness, stmt->local);
+  }
+  jz_live_merge(liveness, liveness->live, after);
+  if (stmt->kind == JZ_STMT_WHILE) {
+    jz_live_expr(liveness, stmt->value);
+  }
+}
+
+static void
+jz_live_repeat(jz_liveness* liveness, jz_stmt* stmt)
+{
+  /* The first pass finds what the next round of the loop needs */
+  jz_live_loop loop = {
+    .at_break = jz_live_save(liveness),
+    .at_continue = jz_live_save(liveness),
+    .parent = liveness->loop,
+  };
+  bool marking = liveness->marking;
+  liveness->loop = &loop;
+  liveness->marking = false;
+  jz_live_loop_pass(liveness, stmt, loop.at_break);
+  liveness->marking = marking;
+
+  if (marking) {
+    jz_live_merge(liveness, liveness->live, loop.at_continue);
+    jz_live_copy(liveness, loop.at_continue, liveness->live);
+    jz_live_loop_pass(liveness, stmt, loop.at_break);
+  }
+
+  liveness->loop = loop.parent;
+  if (stmt->kind == JZ_STMT_FOR) {
+    jz_live_expr(liveness, stmt->value);
+  }
+}
+
+static void
+jz_live_statement(jz_liveness* liveness, jz_stmt* stmt)
+{
+  jz_live_set spare = liveness->spare;
+
+  switch (stmt->kind) {
+    case JZ_STMT_LET_LOCAL:
+      jz_live_end(liveness, stmt->local);
+      jz_live_expr(liveness, stmt->value);
+      break;
+    case JZ_STMT_EXPRESSION:
+    case JZ_STMT_LET_GLOBAL:
+      jz_live_expr(liveness, stmt->value);
+      break;
+    case JZ_STMT_RETURN:
+      memset(liveness->live, 0, liveness->width * sizeof(*liveness->live));
+      if (stmt->value) {
+        jz_live_expr(liveness, stmt->value);
+      }
+      break;
+    case JZ_STMT_IF: {
+      jz_live_set after = jz_live_save(liveness);
+      jz_live_block(liveness, stmt->otherwise);
+      jz_live_set otherwise = jz_live_save(liveness);
+      jz_live_copy(liveness, liveness->live, after);
+      jz_live_block(liveness, stmt->body);
+      jz_live_merge(liveness, liveness->live, otherwise);
+      jz_live_expr(liveness, stmt->value);
+      break;
+    }
+    case JZ_STMT_WHILE:
+    case JZ_STMT_FOR:
+      jz_live_repeat(liveness, stmt);
+      break;
+    case JZ_STMT_BREAK:
+      jz_live_copy(liveness, liveness->live, liveness->loop->at_break);
+      break;
+    case JZ_STMT_CONTINUE:
+      jz_live_copy(liveness, liveness->live, liveness->loop->at_continue);
+      break;
+  }
+
+  liveness->spare = spare;
+}
+
+static jz_stmt*
+jz_reverse_statements(jz_stmt* stmt)
+{
+  jz_stmt* reversed = NULL;
+  while (stmt) {
+    jz_stmt* next = stmt->next;
+    stmt->next = reversed;
+    reversed = stmt;
+    stmt = next;
+  }
+
+  return reversed;
+}
+
+static void
+jz_live_block(jz_liveness* liveness, jz_stmt* first)
+{
+  jz_stmt* last = jz_reverse_statements(first);
+  for (jz_stmt* stmt = last; stmt; stmt = stmt->next) {
+    jz_live_statement(liveness, stmt);
+  }
+  jz_reverse_statements(last);
+}
+
+/* Numbers the locals, and finds how deep the statements are nested */
+static void
+jz_live_prepare(jz_liveness* liveness, const jz_stmt* stmt)
+{
+  if (++liveness->depth > liveness->max_depth) {
+    liveness->max_depth = liveness->depth;
+  }
+
+  for (; stmt; stmt = stmt->next) {
+    if (stmt->kind == JZ_STMT_LET_LOCAL || stmt->kind == JZ_STMT_FOR) {
+      stmt->local->index = liveness->local_count++;
+    }
+    if (stmt->kind == JZ_STMT_IF || stmt->kind == JZ_STMT_WHILE
+        || stmt->kind == JZ_STMT_FOR) {
+      jz_live_prepare(liveness, stmt->body);
+      jz_live_prepare(liveness, stmt->otherwise);
+    }
+  }
+
+  --liveness->depth;
+}
+
+bool
+jz_mark_last_uses(const jz_hir_function* function)
+{
+  jz_liveness liveness = {.marking = true};
+  for (size_t i = 0; i < function->param_count; ++i) {
+    function->params[i].index = liveness.local_count++;
+  }
+  jz_live_prepare(&liveness, function->body);
+  if (liveness.local_count == 0) {
+    return true;
+  }
+
+  /* Every statement around another one saves two sets at most */
+  liveness.width = (liveness.local_count + 63) / 64;
+  size_t set_count = 1 + 2 * liveness.max_depth;
+  uint64_t* sets = jz_calloc(set_count * liveness.width, sizeof(*sets));
+  if (!sets) {
+    return false;
+  }
+
+  liveness.live = sets;
+  liveness.spare = sets + liveness.width;
+  jz_live_block(&liveness, function->body);
+  jz_free(sets);
+  return true;
+}

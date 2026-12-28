@@ -1,0 +1,94 @@
+// `return f(...)` needs no stack, however often it repeats
+struct Counter {
+  left: int,
+  log: [int] = [],
+}
+
+struct Counter impl {
+  run(step: int) -> Counter {
+    if self.left <= 0 {
+      return self;
+    }
+    return Counter { ..self, left: self.left - step }.run(step);
+  }
+}
+
+count(n: int, total: int) -> int {
+  if n == 0 {
+    return total;
+  }
+  return count(n - 1, total + 1);
+}
+
+isEven(n: int) -> bool {
+  if n == 0 {
+    return true;
+  }
+  return isOdd(n - 1);
+}
+
+isOdd(n: int) -> bool {
+  if n == 0 {
+    return false;
+  }
+  return isEven(n - 1);
+}
+
+// The arguments replace each other
+rotate(a: string, b: string, c: [string], n: int) -> [string] {
+  if n == 0 {
+    return [a, b, ..c];
+  }
+  return rotate(c: [a], n: n - 1, b: a, a: b);
+}
+
+// The functions need different numbers of registers
+small(n: int) -> string {
+  return large(n, "x", [n], n * 2, 1.5);
+}
+
+large(n: int, text: string, items: [int], twice: int, half: float) -> string {
+  let more = [..items, twice, n];
+  let label = text + more.toString() + half.toString();
+  if n <= 0 {
+    return label;
+  }
+  return small(n - 1);
+}
+
+through(f: (int) -> string, n: int) -> string {
+  let unused = ["released before the call"];
+  if n == 0 {
+    return f(n);
+  }
+  return through(f, n - 1);
+}
+
+search(rows: [[int]], n: int) -> int {
+  for row in rows {
+    for item in row {
+      if item == n {
+        return search([[item, item + 1], ..rows], n - 1);
+      }
+    }
+  }
+  return n;
+}
+
+shared(items: [int], n: int) -> [int] {
+  if n == 0 {
+    return items;
+  }
+  return shared([..items, n], n - 1);
+}
+
+println(count(300000, 0));
+println(isEven(300001));
+println(Counter { left: 200000 }.run(1));
+println(rotate("a", "b", [], 200001));
+println(small(100000));
+println(through(small, 100000));
+println(search([[3, 4], [5]], 5));
+let items = [0];
+println(shared(items, 3));
+println(items);

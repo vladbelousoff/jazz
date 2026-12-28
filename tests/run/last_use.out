@@ -1,0 +1,15 @@
+{"items":[1,1,1,4,6,1,2,9,1],"inner":{"tags":["","-5","-5-3"],"level":10},"names":{"n5":2,"n3":7,"n1":10},"text":"-5-3-1"}
+{"items":[1],"inner":{"tags":[],"level":1},"names":{},"text":""}
+{"items":[1,1,1,4,6,1,2,9,1,100],"inner":{"tags":["new"],"level":1},"names":{"n5":2,"n3":7,"n1":10},"text":"-5-3-1"}
+{"items":[1,1,1,4,6,1,2,9,1],"inner":{"tags":["","-5","-5-3"],"level":10},"names":{"n5":2,"n3":7,"n1":10},"text":"-5-3-1"}
+0
+{"items":[1],"inner":{"tags":[],"level":1},"names":{},"text":""}
+{"items":[2,5,1,1,1,4,6,1,2,9,1],"inner":{"tags":["","-5","-5-3"],"level":10},"names":{"n5":2,"n3":7,"n1":10},"text":"-5-3-1"}
+{"items":[1,10,1,1,8,10,1,6,17,1,4,22,1,2,25,1],"inner":{"tags":["","-9","-9-7","-9-7-5","-9-7-5-3"],"level":26},"names":{"n9":2,"n7":11,"n5":18,"n3":23,"n1":26},"text":"-9-7-5-3-1"}
+a3a2a3a1a3a2a3a|a3a2a3a1a3a2a3a
+[{"items":[1],"inner":{"tags":[],"level":1},"names":{},"text":""},{"items":[1],"inner":{"tags":[],"level":1},"names":{},"text":"!"},{"items":[1],"inner":{"tags":[],"level":1},"names":{},"text":""}]
+[{"items":[1,1,1,4,6,1,2,9,1],"inner":{"tags":["","-5","-5-3"],"level":10},"names":{"n5":2,"n3":7,"n1":10},"text":"-5-3-1"}]
+{"items":[1],"inner":{"tags":[],"level":1},"names":{},"text":""}
+0
+[1.0,3.0,1.5,-0.0]
+[true,false,true,false,false]

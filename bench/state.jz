@@ -1,0 +1,24 @@
+// A growing collection inside a struct, the usual shape of game state
+struct Game {
+  events: [int],
+  scores: [int: int],
+  turn: int = 0,
+}
+
+play(game: Game, turns: int) -> Game {
+  if turns == 0 {
+    return game;
+  }
+  let next = Game {
+    ..game,
+    events: [..game.events, game.turn * 3],
+    scores: [..game.scores, game.turn % 100: game.turn],
+    turn: game.turn + 1,
+  };
+  return play(next, turns - 1);
+}
+
+let game = play(Game { events: [], scores: [:] }, 30000);
+println(game.turn);
+println(game.events[29999]);
+println(game.scores[42]);

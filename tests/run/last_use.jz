@@ -1,0 +1,107 @@
+// Updates happen in place only when nothing else can see the old value
+struct Inner {
+  tags: [string],
+  level: int = 1,
+}
+
+struct State {
+  items: [int],
+  inner: Inner,
+  names: [string: int],
+  text: string = "",
+}
+
+first(items: [int]) -> int {
+  return items[0];
+}
+
+size(state: State) -> int {
+  return state.items[0] + state.inner.level;
+}
+
+step(state: State, n: int) -> State {
+  if n == 0 {
+    return state;
+  }
+  if n % 2 == 0 {
+    return step(State { ..state, items: [..state.items, n] }, n - 1);
+  }
+  return step(State {
+    ..state,
+    items: [..state.items, state.inner.level, state.items[0]],
+    names: [..state.names, "n" + n.toString(): size(state)],
+    inner.level: state.inner.level + n,
+    inner.tags: [..state.inner.tags, state.text],
+    text: state.text + "-" + n.toString(),
+  }, n - 1);
+}
+
+// The old field is read after the new value of the same field
+swap(state: State) -> State {
+  return State {
+    ..state,
+    items: [..state.items, 100],
+    inner: Inner { tags: ["new"], level: first(state.items) },
+  };
+}
+
+// The array has to stay while the index gives its last reference away
+drop(items: [int]) -> int {
+  return first(items) - first(items);
+}
+
+pick(items: [int]) -> int {
+  return items[drop(items)] + [..items, 1][drop(items)];
+}
+
+find(rows: [State], state: State) -> State {
+  for row in rows {
+    let grown = State { ..row, items: [..row.items, 5] };
+    if grown.items[0] == 2 {
+      return State { ..state, items: [..grown.items, ..state.items] };
+    }
+    if row.items[0] == 3 {
+      continue;
+    }
+    for item in row.items {
+      if item > 90 {
+        return step(state, item - 90);
+      }
+    }
+  }
+  return state;
+}
+
+join(text: string, n: int) -> string {
+  let old = text;
+  if n == 0 {
+    return old + "|" + text;
+  }
+  return join(text + n.toString() + old, n - 1);
+}
+
+maybe(state: State, change: bool) -> [State] {
+  let other = change && step(state, 1).items[0] == 1 || state.text == "";
+  if !other || !(state.inner.level <= 1) {
+    return [state];
+  }
+  return [state, State { ..state, text: state.text + "!" }, state];
+}
+
+let start = State { items: [1], inner: Inner { tags: [] }, names: [:] };
+let end = step(start, 5);
+println(end);
+println(start);
+println(swap(end));
+println(end);
+println(pick([0, 7]));
+println(find([start, end], start));
+println(find([start, State { ..start, items: [2] }], end));
+println(find([State { ..start, items: [3, 99] }, swap(start)], start));
+println(join("a", 3));
+println(maybe(start, true));
+println(maybe(end, false));
+println(start);
+println(-5 + 3 - 1 * -2 / 1 % 7);
+println([1.5 - 0.5, 2.0 * 1.5, 0.5 + 1.0, -0.0 - 0.0]);
+println([5 > 3, 3 > 5, 5 >= 5, 2 <= 1, 5 != 5]);

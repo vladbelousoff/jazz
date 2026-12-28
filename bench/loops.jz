@@ -1,0 +1,29 @@
+// Nested loops, conditions and early returns
+range(items: [int], n: int) -> [int] {
+  if n == 0 {
+    return items;
+  }
+  return range([..items, n], n - 1);
+}
+
+isPrime(n: int, divisors: [int]) -> bool {
+  for d in divisors {
+    if d > 1 && d < n && n % d == 0 {
+      return false;
+    }
+  }
+  return n > 1;
+}
+
+countPrimes(items: [int], divisors: [int], i: int, total: int) -> int {
+  if i < 0 {
+    return total;
+  }
+  let found = isPrime(items[i], divisors);
+  if found {
+    return countPrimes(items, divisors, i - 1, total + 1);
+  }
+  return countPrimes(items, divisors, i - 1, total);
+}
+
+println(countPrimes(range([], 10000), range([], 1500), 9999, 0));

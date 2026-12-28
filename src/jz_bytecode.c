@@ -1,12 +1,16 @@
 #include "jz_bytecode.h"
 #include "jz_value.h"
 
+#include <ctype.h>
+
 typedef enum
 {
   JZ_LAYOUT_NONE,
   JZ_LAYOUT_A,
   JZ_LAYOUT_AB,
   JZ_LAYOUT_ABC,
+  JZ_LAYOUT_ABS,
+  JZ_LAYOUT_ABK,
   JZ_LAYOUT_INT,
   JZ_LAYOUT_CONST,
   JZ_LAYOUT_GLOBAL,
@@ -25,59 +29,9 @@ typedef struct
 } jz_opcode_info;
 
 static const jz_opcode_info jz_opcodes[] = {
-  [JZ_OP_MOVE] = {"move", JZ_LAYOUT_AB},
-  [JZ_OP_COPY] = {"copy", JZ_LAYOUT_AB},
-  [JZ_OP_CLEAR] = {"clear", JZ_LAYOUT_A},
-  [JZ_OP_LOAD_NULL] = {"load_null", JZ_LAYOUT_A},
-  [JZ_OP_LOAD_BOOL] = {"load_bool", JZ_LAYOUT_INT},
-  [JZ_OP_LOAD_INT] = {"load_int", JZ_LAYOUT_INT},
-  [JZ_OP_LOAD_CONST] = {"load_const", JZ_LAYOUT_CONST},
-  [JZ_OP_GET_GLOBAL] = {"get_global", JZ_LAYOUT_GLOBAL},
-  [JZ_OP_SET_GLOBAL] = {"set_global", JZ_LAYOUT_GLOBAL},
-  [JZ_OP_ADD_I32] = {"add_i32", JZ_LAYOUT_ABC},
-  [JZ_OP_SUB_I32] = {"sub_i32", JZ_LAYOUT_ABC},
-  [JZ_OP_MUL_I32] = {"mul_i32", JZ_LAYOUT_ABC},
-  [JZ_OP_DIV_I32] = {"div_i32", JZ_LAYOUT_ABC},
-  [JZ_OP_MOD_I32] = {"mod_i32", JZ_LAYOUT_ABC},
-  [JZ_OP_ADD_F32] = {"add_f32", JZ_LAYOUT_ABC},
-  [JZ_OP_SUB_F32] = {"sub_f32", JZ_LAYOUT_ABC},
-  [JZ_OP_MUL_F32] = {"mul_f32", JZ_LAYOUT_ABC},
-  [JZ_OP_DIV_F32] = {"div_f32", JZ_LAYOUT_ABC},
-  [JZ_OP_MOD_F32] = {"mod_f32", JZ_LAYOUT_ABC},
-  [JZ_OP_ADD_STRING] = {"add_string", JZ_LAYOUT_ABC},
-  [JZ_OP_EQ_I32] = {"eq_i32", JZ_LAYOUT_ABC},
-  [JZ_OP_LT_I32] = {"lt_i32", JZ_LAYOUT_ABC},
-  [JZ_OP_LE_I32] = {"le_i32", JZ_LAYOUT_ABC},
-  [JZ_OP_EQ_F32] = {"eq_f32", JZ_LAYOUT_ABC},
-  [JZ_OP_LT_F32] = {"lt_f32", JZ_LAYOUT_ABC},
-  [JZ_OP_LE_F32] = {"le_f32", JZ_LAYOUT_ABC},
-  [JZ_OP_EQ] = {"eq", JZ_LAYOUT_ABC},
-  [JZ_OP_NEG_I32] = {"neg_i32", JZ_LAYOUT_AB},
-  [JZ_OP_NEG_F32] = {"neg_f32", JZ_LAYOUT_AB},
-  [JZ_OP_NOT] = {"not", JZ_LAYOUT_AB},
-  [JZ_OP_I32_TO_F32] = {"i32_to_f32", JZ_LAYOUT_AB},
-  [JZ_OP_F32_TO_I32] = {"f32_to_i32", JZ_LAYOUT_AB},
-  [JZ_OP_JUMP] = {"jump", JZ_LAYOUT_JUMP},
-  [JZ_OP_JUMP_FALSE] = {"jump_false", JZ_LAYOUT_TEST},
-  [JZ_OP_JUMP_TRUE] = {"jump_true", JZ_LAYOUT_TEST},
-  [JZ_OP_JUMP_VALUE] = {"jump_value", JZ_LAYOUT_TEST},
-  [JZ_OP_NEXT] = {"next", JZ_LAYOUT_TEST},
-  [JZ_OP_GET_FIELD] = {"get_field", JZ_LAYOUT_GET_FIELD},
-  [JZ_OP_SET_FIELD] = {"set_field", JZ_LAYOUT_SET_FIELD},
-  [JZ_OP_TAKE_FIELD] = {"take_field", JZ_LAYOUT_GET_FIELD},
-  [JZ_OP_GET_ITEM] = {"get_item", JZ_LAYOUT_ABC},
-  [JZ_OP_GET_KEY] = {"get_key", JZ_LAYOUT_ABC},
-  [JZ_OP_NEW_STRUCT] = {"new_struct", JZ_LAYOUT_STRUCT},
-  [JZ_OP_NEW_ARRAY] = {"new_array", JZ_LAYOUT_INT},
-  [JZ_OP_APPEND] = {"append", JZ_LAYOUT_AB},
-  [JZ_OP_EXTEND] = {"extend", JZ_LAYOUT_AB},
-  [JZ_OP_NEW_DICT] = {"new_dict", JZ_LAYOUT_A},
-  [JZ_OP_SET_KEY] = {"set_key", JZ_LAYOUT_ABC},
-  [JZ_OP_EXTEND_DICT] = {"extend_dict", JZ_LAYOUT_AB},
-  [JZ_OP_CALL] = {"call", JZ_LAYOUT_FUNCTION},
-  [JZ_OP_CALL_VALUE] = {"call_value", JZ_LAYOUT_AB},
-  [JZ_OP_RETURN] = {"return", JZ_LAYOUT_A},
-  [JZ_OP_RETURN_VOID] = {"return_void", JZ_LAYOUT_NONE},
+#define X(name, layout) [JZ_OP_##name] = {#name, JZ_LAYOUT_##layout},
+  JZ_OPCODES(X)
+#undef X
 };
 
 void
@@ -92,6 +46,16 @@ jz_program_free(jz_program* program)
 
   jz_arena_free(&program->arena);
   *program = (jz_program){0};
+}
+
+static void
+jz_opcode_print(FILE* stream, const char* name)
+{
+  char text[20] = {0};
+  for (size_t i = 0; name[i] && i < sizeof(text) - 1; ++i) {
+    text[i] = (char)tolower((unsigned char)name[i]);
+  }
+  fprintf(stream, "%-15s ", text);
 }
 
 static void
@@ -110,12 +74,7 @@ jz_instruction_print(FILE* stream,
   long target = (long)index + 1 + sbx;
 
   fprintf(stream, "  %4zu  line %-4u ", index, function->lines[index]);
-  if (info->layout == JZ_LAYOUT_NONE) {
-    fprintf(stream, "%s\n", info->name);
-    return;
-  }
-
-  fprintf(stream, "%-12s ", info->name);
+  jz_opcode_print(stream, info->name);
   switch (info->layout) {
     case JZ_LAYOUT_NONE:
       break;
@@ -127,6 +86,13 @@ jz_instruction_print(FILE* stream,
       break;
     case JZ_LAYOUT_ABC:
       fprintf(stream, "r%u r%u r%u", a, b, c);
+      break;
+    case JZ_LAYOUT_ABS:
+      fprintf(stream, "r%u r%u %d", a, b, jz_decode_sc(code));
+      break;
+    case JZ_LAYOUT_ABK:
+      fprintf(stream, "r%u r%u ", a, b);
+      jz_value_print(stream, function->constants[c]);
       break;
     case JZ_LAYOUT_INT:
       fprintf(stream, "r%u %d", a, sbx);

@@ -628,7 +628,6 @@ jz_check_name_expr(jz_checker* checker, const jz_token* name)
   if (local) {
     jz_expr* expr = jz_expr_new(checker, JZ_EXPR_LOCAL, name, local->type);
     expr->local = local;
-    ++local->use_count;
     return expr;
   }
 

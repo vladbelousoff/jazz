@@ -44,3 +44,13 @@ choose(negative: bool) -> (int) -> int {
 
 let doubled = apply(10, double);
 let negated = choose(true)(10);
+
+// `return` with a call reuses the memory of the caller, so it can repeat forever
+sumTo(n: int, total: int) -> int {
+  if n == 0 {
+    return total;
+  }
+  return sumTo(n - 1, total + n);
+}
+
+let sum = sumTo(1000000, 0);

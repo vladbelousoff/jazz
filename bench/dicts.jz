@@ -1,0 +1,35 @@
+// Building and reading dictionaries with string and integer keys
+build(dict: [int: int], n: int) -> [int: int] {
+  if n == 0 {
+    return dict;
+  }
+  return build([..dict, n * 7: n], n - 1);
+}
+
+sum(dict: [int: int], n: int, total: int) -> int {
+  if n == 0 {
+    return total;
+  }
+  return sum(dict, n - 1, total + (dict[n * 7] ?? 0));
+}
+
+let stats = ["strength": 10, "dexterity": 12, "constitution": 9,
+             "intelligence": 14, "wisdom": 8, "charisma": 11];
+
+total(n: int, result: int) -> int {
+  if n == 0 {
+    return result;
+  }
+  let hit = (stats["strength"] ?? 0) * 2 + (stats["dexterity"] ?? 0);
+  let magic = (stats["intelligence"] ?? 0) + (stats["wisdom"] ?? 0);
+  let missing = stats["perception"] ?? 1;
+  return total(n - 1, result + hit - magic + missing);
+}
+
+let table = build([:], 30000);
+for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] {
+  let result = sum(table, 30000, 0) + total(50000, 0);
+  if i == 20 {
+    println(result);
+  }
+}

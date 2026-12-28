@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
 project(jazz C)
 
+# Without a build type there would be no optimization at all
+get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(PROJECT_IS_TOP_LEVEL AND NOT is_multi_config AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Debug or Release" FORCE)
+endif()
+
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
@@ -26,6 +32,7 @@ add_library(jz STATIC
   src/jz_compile.c
   src/jz_host.c
   src/jz_lexer.c
+  src/jz_liveness.c
   src/jz_log.c
   src/jz_memory.c
   src/jz_module.c
@@ -42,6 +49,11 @@ find_package(Threads REQUIRED)
 target_link_libraries(jz PRIVATE yyjson Threads::Threads)
 if(UNIX)
   target_link_libraries(jz PRIVATE m)
+endif()
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+  # Otherwise GCC joins the jumps that jz_vm_loop keeps apart
+  set_source_files_properties(src/jz_vm.c PROPERTIES
+    COMPILE_OPTIONS "-fno-gcse;-fno-crossjumping")
 endif()
 target_compile_definitions(jz PUBLIC JZ_DEBUG=$<CONFIG:Debug>)
 target_compile_definitions(jz PRIVATE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>)

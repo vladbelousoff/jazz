@@ -1,0 +1,51 @@
+// Reading nested fields and items without changing anything
+struct Vec3 {
+  x: float,
+  y: float,
+  z: float,
+}
+
+struct Body {
+  name: string,
+  position: Vec3,
+  mass: float,
+}
+
+struct World {
+  bodies: [Body],
+  size: int,
+}
+
+pull(world: World, i: int, j: int, total: float) -> float {
+  if j == world.size {
+    return total;
+  }
+  let dx = world.bodies[i].position.x - world.bodies[j].position.x;
+  let dy = world.bodies[i].position.y - world.bodies[j].position.y;
+  let dz = world.bodies[i].position.z - world.bodies[j].position.z;
+  let force = world.bodies[i].mass * world.bodies[j].mass
+    / (dx * dx + dy * dy + dz * dz + 1.0);
+  return pull(world, i, j + 1, total + force);
+}
+
+pullAll(world: World, i: int, total: float) -> float {
+  if i == world.size {
+    return total;
+  }
+  return pullAll(world, i + 1, total + pull(world, i, 0, 0.0));
+}
+
+build(bodies: [Body], n: int) -> [Body] {
+  if n == 0 {
+    return bodies;
+  }
+  let at = n as float;
+  let body = Body {
+    name: "body",
+    position: Vec3 { x: at, y: at * 0.5, z: -at },
+    mass: at % 7.0,
+  };
+  return build([..bodies, body], n - 1);
+}
+
+println(pullAll(World { bodies: build([], 1200), size: 1200 }, 0, 0.0));

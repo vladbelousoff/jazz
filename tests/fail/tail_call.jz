@@ -1,0 +1,10 @@
+// The error is in the last function, after many calls that left no trace
+crash(n: int, items: [string]) -> int {
+  let kept = [..items, "kept"];
+  if n == 0 {
+    return 1 / n;
+  }
+  return crash(n - 1, [kept[0]]);
+}
+
+crash(100000, ["first"]);

@@ -20,12 +20,11 @@ typedef struct
 {
   const char* name;
   const jz_type* type;
-  uint32_t use_count;
   /* The rest belongs to the compiler */
-  uint32_t uses_left;
+  uint32_t index;
   uint32_t borrow_count;
   uint8_t reg;
-  int loop_depth;
+  uint32_t moved_in; /* The region that moved it, or zero */
 } jz_local;
 
 typedef enum
@@ -104,7 +103,11 @@ struct jz_expr
     const char* string;
     size_t member;
     const jz_hir_function* function;
-    jz_local* local;
+    struct
+    {
+      jz_local* local;
+      bool is_last_use; /* Found by the compiler */
+    };
     size_t global;
     jz_expr* operand;
     struct
@@ -117,6 +120,7 @@ struct jz_expr
     {
       jz_expr* object;
       size_t field;
+      bool can_take; /* An update replaces it, found by the compiler */
     } field;
     struct
     {
@@ -143,6 +147,20 @@ struct jz_expr
     } collection;
   };
 };
+
+#define JZ_DEFERRED_FIELDS_MAX 16
+
+/*
+ * Reading a local has no side effects. An update like `T { ..local, x: 1 }`
+ * does it after the new values, which often use the local too. That is what
+ * makes it the last use.
+ */
+static inline bool
+jz_is_deferred_update(const jz_expr* expr)
+{
+  return expr->structure.base && expr->structure.base->kind == JZ_EXPR_LOCAL
+      && expr->structure.init_count <= JZ_DEFERRED_FIELDS_MAX;
+}
 
 typedef enum
 {

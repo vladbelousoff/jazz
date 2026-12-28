@@ -6,6 +6,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef enum
 {
@@ -16,6 +17,7 @@ typedef enum
   JZ_TAG_FLOAT,
   JZ_TAG_ENUM,
   JZ_TAG_FUNCTION,
+  JZ_TAG_BORROWED, /* An object that isn't counted, only in registers */
   /* Everything from here on is a reference-counted object */
   JZ_TAG_STRING,
   JZ_TAG_ARRAY,
@@ -40,6 +42,8 @@ typedef struct
 {
   jz_object object;
   size_t length;
+  size_t capacity;
+  uint32_t hash; /* Zero until it is needed */
   char data[];
 } jz_string_object;
 
@@ -171,10 +175,12 @@ jz_value_instance(jz_value value)
   return table->slots[value.index].instance;
 }
 
+/* For values that belong to a script, whose instances can't be gone */
 static inline jz_struct_object*
 jz_value_struct(jz_value value)
 {
-  return (jz_struct_object*)jz_value_instance(value);
+  assert(jz_value_instance(value));
+  return (jz_struct_object*)jz_structs.slots[value.index].instance;
 }
 
 static inline jz_external_object*
@@ -212,11 +218,19 @@ jz_value_copy(jz_value value)
   return value;
 }
 
+/* Something else has to keep the object alive and unchanged */
+static inline jz_value
+jz_value_borrow(jz_value value)
+{
+  value.tag = JZ_TAG_BORROWED;
+  return value;
+}
+
 static inline jz_value
 jz_value_take(jz_value* value)
 {
   jz_value taken = *value;
-  value->tag = JZ_TAG_NULL;
+  *value = (jz_value){.tag = JZ_TAG_NULL};
   return taken;
 }
 
@@ -250,6 +264,16 @@ jz_value_dict(jz_value value)
   return jz_value_pointer(value);
 }
 
+static inline bool
+jz_string_equal(jz_value a, jz_value b)
+{
+  const jz_string_object* left = jz_value_string(a);
+  const jz_string_object* right = jz_value_string(b);
+  return left == right
+      || (left->length == right->length
+          && memcmp(left->data, right->data, left->length) == 0);
+}
+
 bool
 jz_string_concat(jz_value a, jz_value b, jz_value* out);
 
@@ -258,6 +282,9 @@ jz_string_concat(jz_value a, jz_value b, jz_value* out);
  * return false when they run out of memory. Stored values are taken over on
  * success only.
  */
+bool
+jz_string_append(jz_value* string, jz_value other);
+
 bool
 jz_array_new(size_t capacity, jz_value* out);
 
@@ -282,6 +309,10 @@ jz_dict_get(jz_value dict, jz_value key);
 
 bool
 jz_struct_new(const jz_struct_info* info, jz_value* out);
+
+/* Takes over the values of all fields, and leaves null in their place */
+bool
+jz_struct_make(const jz_struct_info* info, jz_value* fields, jz_value* out);
 
 bool
 jz_struct_make_unique(jz_value* value);

@@ -307,329 +307,516 @@ jz_vm_call_external(jz_vm* vm, const jz_function* function, jz_value* base)
   return true;
 }
 
-static bool
-jz_vm_push_frame(jz_vm* vm, const jz_function* function, jz_value* base)
+static inline bool
+jz_vm_has_room(const jz_vm* vm,
+               const jz_frame* frame,
+               const jz_function* function,
+               const jz_value* base)
 {
-  size_t left = JZ_VM_STACK_SIZE - (size_t)(base - vm->stack);
-  if (vm->frame_count == JZ_VM_FRAMES_MAX || function->register_count > left) {
-    jz_vm_error(vm, "Stack overflow");
-    return false;
-  }
-
-  vm->frames[vm->frame_count++] = (jz_frame){
-    .function = function,
-    .pc = function->code,
-    .base = base,
-  };
-  return true;
+  return frame < vm->frames + JZ_VM_FRAMES_MAX
+      && (ptrdiff_t)function->register_count
+           <= vm->stack + JZ_VM_STACK_SIZE - base;
 }
+
+#if defined(__GNUC__) || defined(__clang__)
+#define JZ_VM_THREADED 1
+#else
+#define JZ_VM_THREADED 0
+#endif
 
 /* On failure the frames stay as they are, for the report and the cleanup */
 static bool
-jz_vm_loop(jz_vm* vm)
+jz_vm_loop(jz_vm* vm, const jz_function* main)
 {
-  jz_frame* frame = &vm->frames[vm->frame_count - 1];
-  const jz_instruction* pc = frame->pc;
-  jz_value* regs = frame->base;
-
-#define A         regs[jz_decode_a(code)]
-#define B         regs[jz_decode_b(code)]
-#define C         regs[jz_decode_c(code)]
-#define OUT_OF_MEMORY                 \
+#if JZ_VM_THREADED
+  /* A jump per instruction is easier to predict than a shared one */
+  static const void* const labels[] = {
+#define X(name, layout) &&op_##name,
+    JZ_OPCODES(X)
+#undef X
+  };
+#define OP(name) op_##name:
+#define NEXT                          \
   do {                                \
-    jz_vm_error(vm, "Out of memory"); \
-    goto fail;                        \
+    code = *pc++;                     \
+    goto* labels[jz_decode_op(code)]; \
+  } while (0)
+#else
+#define OP(name) case JZ_OP_##name:
+#define NEXT     goto next
+#endif
+
+#define A regs[jz_decode_a(code)]
+#define B regs[jz_decode_b(code)]
+#define C regs[jz_decode_c(code)]
+#define FAIL(...)                 \
+  do {                            \
+    jz_vm_error(vm, __VA_ARGS__); \
+    goto fail;                    \
+  } while (0)
+#define OUT_OF_MEMORY FAIL("Out of memory")
+
+/* The next instruction is the jump, which this performs or skips */
+#define TEST(condition)                     \
+  do {                                      \
+    if ((condition) == jz_decode_a(code)) { \
+      pc += jz_decode_sbx(*pc);             \
+    }                                       \
+    ++pc;                                   \
+    NEXT;                                   \
   } while (0)
 
-  for (;;) {
-    const jz_instruction code = *pc++;
-    switch (jz_decode_op(code)) {
-      case JZ_OP_MOVE:
-        A = jz_value_take(&B);
-        break;
-      case JZ_OP_COPY:
-        A = jz_value_copy(B);
-        break;
-      case JZ_OP_CLEAR:
-        jz_value_clear(&A);
-        break;
-      case JZ_OP_LOAD_NULL:
-        A = (jz_value){.tag = JZ_TAG_NULL};
-        break;
-      case JZ_OP_LOAD_BOOL:
-        A = jz_vm_bool(jz_decode_b(code) != 0);
-        break;
-      case JZ_OP_LOAD_INT:
-        A = jz_vm_int(jz_decode_sbx(code));
-        break;
-      case JZ_OP_LOAD_CONST:
-        A = jz_value_copy(frame->function->constants[jz_decode_bx(code)]);
-        break;
+  const jz_function* functions = vm->program->functions;
+  jz_frame* frame = vm->frames;
+  const jz_instruction* pc = main->code;
+  jz_value* regs = vm->stack;
+  jz_instruction code;
+  *frame = (jz_frame){.function = main, .pc = pc, .base = regs};
 
-      case JZ_OP_GET_GLOBAL: {
-        jz_value value = vm->globals[jz_decode_bx(code)];
-        if (value.tag == JZ_TAG_UNSET) {
-          jz_vm_error(vm, "`%s` is used before its `let`",
-                      vm->program->global_names[jz_decode_bx(code)]);
-          goto fail;
-        }
-        A = jz_value_copy(value);
-        break;
-      }
-      case JZ_OP_SET_GLOBAL:
-        vm->globals[jz_decode_bx(code)] = jz_value_take(&A);
-        break;
+  /* clang-format off */
+#if JZ_VM_THREADED
+  NEXT;
+#else
+next:
+  code = *pc++;
+  switch (jz_decode_op(code)) {
+#endif
 
-      case JZ_OP_ADD_I32:
-        A = jz_vm_int(jz_vm_add(B.i32, C.i32));
-        break;
-      case JZ_OP_SUB_I32:
-        A = jz_vm_int(jz_vm_sub(B.i32, C.i32));
-        break;
-      case JZ_OP_MUL_I32:
-        A = jz_vm_int(jz_vm_mul(B.i32, C.i32));
-        break;
-      case JZ_OP_DIV_I32:
-      case JZ_OP_MOD_I32: {
-        int32_t lhs = B.i32;
-        int32_t rhs = C.i32;
-        bool is_div = jz_decode_op(code) == JZ_OP_DIV_I32;
-        if (rhs == 0) {
-          jz_vm_error(vm, "Division by zero");
-          goto fail;
-        }
-        if (rhs == -1) { /* INT32_MIN / -1 overflows */
-          A = jz_vm_int(is_div ? jz_vm_sub(0, lhs) : 0);
-        } else {
-          A = jz_vm_int(is_div ? lhs / rhs : lhs % rhs);
-        }
-        break;
-      }
+  OP(MOVE)
+    A = jz_value_take(&B);
+    NEXT;
+  OP(COPY)
+    A = jz_value_copy(B);
+    NEXT;
+  OP(CLEAR)
+    jz_value_clear(&A);
+    NEXT;
+  OP(LOAD_NULL)
+    A = (jz_value){.tag = JZ_TAG_NULL};
+    NEXT;
+  OP(LOAD_BOOL)
+    A = jz_vm_bool(jz_decode_b(code) != 0);
+    NEXT;
+  OP(LOAD_INT)
+    A = jz_vm_int(jz_decode_sbx(code));
+    NEXT;
+  OP(LOAD_CONST)
+    A = jz_value_copy(frame->function->constants[jz_decode_bx(code)]);
+    NEXT;
 
-      case JZ_OP_ADD_F32:
-        A = jz_vm_float(B.f32 + C.f32);
-        break;
-      case JZ_OP_SUB_F32:
-        A = jz_vm_float(B.f32 - C.f32);
-        break;
-      case JZ_OP_MUL_F32:
-        A = jz_vm_float(B.f32 * C.f32);
-        break;
-      case JZ_OP_DIV_F32:
-        A = jz_vm_float(B.f32 / C.f32);
-        break;
-      case JZ_OP_MOD_F32:
-        A = jz_vm_float(fmodf(B.f32, C.f32));
-        break;
+  OP(BORROW_CONST)
+    A = jz_value_borrow(frame->function->constants[jz_decode_bx(code)]);
+    NEXT;
 
-      case JZ_OP_ADD_STRING:
-        if (!jz_string_concat(B, C, &A)) {
-          OUT_OF_MEMORY;
-        }
-        break;
-
-      case JZ_OP_EQ_I32:
-        A = jz_vm_bool(B.i32 == C.i32);
-        break;
-      case JZ_OP_LT_I32:
-        A = jz_vm_bool(B.i32 < C.i32);
-        break;
-      case JZ_OP_LE_I32:
-        A = jz_vm_bool(B.i32 <= C.i32);
-        break;
-      case JZ_OP_EQ_F32:
-        A = jz_vm_bool(B.f32 == C.f32);
-        break;
-      case JZ_OP_LT_F32:
-        A = jz_vm_bool(B.f32 < C.f32);
-        break;
-      case JZ_OP_LE_F32:
-        A = jz_vm_bool(B.f32 <= C.f32);
-        break;
-      case JZ_OP_EQ: {
-        bool equal;
-        if (!jz_value_equal(B, C, &equal)) {
-          jz_vm_error(vm, "The values are nested too deeply to compare");
-          goto fail;
-        }
-        A = jz_vm_bool(equal);
-        break;
-      }
-
-      case JZ_OP_NEG_I32:
-        A = jz_vm_int(jz_vm_sub(0, B.i32));
-        break;
-      case JZ_OP_NEG_F32:
-        A = jz_vm_float(-B.f32);
-        break;
-      case JZ_OP_NOT:
-        A = jz_vm_bool(!B.boolean);
-        break;
-      case JZ_OP_I32_TO_F32:
-        A = jz_vm_float((float)B.i32);
-        break;
-      case JZ_OP_F32_TO_I32:
-        A = jz_vm_int(jz_vm_float_to_int(B.f32));
-        break;
-
-      case JZ_OP_JUMP:
-        pc += jz_decode_sbx(code);
-        break;
-      case JZ_OP_JUMP_FALSE:
-        if (!A.boolean) {
-          pc += jz_decode_sbx(code);
-        }
-        break;
-      case JZ_OP_JUMP_TRUE:
-        if (A.boolean) {
-          pc += jz_decode_sbx(code);
-        }
-        break;
-      case JZ_OP_JUMP_VALUE:
-        if (A.tag != JZ_TAG_NULL) {
-          pc += jz_decode_sbx(code);
-        }
-        break;
-      case JZ_OP_NEXT: {
-        jz_value* loop = &A;
-        const jz_array_object* array = jz_value_array(loop[0]);
-        if ((size_t)loop[1].i32 == array->count) {
-          pc += jz_decode_sbx(code);
-        } else {
-          loop[2] = jz_value_copy(array->items[loop[1].i32++]);
-        }
-        break;
-      }
-
-      case JZ_OP_GET_FIELD:
-        A = jz_value_copy(jz_value_struct(B)->fields[jz_decode_c(code)]);
-        break;
-      case JZ_OP_SET_FIELD: {
-        if (!jz_struct_make_unique(&A)) {
-          OUT_OF_MEMORY;
-        }
-        jz_value* field = &jz_value_struct(A)->fields[jz_decode_b(code)];
-        jz_value_clear(field);
-        *field = jz_value_take(&C);
-        break;
-      }
-      case JZ_OP_TAKE_FIELD:
-        if (!jz_struct_make_unique(&B)) {
-          OUT_OF_MEMORY;
-        }
-        A = jz_value_take(&jz_value_struct(B)->fields[jz_decode_c(code)]);
-        break;
-      case JZ_OP_GET_ITEM: {
-        const jz_array_object* array = jz_value_array(B);
-        int32_t index = C.i32;
-        if (index < 0 || (size_t)index >= array->count) {
-          jz_vm_error(vm, "The index %d is out of range, the array has %zu "
-                          "item%s",
-                      index, array->count, array->count == 1 ? "" : "s");
-          goto fail;
-        }
-        A = jz_value_copy(array->items[index]);
-        break;
-      }
-      case JZ_OP_GET_KEY: {
-        const jz_value* value = jz_dict_get(B, C);
-        A = value ? jz_value_copy(*value) : (jz_value){.tag = JZ_TAG_NULL};
-        break;
-      }
-
-      case JZ_OP_NEW_STRUCT:
-        if (!jz_struct_new(vm->program->structs[jz_decode_bx(code)], &A)) {
-          OUT_OF_MEMORY;
-        }
-        break;
-      case JZ_OP_NEW_ARRAY:
-        if (!jz_array_new(jz_decode_bx(code), &A)) {
-          OUT_OF_MEMORY;
-        }
-        break;
-      case JZ_OP_APPEND:
-        if (!jz_array_append(&A, B)) {
-          OUT_OF_MEMORY;
-        }
-        jz_value_take(&B);
-        break;
-      case JZ_OP_EXTEND:
-        if (!jz_array_extend(&A, B)) {
-          OUT_OF_MEMORY;
-        }
-        break;
-      case JZ_OP_NEW_DICT:
-        if (!jz_dict_new(&A)) {
-          OUT_OF_MEMORY;
-        }
-        break;
-      case JZ_OP_SET_KEY:
-        if (!jz_dict_set(&A, B, C)) {
-          OUT_OF_MEMORY;
-        }
-        jz_value_take(&B);
-        jz_value_take(&C);
-        break;
-      case JZ_OP_EXTEND_DICT:
-        if (!jz_dict_extend(&A, B)) {
-          OUT_OF_MEMORY;
-        }
-        break;
-
-      case JZ_OP_CALL:
-      case JZ_OP_CALL_VALUE: {
-        const jz_function* function =
-          jz_decode_op(code) == JZ_OP_CALL
-            ? &vm->program->functions[jz_decode_bx(code)]
-            : jz_value_pointer(B);
-        jz_value* base = &A;
-        if (function->external) {
-          if (!jz_vm_call_external(vm, function, base)) {
-            goto fail;
-          }
-          break;
-        }
-
-        frame->pc = pc;
-        if (!jz_vm_push_frame(vm, function, base)) {
-          goto fail;
-        }
-        ++frame;
-        pc = frame->pc;
-        regs = base;
-        break;
-      }
-      case JZ_OP_RETURN:
-      case JZ_OP_RETURN_VOID: {
-        jz_value result = {.tag = JZ_TAG_NULL};
-        if (jz_decode_op(code) == JZ_OP_RETURN) {
-          result = jz_value_take(&A);
-        }
-        if (frame->function->owns_objects) {
-          for (size_t i = 0; i < frame->function->register_count; ++i) {
-            jz_value_clear(&regs[i]);
-          }
-        }
-        regs[0] = result;
-        if (--vm->frame_count == 0) {
-          return true;
-        }
-        --frame;
-        pc = frame->pc;
-        regs = frame->base;
-        break;
-      }
+  OP(GET_GLOBAL) {
+    jz_value value = vm->globals[jz_decode_bx(code)];
+    if (value.tag == JZ_TAG_UNSET) {
+      goto unset;
     }
+    A = jz_value_copy(value);
+    NEXT;
   }
+  OP(BORROW_GLOBAL) {
+    jz_value value = vm->globals[jz_decode_bx(code)];
+    if (value.tag == JZ_TAG_UNSET) {
+      goto unset;
+    }
+    A = jz_value_borrow(value);
+    NEXT;
+  }
+  OP(SET_GLOBAL)
+    vm->globals[jz_decode_bx(code)] = jz_value_take(&A);
+    NEXT;
+
+  OP(ADD_I32)
+    A = jz_vm_int(jz_vm_add(B.i32, C.i32));
+    NEXT;
+  OP(SUB_I32)
+    A = jz_vm_int(jz_vm_sub(B.i32, C.i32));
+    NEXT;
+  OP(MUL_I32)
+    A = jz_vm_int(jz_vm_mul(B.i32, C.i32));
+    NEXT;
+  OP(DIV_I32) {
+    int32_t rhs = C.i32;
+    if (rhs == 0) {
+      FAIL("Division by zero");
+    }
+    /* INT32_MIN / -1 overflows */
+    A = jz_vm_int(rhs == -1 ? jz_vm_sub(0, B.i32) : B.i32 / rhs);
+    NEXT;
+  }
+  OP(MOD_I32) {
+    int32_t rhs = C.i32;
+    if (rhs == 0) {
+      FAIL("Division by zero");
+    }
+    A = jz_vm_int(rhs == -1 ? 0 : B.i32 % rhs);
+    NEXT;
+  }
+  OP(ADD_INT)
+    A = jz_vm_int(jz_vm_add(B.i32, jz_decode_sc(code)));
+    NEXT;
+  OP(MUL_INT)
+    A = jz_vm_int(jz_vm_mul(B.i32, jz_decode_sc(code)));
+    NEXT;
+  OP(DIV_INT)
+    A = jz_vm_int(B.i32 / jz_decode_sc(code));
+    NEXT;
+  OP(MOD_INT)
+    A = jz_vm_int(B.i32 % jz_decode_sc(code));
+    NEXT;
+
+  OP(ADD_F32)
+    A = jz_vm_float(B.f32 + C.f32);
+    NEXT;
+  OP(SUB_F32)
+    A = jz_vm_float(B.f32 - C.f32);
+    NEXT;
+  OP(MUL_F32)
+    A = jz_vm_float(B.f32 * C.f32);
+    NEXT;
+  OP(DIV_F32)
+    A = jz_vm_float(B.f32 / C.f32);
+    NEXT;
+  OP(MOD_F32)
+    A = jz_vm_float(fmodf(B.f32, C.f32));
+    NEXT;
+  OP(ADD_CONST)
+    A = jz_vm_float(B.f32
+                    + frame->function->constants[jz_decode_c(code)].f32);
+    NEXT;
+  OP(MUL_CONST)
+    A = jz_vm_float(B.f32
+                    * frame->function->constants[jz_decode_c(code)].f32);
+    NEXT;
+
+  OP(ADD_STRING)
+    if (!jz_string_concat(B, C, &A)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  OP(APPEND_STRING)
+    if (!jz_string_append(&A, B)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+
+  OP(EQ_I32)
+    A = jz_vm_bool(B.i32 == C.i32);
+    NEXT;
+  OP(LT_I32)
+    A = jz_vm_bool(B.i32 < C.i32);
+    NEXT;
+  OP(LE_I32)
+    A = jz_vm_bool(B.i32 <= C.i32);
+    NEXT;
+  OP(EQ_F32)
+    A = jz_vm_bool(B.f32 == C.f32);
+    NEXT;
+  OP(LT_F32)
+    A = jz_vm_bool(B.f32 < C.f32);
+    NEXT;
+  OP(LE_F32)
+    A = jz_vm_bool(B.f32 <= C.f32);
+    NEXT;
+  OP(EQ_STRING)
+    A = jz_vm_bool(jz_string_equal(B, C));
+    NEXT;
+  OP(EQ_SAME)
+    A = jz_vm_bool(jz_value_same(B, C));
+    NEXT;
+  OP(EQ) {
+    bool equal;
+    if (!jz_value_equal(B, C, &equal)) {
+      FAIL("The values are nested too deeply to compare");
+    }
+    A = jz_vm_bool(equal);
+    NEXT;
+  }
+
+  OP(NEG_I32)
+    A = jz_vm_int(jz_vm_sub(0, B.i32));
+    NEXT;
+  OP(NEG_F32)
+    A = jz_vm_float(-B.f32);
+    NEXT;
+  OP(NOT)
+    A = jz_vm_bool(!B.boolean);
+    NEXT;
+  OP(I32_TO_F32)
+    A = jz_vm_float((float)B.i32);
+    NEXT;
+  OP(F32_TO_I32)
+    A = jz_vm_int(jz_vm_float_to_int(B.f32));
+    NEXT;
+
+  OP(JUMP)
+    pc += jz_decode_sbx(code);
+    NEXT;
+  OP(JUMP_FALSE)
+    if (!A.boolean) {
+      pc += jz_decode_sbx(code);
+    }
+    NEXT;
+  OP(JUMP_TRUE)
+    if (A.boolean) {
+      pc += jz_decode_sbx(code);
+    }
+    NEXT;
+  OP(JUMP_VALUE)
+    if (A.tag != JZ_TAG_NULL) {
+      pc += jz_decode_sbx(code);
+    }
+    NEXT;
+
+  OP(TEST_EQ_I32)
+    TEST(B.i32 == C.i32);
+  OP(TEST_LT_I32)
+    TEST(B.i32 < C.i32);
+  OP(TEST_LE_I32)
+    TEST(B.i32 <= C.i32);
+  OP(TEST_EQ_INT)
+    TEST(B.i32 == jz_decode_sc(code));
+  OP(TEST_LT_INT)
+    TEST(B.i32 < jz_decode_sc(code));
+  OP(TEST_LE_INT)
+    TEST(B.i32 <= jz_decode_sc(code));
+  OP(TEST_EQ_F32)
+    TEST(B.f32 == C.f32);
+  OP(TEST_LT_F32)
+    TEST(B.f32 < C.f32);
+  OP(TEST_LE_F32)
+    TEST(B.f32 <= C.f32);
+
+  OP(NEXT) {
+    jz_value* loop = &A;
+    const jz_array_object* array = jz_value_array(loop[0]);
+    if ((size_t)loop[1].i32 == array->count) {
+      pc += jz_decode_sbx(code);
+    } else {
+      loop[2] = jz_value_copy(array->items[loop[1].i32++]);
+    }
+    NEXT;
+  }
+  OP(LOOP) {
+    jz_value* loop = &A;
+    const jz_array_object* array = jz_value_array(loop[0]);
+    if ((size_t)loop[1].i32 != array->count) {
+      loop[2] = jz_value_copy(array->items[loop[1].i32++]);
+      pc += jz_decode_sbx(code);
+    }
+    NEXT;
+  }
+
+  OP(GET_FIELD)
+    A = jz_value_copy(jz_value_struct(B)->fields[jz_decode_c(code)]);
+    NEXT;
+  OP(BORROW_FIELD)
+    A = jz_value_borrow(jz_value_struct(B)->fields[jz_decode_c(code)]);
+    NEXT;
+  OP(SET_FIELD) {
+    jz_struct_object* object = jz_value_struct(A);
+    if (object->base.object.count > 1) {
+      if (!jz_struct_make_unique(&A)) {
+        OUT_OF_MEMORY;
+      }
+      object = jz_value_struct(A);
+    }
+    jz_value* field = &object->fields[jz_decode_b(code)];
+    jz_value_clear(field);
+    *field = jz_value_take(&C);
+    NEXT;
+  }
+  OP(TAKE_FIELD)
+    if (!jz_struct_make_unique(&B)) {
+      OUT_OF_MEMORY;
+    }
+    A = jz_value_take(&jz_value_struct(B)->fields[jz_decode_c(code)]);
+    NEXT;
+  OP(GET_ITEM) {
+    const jz_array_object* array = jz_value_array(B);
+    int32_t index = C.i32;
+    if (index < 0 || (size_t)index >= array->count) {
+      goto out_of_range;
+    }
+    A = jz_value_copy(array->items[index]);
+    NEXT;
+  }
+  OP(BORROW_ITEM) {
+    const jz_array_object* array = jz_value_array(B);
+    int32_t index = C.i32;
+    if (index < 0 || (size_t)index >= array->count) {
+      goto out_of_range;
+    }
+    A = jz_value_borrow(array->items[index]);
+    NEXT;
+  }
+  OP(GET_KEY) {
+    const jz_value* value = jz_dict_get(B, C);
+    A = value ? jz_value_copy(*value) : (jz_value){.tag = JZ_TAG_NULL};
+    NEXT;
+  }
+
+  OP(GET_CONST_KEY) {
+    const jz_value* value =
+      jz_dict_get(B, frame->function->constants[jz_decode_c(code)]);
+    A = value ? jz_value_copy(*value) : (jz_value){.tag = JZ_TAG_NULL};
+    NEXT;
+  }
+
+  OP(NEW_STRUCT)
+    if (!jz_struct_new(vm->program->structs[jz_decode_bx(code)], &A)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  OP(MAKE_STRUCT) {
+    jz_value* fields = &A + 1;
+    if (!jz_struct_make(vm->program->structs[jz_decode_bx(code)], fields,
+                        &A)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  }
+  OP(NEW_ARRAY)
+    if (!jz_array_new(jz_decode_bx(code), &A)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  OP(APPEND) {
+    jz_array_object* array = jz_value_array(A);
+    if (array->object.count == 1 && array->count < array->capacity) {
+      array->items[array->count++] = jz_value_take(&B);
+      NEXT;
+    }
+    if (!jz_array_append(&A, B)) {
+      OUT_OF_MEMORY;
+    }
+    jz_value_take(&B);
+    NEXT;
+  }
+  OP(EXTEND)
+    if (!jz_array_extend(&A, B)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  OP(NEW_DICT)
+    if (!jz_dict_new(&A)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  OP(SET_KEY)
+    if (!jz_dict_set(&A, B, C)) {
+      OUT_OF_MEMORY;
+    }
+    jz_value_take(&B);
+    jz_value_take(&C);
+    NEXT;
+  OP(EXTEND_DICT)
+    if (!jz_dict_extend(&A, B)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+
+  {
+    const jz_function* function;
+    jz_value* base;
+  OP(CALL)
+    function = &functions[jz_decode_bx(code)];
+    base = &A;
+  call:
+    frame->pc = pc;
+    if (!jz_vm_has_room(vm, frame + 1, function, base)) {
+      FAIL("Stack overflow");
+    }
+    ++frame;
+    frame->function = function;
+    frame->base = base;
+    pc = function->code;
+    regs = base;
+    NEXT;
+  OP(CALL_VALUE)
+    function = jz_value_pointer(B);
+    base = &A;
+    if (!function->external) {
+      goto call;
+    }
+    if (!jz_vm_call_external(vm, function, base)) {
+      goto fail;
+    }
+    NEXT;
+  OP(TAIL_CALL)
+    function = &functions[jz_decode_bx(code)];
+    base = &A;
+  tail_call:
+    if (!jz_vm_has_room(vm, frame, function, regs)) {
+      FAIL("Stack overflow");
+    }
+    for (size_t i = 0; i < function->param_count; ++i) {
+      regs[i] = jz_value_take(&base[i]);
+    }
+    frame->function = function;
+    pc = function->code;
+    NEXT;
+  OP(TAIL_CALL_VALUE)
+    function = jz_value_pointer(B);
+    base = &A;
+    if (!function->external) {
+      goto tail_call;
+    }
+    if (!jz_vm_call_external(vm, function, base)) {
+      goto fail;
+    }
+    NEXT;
+  }
+  OP(CALL_EXTERNAL)
+    if (!jz_vm_call_external(vm, &functions[jz_decode_bx(code)], &A)) {
+      goto fail;
+    }
+    NEXT;
+  OP(RETURN)
+    regs[0] = jz_value_take(&A);
+    goto leave;
+  OP(RETURN_VOID)
+    regs[0] = (jz_value){.tag = JZ_TAG_NULL};
+  leave:
+    if (frame == vm->frames) {
+      return true;
+    }
+    --frame;
+    pc = frame->pc;
+    regs = frame->base;
+    NEXT;
+
+#if !JZ_VM_THREADED
+  }
+#endif
+
+unset:
+  jz_vm_error(vm, "`%s` is used before its `let`",
+              vm->program->global_names[jz_decode_bx(code)]);
+  goto fail;
+
+out_of_range: {
+  size_t count = jz_value_array(B)->count;
+  jz_vm_error(vm, "The index %d is out of range, the array has %zu item%s",
+              C.i32, count, count == 1 ? "" : "s");
+}
 
 fail:
   frame->pc = pc;
+  vm->frame_count = (size_t)(frame - vm->frames) + 1;
   return false;
+/* clang-format on */
 
+#undef OP
+#undef NEXT
 #undef A
 #undef B
 #undef C
+#undef FAIL
 #undef OUT_OF_MEMORY
+#undef TEST
 }
 
 static void
@@ -666,9 +853,7 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
     }
 
     vm->program = program;
-    vm->frame_count = 0;
-    ok = jz_vm_push_frame(vm, &program->functions[program->main], vm->stack)
-      && jz_vm_loop(vm);
+    ok = jz_vm_loop(vm, &program->functions[program->main]);
     if (!ok) {
       jz_vm_report(vm);
       const jz_frame* last = &vm->frames[vm->frame_count - 1];

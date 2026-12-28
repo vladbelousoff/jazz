@@ -30,6 +30,12 @@ ctest --test-dir build -C Debug
 Then run `jazz file.jz`. Add `--ast` or `--bytecode` to print the syntax tree or
 the instructions instead.
 
+To see what a change does to the speed, compare two release builds:
+
+```sh
+python3 bench/compare.py old/jazz new/jazz
+```
+
 ## Embedding
 
 ```cmake

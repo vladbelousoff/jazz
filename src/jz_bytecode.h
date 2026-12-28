@@ -11,68 +11,108 @@
 
 /*
  * Instructions are 32 bits wide: the opcode, then A, B and C with 8 bits each.
- * Bx joins B and C, sBx is the same but signed. R is a register, K a constant
- * and G a global. Jumps are relative to the next instruction.
+ * Bx joins B and C. sBx and sC are the same as Bx and C, but signed. R is a
+ * register, K a constant and G a global. Jumps are relative to the next
+ * instruction.
  *
  * A register that is not in use never holds an object. That is why most
- * instructions can overwrite A without looking at it.
+ * instructions can overwrite A without looking at it. A borrowed object isn't
+ * counted, and has a tag that keeps it from being released. Only instructions
+ * that know the type without the tag can read it.
+ *
+ * Every opcode comes with the layout that prints it.
  */
+#define JZ_OPCODES(X)                                                          \
+  X(MOVE, AB) /* R[A] = R[B], leaves null in R[B] */                           \
+  X(COPY, AB)                                                                  \
+  X(CLEAR, A)                                                                  \
+  X(LOAD_NULL, A)                                                              \
+  X(LOAD_BOOL, INT)                                                            \
+  X(LOAD_INT, INT)                                                             \
+  X(LOAD_CONST, CONST)                                                         \
+  X(BORROW_CONST, CONST)                                                       \
+  X(GET_GLOBAL, GLOBAL)                                                        \
+  X(BORROW_GLOBAL, GLOBAL)                                                     \
+  X(SET_GLOBAL, GLOBAL) /* G[Bx] = R[A], moves */                              \
+  X(ADD_I32, ABC)                                                              \
+  X(SUB_I32, ABC)                                                              \
+  X(MUL_I32, ABC)                                                              \
+  X(DIV_I32, ABC)                                                              \
+  X(MOD_I32, ABC)                                                              \
+  X(ADD_INT, ABS) /* R[A] = R[B] + sC */                                       \
+  X(MUL_INT, ABS)                                                              \
+  X(DIV_INT, ABS) /* Only for a positive sC */                                 \
+  X(MOD_INT, ABS)                                                              \
+  X(ADD_F32, ABC)                                                              \
+  X(SUB_F32, ABC)                                                              \
+  X(MUL_F32, ABC)                                                              \
+  X(DIV_F32, ABC)                                                              \
+  X(MOD_F32, ABC)                                                              \
+  X(ADD_CONST, ABK) /* R[A] = R[B] + K[C], for floats */                       \
+  X(MUL_CONST, ABK)                                                            \
+  X(ADD_STRING, ABC)                                                           \
+  X(APPEND_STRING, AB) /* R[A] = R[A] + R[B], in place if possible */          \
+  X(EQ_I32, ABC)                                                               \
+  X(LT_I32, ABC)                                                               \
+  X(LE_I32, ABC)                                                               \
+  X(EQ_F32, ABC)                                                               \
+  X(LT_F32, ABC)                                                               \
+  X(LE_F32, ABC)                                                               \
+  X(EQ_STRING, ABC)                                                            \
+  X(EQ_SAME, ABC) /* For enums and functions */                                \
+  X(EQ, ABC)                                                                   \
+  X(NEG_I32, AB)                                                               \
+  X(NEG_F32, AB)                                                               \
+  X(NOT, AB)                                                                   \
+  X(I32_TO_F32, AB)                                                            \
+  X(F32_TO_I32, AB)                                                            \
+  X(JUMP, JUMP)                                                                \
+  X(JUMP_FALSE, TEST)                                                          \
+  X(JUMP_TRUE, TEST)                                                           \
+  X(JUMP_VALUE, TEST) /* Jumps by sBx unless R[A] is null */                   \
+  X(TEST_EQ_I32, ABC) /* Skips the next jump unless (R[B] == R[C]) == A */     \
+  X(TEST_LT_I32, ABC)                                                          \
+  X(TEST_LE_I32, ABC)                                                          \
+  X(TEST_EQ_INT, ABS) /* The same with sC instead of R[C] */                   \
+  X(TEST_LT_INT, ABS)                                                          \
+  X(TEST_LE_INT, ABS)                                                          \
+  X(TEST_EQ_F32, ABC)                                                          \
+  X(TEST_LT_F32, ABC)                                                          \
+  X(TEST_LE_F32, ABC)                                                          \
+  X(NEXT, TEST) /* R[A+2] = R[A][R[A+1]++], or jumps by sBx at the end */      \
+  X(LOOP, TEST) /* The same, but jumps by sBx unless at the end */             \
+  X(GET_FIELD, GET_FIELD)                                                      \
+  X(BORROW_FIELD, GET_FIELD)                                                   \
+  X(SET_FIELD, SET_FIELD)  /* R[A].fields[B] = R[C], moves */                  \
+  X(TAKE_FIELD, GET_FIELD) /* R[A] = R[B].fields[C], moves */                  \
+  X(GET_ITEM, ABC)                                                             \
+  X(BORROW_ITEM, ABC)                                                          \
+  X(GET_KEY, ABC) /* R[A] = R[B][R[C]] or null, for dictionaries */            \
+  X(GET_CONST_KEY, ABK)                                                        \
+  X(NEW_STRUCT, STRUCT)  /* R[A] = a struct of type Bx without its fields */   \
+  X(MAKE_STRUCT, STRUCT) /* R[A] = Bx { R[A+1], R[A+2], ... }, moves */        \
+  X(NEW_ARRAY, INT)                                                            \
+  X(APPEND, AB) /* R[A] = [..R[A], R[B]], moves */                             \
+  X(EXTEND, AB)                                                                \
+  X(NEW_DICT, A)                                                               \
+  X(SET_KEY, ABC) /* R[A] = [..R[A], R[B]: R[C]], moves */                     \
+  X(EXTEND_DICT, AB)                                                           \
+  X(CALL, FUNCTION) /* R[A] = functions[Bx](R[A], R[A+1], ...), moves */       \
+  X(CALL_EXTERNAL, FUNCTION)                                                   \
+  X(CALL_VALUE, AB)      /* R[A] = R[B](R[A], R[A+1], ...), moves */           \
+  X(TAIL_CALL, FUNCTION) /* The same, but the result is returned */            \
+  X(TAIL_CALL_VALUE, AB) /* Externals continue with the next one */            \
+  X(RETURN, A)           /* Moves. Nothing else in the frame owns an object */ \
+  X(RETURN_VOID, NONE)
+
+/* clang-format off */
 typedef enum
 {
-  JZ_OP_MOVE, /* R[A] = R[B], leaves null in R[B] */
-  JZ_OP_COPY,
-  JZ_OP_CLEAR,
-  JZ_OP_LOAD_NULL,
-  JZ_OP_LOAD_BOOL,
-  JZ_OP_LOAD_INT,
-  JZ_OP_LOAD_CONST,
-  JZ_OP_GET_GLOBAL,
-  JZ_OP_SET_GLOBAL, /* G[Bx] = R[A], moves */
-  JZ_OP_ADD_I32,
-  JZ_OP_SUB_I32,
-  JZ_OP_MUL_I32,
-  JZ_OP_DIV_I32,
-  JZ_OP_MOD_I32,
-  JZ_OP_ADD_F32,
-  JZ_OP_SUB_F32,
-  JZ_OP_MUL_F32,
-  JZ_OP_DIV_F32,
-  JZ_OP_MOD_F32,
-  JZ_OP_ADD_STRING,
-  JZ_OP_EQ_I32,
-  JZ_OP_LT_I32,
-  JZ_OP_LE_I32,
-  JZ_OP_EQ_F32,
-  JZ_OP_LT_F32,
-  JZ_OP_LE_F32,
-  JZ_OP_EQ,
-  JZ_OP_NEG_I32,
-  JZ_OP_NEG_F32,
-  JZ_OP_NOT,
-  JZ_OP_I32_TO_F32,
-  JZ_OP_F32_TO_I32,
-  JZ_OP_JUMP,
-  JZ_OP_JUMP_FALSE,
-  JZ_OP_JUMP_TRUE,
-  JZ_OP_JUMP_VALUE, /* Jumps by sBx unless R[A] is null */
-  JZ_OP_NEXT,       /* R[A+2] = R[A][R[A+1]++], or jumps by sBx at the end */
-  JZ_OP_GET_FIELD,
-  JZ_OP_SET_FIELD,  /* R[A].fields[B] = R[C], moves */
-  JZ_OP_TAKE_FIELD, /* R[A] = R[B].fields[C], moves */
-  JZ_OP_GET_ITEM,
-  JZ_OP_GET_KEY,    /* R[A] = R[B][R[C]] or null, for dictionaries */
-  JZ_OP_NEW_STRUCT, /* R[A] = a struct of type Bx without its fields */
-  JZ_OP_NEW_ARRAY,
-  JZ_OP_APPEND, /* R[A] = [..R[A], R[B]], moves */
-  JZ_OP_EXTEND,
-  JZ_OP_NEW_DICT,
-  JZ_OP_SET_KEY, /* R[A] = [..R[A], R[B]: R[C]], moves */
-  JZ_OP_EXTEND_DICT,
-  JZ_OP_CALL,       /* R[A] = functions[Bx](R[A], R[A+1], ...), moves */
-  JZ_OP_CALL_VALUE, /* R[A] = R[B](R[A], R[A+1], ...), moves */
-  JZ_OP_RETURN,
-  JZ_OP_RETURN_VOID,
+#define X(name, layout) JZ_OP_##name,
+  JZ_OPCODES(X)
+#undef X
 } jz_opcode;
+/* clang-format on */
 
 typedef uint32_t jz_instruction;
 
@@ -115,6 +155,12 @@ jz_decode_c(jz_instruction instruction)
   return instruction >> 24;
 }
 
+static inline int
+jz_decode_sc(jz_instruction instruction)
+{
+  return (int8_t)(uint8_t)(instruction >> 24);
+}
+
 static inline unsigned
 jz_decode_bx(jz_instruction instruction)
 {
@@ -133,7 +179,6 @@ typedef struct
   const char* file; /* NULL for the script itself */
   const jz_type* type;
   bool external;
-  bool owns_objects;
   size_t param_count;
   size_t register_count;
   jz_instruction* code;

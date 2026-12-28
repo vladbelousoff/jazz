@@ -191,6 +191,8 @@ jz_string_new(size_t length, jz_value* out)
   jz_string_object* string = jz_object_new(size, JZ_TAG_STRING, out);
   if (string) {
     string->length = length;
+    string->capacity = length;
+    string->hash = 0;
     string->data[length] = 0;
   }
 
@@ -227,6 +229,44 @@ jz_string_concat(jz_value a, jz_value b, jz_value* out)
 
   memcpy(string->data, lhs->data, lhs->length);
   memcpy(string->data + lhs->length, rhs->data, rhs->length);
+  return true;
+}
+
+bool
+jz_string_append(jz_value* value, jz_value other)
+{
+  jz_string_object* string = jz_value_string(*value);
+  const jz_string_object* tail = jz_value_string(other);
+  if (string->object.count > 1) {
+    jz_value joined;
+    if (!jz_string_concat(*value, other, &joined)) {
+      return false;
+    }
+    jz_value_clear(value);
+    *value = joined;
+    return true;
+  }
+
+  size_t limit = SIZE_MAX - sizeof(jz_string_object) - 1;
+  if (tail->length > limit - string->length) {
+    return false;
+  }
+
+  size_t length = string->length + tail->length;
+  if (length > string->capacity) {
+    size_t capacity = length <= limit / 2 ? length + length / 2 : length;
+    string = jz_realloc(string, sizeof(jz_string_object) + capacity + 1);
+    if (!string) {
+      return false;
+    }
+    string->capacity = capacity;
+    *value = jz_value_from_pointer(JZ_TAG_STRING, string);
+  }
+
+  memcpy(string->data + string->length, tail->data, tail->length);
+  string->length = length;
+  string->hash = 0;
+  string->data[length] = 0;
   return true;
 }
 
@@ -338,11 +378,15 @@ static uint32_t
 jz_value_hash(jz_value key)
 {
   if (key.tag == JZ_TAG_STRING) {
-    const jz_string_object* string = jz_value_string(key);
+    jz_string_object* string = jz_value_string(key);
+    if (string->hash) {
+      return string->hash;
+    }
     uint32_t hash = 2166136261u;
     for (size_t i = 0; i < string->length; ++i) {
       hash = (hash ^ (unsigned char)string->data[i]) * 16777619u;
     }
+    string->hash = hash;
     return hash;
   }
 
@@ -357,13 +401,8 @@ static bool
 jz_key_equal(jz_value a, jz_value b)
 {
   switch (a.tag) {
-    case JZ_TAG_STRING: {
-      const jz_string_object* left = jz_value_string(a);
-      const jz_string_object* right = jz_value_string(b);
-      return left == right
-          || (left->length == right->length
-              && memcmp(left->data, right->data, left->length) == 0);
-    }
+    case JZ_TAG_STRING:
+      return jz_string_equal(a, b);
     case JZ_TAG_ENUM:
       return jz_value_same(a, b);
     case JZ_TAG_BOOL:
@@ -452,6 +491,39 @@ jz_dict_new(jz_value* out)
 }
 
 static bool
+jz_dict_copy(const jz_dict_object* dict, jz_value* out)
+{
+  jz_value value;
+  if (!jz_dict_new(&value)) {
+    return false;
+  }
+
+  if (dict->count > 0) {
+    jz_dict_object* copy = jz_value_dict(value);
+    copy->entries = jz_malloc(dict->capacity * sizeof(*copy->entries));
+    copy->slots = jz_malloc(dict->slot_count * sizeof(*copy->slots));
+    if (!copy->entries || !copy->slots) {
+      jz_value_clear(&value);
+      return false;
+    }
+
+    copy->capacity = dict->capacity;
+    copy->slot_count = dict->slot_count;
+    memcpy(copy->slots, dict->slots, dict->slot_count * sizeof(*copy->slots));
+    memcpy(copy->entries, dict->entries,
+           dict->count * sizeof(*copy->entries));
+    for (size_t i = 0; i < dict->count; ++i) {
+      jz_value_copy(dict->entries[i].key);
+      jz_value_copy(dict->entries[i].value);
+    }
+    copy->count = dict->count;
+  }
+
+  *out = value;
+  return true;
+}
+
+static bool
 jz_dict_make_unique(jz_value* value)
 {
   const jz_dict_object* dict = jz_value_dict(*value);
@@ -460,12 +532,7 @@ jz_dict_make_unique(jz_value* value)
   }
 
   jz_value copy;
-  if (!jz_dict_new(&copy)) {
-    return false;
-  }
-
-  if (!jz_dict_extend(&copy, *value)) {
-    jz_value_clear(&copy);
+  if (!jz_dict_copy(dict, &copy)) {
     return false;
   }
 
@@ -546,6 +613,23 @@ jz_struct_new(const jz_struct_info* info, jz_value* out)
 
   for (size_t i = 0; i < info->field_count; ++i) {
     instance->fields[i] = (jz_value){.tag = JZ_TAG_UNSET};
+  }
+
+  return true;
+}
+
+bool
+jz_struct_make(const jz_struct_info* info, jz_value* fields, jz_value* out)
+{
+  size_t size = info->field_count * sizeof(jz_value);
+  jz_struct_object* instance =
+    jz_instance_new(sizeof(jz_struct_object) + size, info, out);
+  if (!instance) {
+    return false;
+  }
+
+  for (size_t i = 0; i < info->field_count; ++i) {
+    instance->fields[i] = jz_value_take(&fields[i]);
   }
 
   return true;
@@ -748,10 +832,11 @@ jz_value_fits(jz_value value, const jz_type* type)
       if (value.tag != JZ_TAG_STRUCT) {
         return false;
       }
-      const jz_struct_object* instance = jz_value_struct(value);
-      if (!instance || instance->base.info != type->struct_info) {
+      const jz_instance* base = jz_value_instance(value);
+      if (!base || base->info != type->struct_info) {
         return false;
       }
+      const jz_struct_object* instance = (const jz_struct_object*)base;
       /* The types of the fields were checked when they were set */
       for (size_t i = 0; i < type->struct_info->field_count; ++i) {
         if (instance->fields[i].tag == JZ_TAG_UNSET) {

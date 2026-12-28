@@ -1,0 +1,55 @@
+// Struct updates, methods and float math, like a game simulation
+struct Vec2 {
+  x: float,
+  y: float,
+}
+
+struct Vec2 impl {
+  add(other: Vec2) -> Vec2 {
+    return Vec2 { x: self.x + other.x, y: self.y + other.y };
+  }
+
+  scale(factor: float) -> Vec2 {
+    return Vec2 { x: self.x * factor, y: self.y * factor };
+  }
+}
+
+struct Particle {
+  position: Vec2,
+  velocity: Vec2,
+  bounces: int = 0,
+}
+
+step(p: Particle, dt: float) -> Particle {
+  let moved = Particle {
+    ..p,
+    position: p.position.add(p.velocity.scale(dt)),
+  };
+  if moved.position.y < 0.0 {
+    return Particle {
+      ..moved,
+      position.y: -moved.position.y,
+      velocity.y: -moved.velocity.y * 0.9,
+      bounces: moved.bounces + 1,
+    };
+  }
+  return Particle { ..moved, velocity.y: moved.velocity.y - 9.8 * dt };
+}
+
+simulate(p: Particle, steps: int) -> Particle {
+  if steps == 0 {
+    return p;
+  }
+  return simulate(step(p, 0.01), steps - 1);
+}
+
+let start = Particle {
+  position: Vec2 { x: 0.0, y: 10.0 },
+  velocity: Vec2 { x: 1.0, y: 0.0 },
+};
+for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] {
+  let end = simulate(start, 50000);
+  if i == 20 {
+    println(end);
+  }
+}
