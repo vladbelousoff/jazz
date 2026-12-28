@@ -1,0 +1,384 @@
+/* Uses jz.hpp without exceptions and RTTI */
+#include "jz.hpp"
+
+#include <cstdio>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#if defined(__cpp_exceptions) || defined(__cpp_rtti)
+#error "This test has to be built without exceptions and RTTI"
+#endif
+
+struct vec2
+{
+  float x;
+  float y;
+};
+
+struct player
+{
+  std::string name;
+  vec2 position;
+  std::vector<int32_t> scores;
+  std::optional<std::string> target;
+  bool alive;
+};
+
+/* Declares a field that the script doesn't have */
+struct outdated
+{
+  int32_t hp;
+  int32_t mana;
+};
+
+class texture
+{
+public:
+  explicit texture(std::string path) : path_(std::move(path)) { ++live; }
+
+  ~texture() { --live; }
+
+  texture(const texture&) = delete;
+  texture&
+  operator=(const texture&) = delete;
+
+  const std::string&
+  path() const { return path_; }
+
+  void
+  resize(int32_t new_width) noexcept { width = new_width; }
+
+  static inline int live = 0;
+  int32_t width = 64;
+
+private:
+  std::string path_;
+};
+
+struct sound
+{
+  int plays = 0;
+};
+
+template <>
+inline constexpr auto jz::type_of<vec2> =
+  jz::as_struct("Vec2", jz::field("x", &vec2::x), jz::field("y", &vec2::y));
+
+template <>
+inline constexpr auto jz::type_of<player> = jz::as_struct(
+  "Player", jz::field("name", &player::name),
+  jz::field("position", &player::position),
+  jz::field("scores", &player::scores), jz::field("target", &player::target),
+  jz::field("alive", &player::alive));
+
+template <>
+inline constexpr auto jz::type_of<outdated> = jz::as_struct(
+  "Old", jz::field("hp", &outdated::hp), jz::field("mana", &outdated::mana));
+
+template <>
+inline constexpr auto jz::type_of<texture> = jz::as_handle("Texture");
+
+template <>
+inline constexpr auto jz::type_of<sound> = jz::as_handle("Sound");
+
+static_assert(jz::readable<player> && jz::writable<player>);
+static_assert(jz::readable<const texture*> && !jz::writable<const texture*>);
+static_assert(jz::writable<std::vector<std::unique_ptr<texture>>>);
+static_assert(!jz::readable<std::unique_ptr<texture>>);
+static_assert(!jz::readable<texture> && !jz::readable<char>);
+
+static int failures = 0;
+
+static void
+check(bool ok, const char* what)
+{
+  if (!ok) {
+    std::fprintf(stderr, "Failed: %s\n", what);
+    ++failures;
+  }
+}
+
+static int32_t
+add(int32_t a, int32_t b)
+{
+  return a + b;
+}
+
+static void
+check_functions(jz::vm& vm)
+{
+  int32_t score = 0;
+  std::string log;
+  check(vm.bind("add", add)
+          && vm.bind("addScore", [&score](int32_t points) -> jz::result<int32_t> {
+               if (points < 0) {
+                 return jz::error("Can't add " + std::to_string(points));
+               }
+               return score += points;
+             })
+          && vm.bind("log", [&](std::string_view text) { log += text; })
+          && vm.bind("count", [n = 0]() mutable noexcept { return ++n; })
+          && vm.bind("check", [](bool ok) -> jz::result<void> {
+               if (!ok) {
+                 return jz::error("The check failed");
+               }
+               return {};
+             }),
+        "functions are bound");
+
+  const std::string declarations =
+    "external add(a: int, b: int) -> int;\n"
+    "external addScore(points: int) -> int;\n"
+    "external log(text: string);\n"
+    "external count() -> int;\n"
+    "external check(ok: bool);\n";
+  check(vm.exec(declarations + "check(add(b: 1, a: 2) == 3);\n"
+                               "check(addScore(10) == 10);\n"
+                               "log(\"a\");\n"
+                               "log(\"é\");\n"
+                               "count();\n"
+                               "check(count() == 2);\n"),
+        "functions are called");
+  check(score == 10 && log == "aé", "captures are changed");
+  check(!vm.exec(declarations + "addScore(-1);"), "errors stop the script");
+  check(!vm.exec(declarations + "check(false);"), "void results can fail");
+  check(!vm.exec("external add(a: int) -> int; add(1);"),
+        "the number of arguments is checked");
+  check(!vm.exec("external add(a: int, b: float) -> int; add(1, 1.0);"),
+        "the types of arguments are checked");
+
+  auto counter = std::make_shared<int>(0);
+  check(vm.bind("log", [counter](const std::string&) { ++*counter; }),
+        "a function is replaced");
+  check(vm.exec(declarations + "log(\"a\");"), "the new function is called");
+  check(*counter == 1 && counter.use_count() == 2, "the vm owns the capture");
+  check(vm.bind("log", [](std::string&&) {}) && counter.use_count() == 1,
+        "the old function is destroyed");
+}
+
+static void
+check_values(jz::vm& vm)
+{
+  check(vm.bind("small", [](uint8_t number) { return number; })
+          && vm.bind("big", [] { return int64_t(1) << 40; })
+          && vm.bind("half", [](double number) { return number / 2; })
+          && vm.bind("literal", [] { return "text"; })
+          && vm.bind("empty", [] { return std::string_view(); })
+          && vm.bind("maybe",
+                     [](std::optional<int32_t> number) -> std::optional<int32_t> {
+                       return number ? std::optional(*number + 1) : std::nullopt;
+                     })
+          && vm.bind("invert",
+                     [](std::vector<bool> flags) {
+                       flags.flip();
+                       return flags;
+                     })
+          && vm.bind("nested",
+                     [](const std::vector<std::vector<std::string>>& rows) {
+                       return rows;
+                     })
+          && vm.bind("same", [](jz::value any) { return any; })
+          && vm.bind("describe", [](const jz::value& any) -> std::string {
+               if (any.is_null()) {
+                 return "null";
+               }
+               if (auto number = any.as<int32_t>()) {
+                 return "int " + std::to_string(*number);
+               }
+               if (auto text = any.as<std::string_view>()) {
+                 return "string " + std::string(*text);
+               }
+               if (auto hp = any.field<int32_t>("hp")) {
+                 return "hp " + std::to_string(*hp);
+               }
+               if (auto size = any.size()) {
+                 auto first = any.item(0);
+                 bool past = any.item(*size).has_value();
+                 return "array " + std::to_string(*size)
+                      + (first && first->is_null() ? " null" : "")
+                      + (past ? " broken" : "");
+               }
+               return "other";
+             }),
+        "conversions are bound");
+
+  check(vm.exec("struct Enemy { hp: int = 100 }\n"
+                "external check(ok: bool);\n"
+                "external small(number: int) -> int;\n"
+                "external half(number: float) -> float;\n"
+                "external literal() -> string;\n"
+                "external empty() -> string;\n"
+                "external maybe(number: ?int) -> ?int;\n"
+                "external invert(flags: [bool]) -> [bool];\n"
+                "external nested(rows: [[string]]) -> [[string]];\n"
+                "external same(items: [string: int]) -> [string: int];\n"
+                "external describe(any: any) -> string;\n"
+                "check(small(255) == 255);\n"
+                "check(half(3.0) == 1.5);\n"
+                "check(literal() == \"text\");\n"
+                "check(empty() == \"\");\n"
+                "check(maybe(1) == 2);\n"
+                "check(maybe(null) == null);\n"
+                "check(invert([true, false]) == [false, true]);\n"
+                "check(nested([[\"a\"], []]) == [[\"a\"], []]);\n"
+                "let ages = [\"Ada\": 36];\n"
+                "check(same(ages) == ages);\n"
+                "check(describe(null) == \"null\");\n"
+                "check(describe(1) == \"int 1\");\n"
+                "check(describe(\"a\") == \"string a\");\n"
+                "check(describe(Enemy {}) == \"hp 100\");\n"
+                "check(describe([1, 2]) == \"array 2\");\n"
+                "check(describe(1.5) == \"other\");\n"),
+        "values are converted");
+  check(!vm.exec("external small(number: int) -> int; small(256);"),
+        "arguments out of range are rejected");
+  check(!vm.exec("external big() -> int; big();"),
+        "results out of range are rejected");
+
+  jz::value text;
+  check(vm.bind("keep", [&text](jz::value any) { text = std::move(any); })
+          && vm.exec("external keep(text: string); keep(\"a\" + \"b\");"),
+        "a value is kept");
+  jz::value copy = text;
+  text = jz::value();
+  check(copy.as<std::string>() == "ab" && text.is_null(),
+        "the copy stays the same");
+}
+
+static void
+check_structs(jz::vm& vm)
+{
+  const std::string declarations =
+    "struct Vec2 { x: float, y: float }\n"
+    "struct Player {\n"
+    "  name: string,\n"
+    "  position: Vec2,\n"
+    "  scores: [int],\n"
+    "  target: ?string,\n"
+    "  alive: bool,\n"
+    "}\n"
+    "struct Player impl { external moved(by: Vec2) -> Player; }\n"
+    "external spawn(name: string) -> Player;\n"
+    "external check(ok: bool);\n";
+  check(vm.bind("spawn",
+                [](std::string name) {
+                  return player{std::move(name), {1, 2}, {7, 8}, {}, true};
+                })
+          && vm.bind("Player.moved",
+                     [](player self, const vec2& by) {
+                       self.position.x += by.x;
+                       self.position.y += by.y;
+                       return self;
+                     }),
+        "struct functions are bound");
+  check(vm.exec(declarations
+                + "let ada = spawn(\"Ada\");\n"
+                  "let moved = ada.moved(Vec2 { x: 1.0, y: 1.0 });\n"
+                  "check(moved.position == Vec2 { x: 2.0, y: 3.0 });\n"
+                  "check(ada.position.x == 1.0);\n"
+                  "check(moved.scores == [7, 8]);\n"
+                  "check(moved.name == \"Ada\");\n"
+                  "check(moved.target == null);\n"),
+        "structs are converted");
+
+  check(vm.bind("old", [] { return outdated{1, 2}; }), "a struct is bound");
+  check(!vm.exec("struct Old { hp: int } external old() -> Old; old();"),
+        "missing fields are reported");
+  check(!vm.exec("external old() -> int; old();"),
+        "missing structs are reported");
+}
+
+static void
+check_handles(jz::vm& vm)
+{
+  sound jump;
+  const std::string declarations =
+    "external struct Texture;\n"
+    "external struct Sound;\n"
+    "struct Texture impl {\n"
+    "  external path() -> string;\n"
+    "  external width() -> int;\n"
+    "  external resize(width: int);\n"
+    "}\n"
+    "struct Sound impl { external play(); }\n"
+    "external load(path: string) -> ?Texture;\n"
+    "external loadAll(paths: [string]) -> [Texture];\n"
+    "external jump() -> Sound;\n"
+    "external isNull(texture: ?Texture) -> bool;\n"
+    "external check(ok: bool);\n";
+  check(vm.bind("load",
+                [](std::string path) -> std::unique_ptr<texture> {
+                  return path.empty() ? nullptr
+                                      : std::make_unique<texture>(path);
+                })
+          && vm.bind("loadAll",
+                     [](const std::vector<std::string>& paths) {
+                       std::vector<std::unique_ptr<texture>> all;
+                       for (const std::string& path : paths) {
+                         all.push_back(std::make_unique<texture>(path));
+                       }
+                       return all;
+                     })
+          && vm.bind("Texture.path", &texture::path)
+          && vm.bind("Texture.width", &texture::width)
+          && vm.bind("Texture.resize", &texture::resize)
+          && vm.bind("jump", [&jump] { return &jump; })
+          && vm.bind("Sound.play", [](sound& self) { ++self.plays; })
+          && vm.bind("isNull", [](const texture* image) { return !image; }),
+        "handle functions are bound");
+  check(vm.exec(declarations
+                + "let all = loadAll([\"a.png\", \"b.png\"]);\n"
+                  "check(all[1].path() == \"b.png\");\n"
+                  "all[1].resize(32);\n"
+                  "check(all[1].width() == 32);\n"
+                  "check(all[0].width() == 64);\n"
+                  "check(isNull(load(\"\")));\n"
+                  "check(!isNull(load(\"c.png\")));\n"
+                  "jump().play();\n"),
+        "handles are used");
+  check(texture::live == 0, "the script deletes its handles");
+  check(jump.plays == 1, "the host keeps its own");
+  check(!vm.exec("external load(path: string) -> int; load(\"a.png\");"),
+        "missing handles are reported");
+  check(texture::live == 0, "failed handles are deleted");
+}
+
+static void
+check_machines(jz::vm vm)
+{
+  check(vm.exec("external add(a: int, b: int) -> int; add(1, 2);"),
+        "a moved machine keeps its functions");
+
+  bool bound = true;
+  check(vm.bind("bind", [&] { bound = vm.bind("late", [] {}); })
+          && vm.exec("external bind(); bind();") && !bound,
+        "functions can't be bound while a script runs");
+
+  jz::vm other = std::move(vm);
+  check(!vm && !vm.exec("") && !vm.bind("add", add), "a moved machine is empty");
+  check(other.exec("println(\"done\");"), "the other machine works");
+}
+
+int
+main()
+{
+  jz::library library;
+  if (!library) {
+    return 1;
+  }
+
+  jz::vm vm;
+  if (!vm) {
+    return 1;
+  }
+
+  check_functions(vm);
+  check_values(vm);
+  check_structs(vm);
+  check_handles(vm);
+  check_machines(std::move(vm));
+  return failures != 0;
+}

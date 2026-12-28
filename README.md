@@ -1,15 +1,23 @@
 # Jazz
 
-Jazz is a functional embedded scripting language. Its core design principles are:
+A small embedded scripting language for gameplay code:
 
-- Simple, familiar syntax wherever possible
-- Immutable values with copy-on-write optimization
-- No object-oriented programming
-- Strictly typed
-- One obvious way to accomplish each task
-- Designed primarily for efficient gameplay programming
-- Everything is written in pure C with a single third-party dependency:
-  [yyjson](https://github.com/ibireme/yyjson)
+- Functional, without object-oriented programming
+- Strictly typed, with familiar syntax
+- Immutable values with copy-on-write
+- Pure C, with [yyjson](https://github.com/ibireme/yyjson) as the only dependency
+
+```
+import game.math // Loads game/math.jz from the working directory
+
+struct Player { name: string, hp: int = 100 }
+
+let player = Player { name: "Мир 🎮" };
+println(player.name + ": " + player.hp.toString());
+println(player.toJson());
+```
+
+See the [examples](examples/README.md) to learn the language.
 
 ## Running
 
@@ -19,104 +27,36 @@ cmake --build build
 ctest --test-dir build -C Debug
 ```
 
-- `jazz file.jz` checks the types, compiles the program and runs it
-- `jazz --bytecode file.jz` prints the instructions of the register machine
-- `jazz --ast file.jz` prints the syntax tree as JSON
-
-`println` prints any value. `toString` returns the same text, and `toJson` turns
-any value into JSON:
-
-```
-println("hp: " + player.hp.toString());
-println(player.toJson(JsonIndent.TwoSpaces)); // Compact without an argument
-```
-
-## Text
-
-Scripts are UTF-8, with or without a byte order mark. Strings can contain any
-characters, and names can use the letters of any language:
-
-```
-let имя = "Мир";
-println("Привет, " + имя + " 🎮");
-```
-
-## Modules
-
-`import game.math` loads `game/math.jz`. Paths start in the directory where the
-script is executed, also for imports inside of modules:
-
-```
-import game.math
-
-println(Vec2 { x: 3.0, y: 4.0 }.lengthSquared());
-```
-
-- All files share one namespace, so everything a module declares can be used
-  directly, and two files can't declare the same name.
-- Each file is loaded once. Its statements run before those of the file that
-  imports it, wherever the `import` is.
-- Modules can import each other.
+Then run `jazz file.jz`. Add `--ast` or `--bytecode` to print the syntax tree or
+the instructions instead.
 
 ## Embedding
-
-The whole interface is in [jz.h](include/jz.h), and works from both C and C++.
-Add the project to your CMake build and link the `jz` library:
 
 ```cmake
 add_subdirectory(jazz)
 target_link_libraries(game PRIVATE jz)
 ```
 
-A script declares what it needs with `external`, and the host registers a C
-function for each of those names before running it:
+Use [jz.h](include/jz.h) from C and C++, or [jz.hpp](include/jz.hpp) from C++20:
 
-```c
-#include "jz.h"
+```cpp
+#include "jz.hpp"
 
-#include <stdio.h>
-
-static bool
-play_sound(jz_vm* vm, const jz_value* args, size_t arg_count,
-           jz_value* result, void* user)
-{
-  const char* name;
-  if (arg_count != 1 || !jz_get_string(args[0], &name, NULL)) {
-    jz_vm_error(vm, "A sound name is needed");
-    return false;
-  }
-
-  printf("Playing %s\n", name);
-  return true;
-}
-
-static bool
-run_script(void)
-{
-  jz_vm* vm = jz_vm_new();
-  if (!vm) {
-    return false;
-  }
-
-  bool ok = jz_vm_register(vm, "playSound", play_sound, NULL)
-         && jz_vm_exec(vm, "external playSound(name: string);\n"
-                           "playSound(\"jump\");\n");
-  jz_vm_free(vm);
-  return ok;
-}
+#include <cstdio>
+#include <string>
 
 int
-main(void)
+main()
 {
-  if (!jz_init()) {
-    return 1;
-  }
+  jz::library library;
+  jz::vm vm;
+  vm.bind("playSound", [](const std::string& name) {
+    std::printf("Playing %s\n", name.c_str());
+  });
 
-  bool ok = run_script();
-  jz_shutdown();
-  return !ok;
+  return !vm.exec("external playSound(name: string);\n"
+                  "playSound(\"jump\");\n");
 }
 ```
 
-See [docs/embedding.md](docs/embedding.md) for every function, the ownership rules
-and C++.
+See [docs/embedding.md](docs/embedding.md) for the full reference.

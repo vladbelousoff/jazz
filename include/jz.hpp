@@ -1,0 +1,919 @@
+/*
+ * A C++20 interface for jz.h that converts between the types of both languages:
+ *
+ *   jz::library library;
+ *   jz::vm vm;
+ *   vm.bind("add", [](int32_t a, int32_t b) { return a + b; });
+ *   vm.exec("external add(a: int, b: int) -> int; println(add(1, 2));");
+ *
+ * It needs neither exceptions nor RTTI. Failures are return values, and an
+ * exception that leaves a bound function ends the process.
+ */
+#pragma once
+
+#if defined(_MSVC_LANG) ? _MSVC_LANG < 202002L : __cplusplus < 202002L
+#error "jz.hpp needs C++20, use jz.h with older versions"
+#endif
+
+#include "jz.h"
+
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <new>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace jz {
+
+/* Create one before anything else, so that it is destroyed last */
+class library
+{
+public:
+  library() : ready_(jz_init()) {}
+
+  ~library()
+  {
+    if (ready_) {
+      jz_shutdown();
+    }
+  }
+
+  library(const library&) = delete;
+  library&
+  operator=(const library&) = delete;
+
+  explicit
+  operator bool() const { return ready_; }
+
+private:
+  bool ready_;
+};
+
+/* Return it from a function with a jz::result to stop the script */
+class error
+{
+public:
+  explicit error(std::string message) : message_(std::move(message)) {}
+
+  const std::string&
+  message() const { return message_; }
+
+private:
+  std::string message_;
+};
+
+/* What a function returns when it can fail: either a value or an error */
+template <class T>
+class result
+{
+public:
+  template <class U = T>
+    requires std::convertible_to<U&&, T>
+          && (!std::same_as<std::remove_cvref_t<U>, result>)
+  result(U&& value) : value_(std::in_place, std::forward<U>(value)) {}
+
+  result(jz::error error) : message_(error.message()) {}
+
+  explicit
+  operator bool() const { return value_.has_value(); }
+
+  /* Only when there is a value */
+  T&
+  operator*() { return *value_; }
+
+  const T&
+  operator*() const { return *value_; }
+
+  /* Empty when there is a value */
+  const std::string&
+  message() const { return message_; }
+
+private:
+  std::optional<T> value_;
+  std::string message_;
+};
+
+template <>
+class result<void>
+{
+public:
+  result() = default;
+
+  result(jz::error error) : ok_(false), message_(error.message()) {}
+
+  explicit
+  operator bool() const { return ok_; }
+
+  const std::string&
+  message() const { return message_; }
+
+private:
+  bool ok_ = true;
+  std::string message_;
+};
+
+/*
+ * Specialize it to connect a C++ type to a struct of the script. Fields are
+ * copied for a normal struct, and an `external struct` holds a pointer:
+ *
+ *   template <>
+ *   inline constexpr auto jz::type_of<vec2> = jz::as_struct(
+ *     "Vec2", jz::field("x", &vec2::x), jz::field("y", &vec2::y));
+ *
+ *   template <>
+ *   inline constexpr auto jz::type_of<texture> = jz::as_handle("Texture");
+ *
+ * Every handle type needs a name of its own, because only the name is checked
+ * before the pointer is cast.
+ */
+template <class T>
+inline constexpr auto type_of = nullptr;
+
+template <class C, class M>
+struct field
+{
+  constexpr field(const char* field_name, M C::* field_member)
+    : name(field_name), member(field_member) {}
+
+  const char* name;
+  M C::* member;
+};
+
+template <class... Fields>
+struct struct_info
+{
+  const char* name;
+  std::tuple<Fields...> fields;
+};
+
+struct handle_info
+{
+  const char* name;
+};
+
+template <class... C, class... M>
+constexpr struct_info<field<C, M>...>
+as_struct(const char* name, field<C, M>... fields)
+{
+  return {name, {fields...}};
+}
+
+constexpr handle_info
+as_handle(const char* name)
+{
+  return {name};
+}
+
+/*
+ * Converts values of one type, and can be specialized for others:
+ *
+ *   static bool read(jz_value from, T& out);
+ *   static bool write(jz_vm* vm, T&& from, jz_value* out);
+ *
+ * `read` borrows the value, and `write` creates one that `out` owns. Both only
+ * set `out` when they succeed, and `write` can explain a failure with
+ * jz_vm_error. Either can be left out.
+ */
+template <class T>
+struct converter;
+
+template <class T>
+concept readable = std::default_initializable<T>
+                && requires(jz_value from, T& out) {
+                     { converter<T>::read(from, out) } -> std::same_as<bool>;
+                   };
+
+template <class T>
+concept writable = requires(jz_vm* vm, T&& from, jz_value* out) {
+  { converter<T>::write(vm, std::move(from), out) } -> std::same_as<bool>;
+};
+
+/*
+ * Owns a reference to a value of any type. Destroy it before the library, and
+ * before `exec` returns when it refers to a struct, handle, enum or function.
+ */
+class value
+{
+public:
+  value() : raw_(jz_null()) {}
+
+  value(const value& other) : raw_(jz_retain(other.raw_)) {}
+
+  value(value&& other) noexcept : raw_(other.release()) {}
+
+  value&
+  operator=(value other) noexcept
+  {
+    std::swap(raw_, other.raw_);
+    return *this;
+  }
+
+  ~value() { jz_release(raw_); }
+
+  /* Takes over a reference, for example of a new value */
+  static value
+  adopt(jz_value raw)
+  {
+    value owned;
+    owned.raw_ = raw;
+    return owned;
+  }
+
+  /* Adds a reference, for example to an argument */
+  static value
+  retain(jz_value raw) { return adopt(jz_retain(raw)); }
+
+  /* Borrows the value for functions of jz.h */
+  jz_value
+  get() const { return raw_; }
+
+  /* Gives the reference to the caller, and leaves null */
+  [[nodiscard]] jz_value
+  release() noexcept { return std::exchange(raw_, jz_null()); }
+
+  bool
+  is_null() const { return jz_is_null(raw_); }
+
+  /*
+   * These return nothing when the value has another type. A std::string_view is
+   * valid as long as this value.
+   */
+  template <readable T>
+  std::optional<T>
+  as() const { return read<T>(raw_); }
+
+  template <readable T = value>
+  std::optional<T>
+  field(const char* name) const
+  {
+    jz_value found;
+    return jz_get_field(raw_, name, &found) ? read<T>(found) : std::nullopt;
+  }
+
+  template <readable T = value>
+  std::optional<T>
+  item(size_t index) const
+  {
+    jz_value found;
+    return jz_get_item(raw_, index, &found) ? read<T>(found) : std::nullopt;
+  }
+
+  /* The number of items in an array */
+  std::optional<size_t>
+  size() const
+  {
+    size_t length;
+    return jz_get_length(raw_, &length) ? std::optional(length) : std::nullopt;
+  }
+
+private:
+  template <class T>
+  static std::optional<T>
+  read(jz_value from)
+  {
+    std::optional<T> out(std::in_place);
+    if (!converter<T>::read(from, *out)) {
+      out.reset();
+    }
+    return out;
+  }
+
+  jz_value raw_;
+};
+
+namespace detail {
+
+template <class T, class... Options>
+concept one_of = (std::same_as<T, Options> || ...);
+
+/* The types that std::in_range accepts */
+template <class T>
+concept integer = std::integral<T> && std::same_as<T, std::remove_cv_t<T>>
+               && !one_of<T, bool, char, wchar_t, char8_t, char16_t, char32_t>;
+
+template <class T>
+concept structure = requires { type_of<T>.fields; };
+
+template <class T>
+concept handle =
+  std::same_as<const handle_info, decltype(type_of<std::remove_cv_t<T>>)>;
+
+} // namespace detail
+
+template <>
+struct converter<value>
+{
+  static bool
+  read(jz_value from, value& out)
+  {
+    out = value::retain(from);
+    return true;
+  }
+
+  static bool
+  write(jz_vm*, value&& from, jz_value* out)
+  {
+    *out = from.release();
+    return true;
+  }
+};
+
+template <>
+struct converter<bool>
+{
+  static bool
+  read(jz_value from, bool& out) { return jz_get_bool(from, &out); }
+
+  static bool
+  write(jz_vm*, bool&& from, jz_value* out)
+  {
+    *out = jz_bool(from);
+    return true;
+  }
+};
+
+/* Fails for numbers that don't fit, instead of changing them */
+template <detail::integer T>
+struct converter<T>
+{
+  static bool
+  read(jz_value from, T& out)
+  {
+    int32_t number;
+    if (!jz_get_int(from, &number) || !std::in_range<T>(number)) {
+      return false;
+    }
+
+    out = static_cast<T>(number);
+    return true;
+  }
+
+  static bool
+  write(jz_vm* vm, T&& from, jz_value* out)
+  {
+    if (!std::in_range<int32_t>(from)) {
+      jz_vm_error(vm, "The number %s doesn't fit into an int",
+                  std::to_string(from).c_str());
+      return false;
+    }
+
+    *out = jz_int(static_cast<int32_t>(from));
+    return true;
+  }
+};
+
+/* Jazz has 32-bit floats, so a double loses precision */
+template <class T>
+  requires detail::one_of<T, float, double>
+struct converter<T>
+{
+  static bool
+  read(jz_value from, T& out)
+  {
+    float number;
+    if (!jz_get_float(from, &number)) {
+      return false;
+    }
+
+    out = number;
+    return true;
+  }
+
+  static bool
+  write(jz_vm*, T&& from, jz_value* out)
+  {
+    *out = jz_float(static_cast<float>(from));
+    return true;
+  }
+};
+
+/* Borrows the text, so a function can't keep it after it returns */
+template <>
+struct converter<std::string_view>
+{
+  static bool
+  read(jz_value from, std::string_view& out)
+  {
+    const char* text;
+    size_t length;
+    if (!jz_get_string(from, &text, &length)) {
+      return false;
+    }
+
+    out = {text, length};
+    return true;
+  }
+
+  static bool
+  write(jz_vm*, std::string_view&& from, jz_value* out)
+  {
+    return jz_new_string(from.empty() ? "" : from.data(), from.size(), out);
+  }
+};
+
+template <>
+struct converter<std::string>
+{
+  static bool
+  read(jz_value from, std::string& out)
+  {
+    std::string_view text;
+    if (!converter<std::string_view>::read(from, text)) {
+      return false;
+    }
+
+    out = text;
+    return true;
+  }
+
+  static bool
+  write(jz_vm*, std::string&& from, jz_value* out)
+  {
+    return jz_new_string(from.data(), from.size(), out);
+  }
+};
+
+template <>
+struct converter<const char*>
+{
+  static bool
+  write(jz_vm* vm, const char*&& from, jz_value* out)
+  {
+    if (!from) {
+      *out = jz_null();
+      return true;
+    }
+
+    return converter<std::string_view>::write(vm, from, out);
+  }
+};
+
+template <class T>
+struct converter<std::optional<T>>
+{
+  static bool
+  read(jz_value from, std::optional<T>& out)
+    requires readable<T>
+  {
+    if (jz_is_null(from)) {
+      out.reset();
+      return true;
+    }
+
+    T item{};
+    if (!converter<T>::read(from, item)) {
+      return false;
+    }
+
+    out = std::move(item);
+    return true;
+  }
+
+  static bool
+  write(jz_vm* vm, std::optional<T>&& from, jz_value* out)
+    requires writable<T>
+  {
+    if (!from) {
+      *out = jz_null();
+      return true;
+    }
+
+    return converter<T>::write(vm, std::move(*from), out);
+  }
+};
+
+template <class T>
+struct converter<std::vector<T>>
+{
+  static bool
+  read(jz_value from, std::vector<T>& out)
+    requires readable<T>
+  {
+    size_t length;
+    if (!jz_get_length(from, &length)) {
+      return false;
+    }
+
+    std::vector<T> items;
+    items.reserve(length);
+    for (size_t i = 0; i < length; ++i) {
+      jz_value raw;
+      T item{};
+      if (!jz_get_item(from, i, &raw) || !converter<T>::read(raw, item)) {
+        return false;
+      }
+      items.push_back(std::move(item));
+    }
+
+    out = std::move(items);
+    return true;
+  }
+
+  static bool
+  write(jz_vm* vm, std::vector<T>&& from, jz_value* out)
+    requires writable<T>
+  {
+    jz_value array;
+    if (!jz_new_array(&array)) {
+      return false;
+    }
+
+    for (auto&& item : from) {
+      jz_value raw;
+      if (!converter<T>::write(vm, T(std::move(item)), &raw)
+          || !jz_array_push(&array, raw)) {
+        jz_release(array);
+        return false;
+      }
+    }
+
+    *out = array;
+    return true;
+  }
+};
+
+template <detail::structure T>
+struct converter<T>
+{
+  static bool
+  read(jz_value from, T& out)
+  {
+    auto read_field = [&](const auto& field) {
+      using member = std::remove_cvref_t<decltype(out.*field.member)>;
+      static_assert(readable<member>, "This field can't be read from Jazz");
+      jz_value raw;
+      return jz_get_field(from, field.name, &raw)
+          && converter<member>::read(raw, out.*field.member);
+    };
+    return std::apply(
+      [&](const auto&... fields) { return (read_field(fields) && ...); },
+      type_of<T>.fields);
+  }
+
+  static bool
+  write(jz_vm* vm, T&& from, jz_value* out)
+  {
+    const char* name = type_of<T>.name;
+    jz_value target;
+    if (!jz_new_struct(vm, name, &target)) {
+      jz_vm_error(vm, "Can't create `%s`, the script has to declare it", name);
+      return false;
+    }
+
+    auto write_field = [&](const auto& field) {
+      using member = std::remove_cvref_t<decltype(from.*field.member)>;
+      static_assert(writable<member>, "This field can't be written to Jazz");
+      jz_value raw;
+      if (!converter<member>::write(vm, std::move(from.*field.member), &raw)) {
+        return false;
+      }
+      if (!jz_struct_set(&target, field.name, raw)) {
+        jz_vm_error(vm, "The field `%s.%s` is missing or has another type",
+                    name, field.name);
+        return false;
+      }
+      return true;
+    };
+    bool ok = std::apply(
+      [&](const auto&... fields) { return (write_field(fields) && ...); },
+      type_of<T>.fields);
+    if (!ok) {
+      jz_release(target);
+      return false;
+    }
+
+    *out = target;
+    return true;
+  }
+};
+
+namespace detail {
+
+inline bool
+write_handle(jz_vm* vm, const char* name, void* pointer,
+             void (*release)(void*), jz_value* out)
+{
+  if (!pointer) {
+    *out = jz_null();
+    return true;
+  }
+
+  if (!jz_new_handle(vm, name, pointer, release, out)) {
+    jz_vm_error(vm, "Can't create `%s`, the script has to declare it", name);
+    return false;
+  }
+  return true;
+}
+
+} // namespace detail
+
+/* The host keeps the object, which has to outlive the script */
+template <detail::handle T>
+struct converter<T*>
+{
+  static bool
+  read(jz_value from, T*& out)
+  {
+    if (jz_is_null(from)) {
+      out = nullptr;
+      return true;
+    }
+
+    void* pointer;
+    if (!jz_get_handle(from, type_of<std::remove_cv_t<T>>.name, &pointer)) {
+      return false;
+    }
+
+    out = static_cast<T*>(pointer);
+    return true;
+  }
+
+  static bool
+  write(jz_vm* vm, T*&& from, jz_value* out)
+    requires(!std::is_const_v<T>)
+  {
+    return detail::write_handle(vm, type_of<T>.name, from, nullptr, out);
+  }
+};
+
+/* The script owns the object, and deletes it when nothing uses it anymore */
+template <detail::handle T>
+  requires(!std::is_const_v<T>)
+struct converter<std::unique_ptr<T>>
+{
+  static bool
+  write(jz_vm* vm, std::unique_ptr<T>&& from, jz_value* out)
+  {
+    auto release = [](void* pointer) { delete static_cast<T*>(pointer); };
+    if (!detail::write_handle(vm, type_of<T>.name, from.get(), release, out)) {
+      return false;
+    }
+
+    static_cast<void>(from.release());
+    return true;
+  }
+};
+
+namespace detail {
+
+template <class R, class... Args>
+struct signature
+{};
+
+/* These are never defined, only their return types matter */
+template <class R, bool N, class... Args>
+signature<R, Args...>
+signature_of(R (*)(Args...) noexcept(N));
+
+template <class C, class R, bool N, class... Args>
+signature<R, C&, Args...>
+signature_of(R (C::*)(Args...) noexcept(N));
+
+template <class C, class R, bool N, class... Args>
+signature<R, C&, Args...>
+signature_of(R (C::*)(Args...) & noexcept(N));
+
+template <class C, class R, bool N, class... Args>
+signature<R, const C&, Args...>
+signature_of(R (C::*)(Args...) const noexcept(N));
+
+template <class C, class R, bool N, class... Args>
+signature<R, const C&, Args...>
+signature_of(R (C::*)(Args...) const& noexcept(N));
+
+template <class C, class M>
+  requires std::is_object_v<M>
+signature<const M&, const C&>
+signature_of(M C::*);
+
+template <class R, class Self, class... Args>
+signature<R, Args...>
+without_self(signature<R, Self, Args...>);
+
+template <class F>
+struct function_traits
+{};
+
+template <class F>
+  requires std::is_pointer_v<F> || std::is_member_pointer_v<F>
+struct function_traits<F>
+{
+  using type = decltype(signature_of(std::declval<F>()));
+};
+
+/* Lambdas and other objects with a single operator() */
+template <class F>
+  requires std::is_member_function_pointer_v<decltype(&F::operator())>
+struct function_traits<F>
+{
+  using type = decltype(without_self(signature_of(&F::operator())));
+};
+
+template <class F>
+concept bindable = requires { typename function_traits<F>::type; };
+
+/* Keeps an argument until the function returns */
+template <class P>
+class argument
+{
+  using type = std::remove_cvref_t<P>;
+  static_assert(!handle<type>, "Take a handle as a reference or a pointer");
+  static_assert(handle<type> || readable<type>,
+                "This parameter can't be read from Jazz");
+  static_assert(!std::is_lvalue_reference_v<P>
+                  || std::is_const_v<std::remove_reference_t<P>>,
+                "The function gets a copy, so take it by value or const&");
+
+public:
+  bool
+  read(jz_value from) { return converter<type>::read(from, value_); }
+
+  P&&
+  get() { return static_cast<P&&>(value_); }
+
+private:
+  type value_{};
+};
+
+template <class T>
+  requires handle<T>
+class argument<T&>
+{
+public:
+  bool
+  read(jz_value from)
+  {
+    return converter<T*>::read(from, pointer_) && pointer_;
+  }
+
+  T&
+  get() { return *pointer_; }
+
+private:
+  T* pointer_ = nullptr;
+};
+
+template <class T>
+inline constexpr bool is_result = false;
+
+template <class T>
+inline constexpr bool is_result<result<T>> = true;
+
+template <class T>
+bool
+write_result(jz_vm* vm, T&& from, jz_value* out)
+{
+  if constexpr (!is_result<T>) {
+    static_assert(writable<T>, "This return type can't be written to Jazz");
+    return converter<T>::write(vm, std::move(from), out);
+  } else if (!from) {
+    jz_vm_error(vm, "%s", from.message().c_str());
+    return false;
+  } else if constexpr (std::same_as<T, result<void>>) {
+    return true;
+  } else {
+    return write_result(vm, std::move(*from), out);
+  }
+}
+
+/* The function that C calls for an F, which `user` points to */
+template <class F, class S = typename function_traits<F>::type>
+struct external;
+
+template <class F, class R, class... Args>
+struct external<F, signature<R, Args...>>
+{
+  /* An exception can't pass through C code, so noexcept ends the process */
+  static bool
+  call(jz_vm* vm, const jz_value* args, size_t arg_count, jz_value* out,
+       void* user) noexcept
+  {
+    if (arg_count != sizeof...(Args)) {
+      jz_vm_error(vm, "The host function takes %zu arguments, not %zu",
+                  sizeof...(Args), arg_count);
+      return false;
+    }
+
+    return call(vm, args, out, *static_cast<F*>(user),
+                std::index_sequence_for<Args...>());
+  }
+
+private:
+  template <size_t... I>
+  static bool
+  call(jz_vm* vm, [[maybe_unused]] const jz_value* args,
+       [[maybe_unused]] jz_value* out, F& function, std::index_sequence<I...>)
+  {
+    [[maybe_unused]] std::tuple<argument<Args>...> arguments;
+    size_t position = 0;
+    if (!((++position, std::get<I>(arguments).read(args[I])) && ...)) {
+      jz_vm_error(vm, "Argument %zu doesn't fit the type of the host function",
+                  position);
+      return false;
+    }
+
+    if constexpr (std::is_void_v<R>) {
+      std::invoke(function, std::get<I>(arguments).get()...);
+      return true;
+    } else {
+      std::remove_cvref_t<R> returned =
+        std::invoke(function, std::get<I>(arguments).get()...);
+      return write_result(vm, std::move(returned), out);
+    }
+  }
+};
+
+} // namespace detail
+
+/* Every thread needs its own machine, and can't share values with others */
+class vm
+{
+public:
+  vm() : raw_(jz_vm_new()) {}
+
+  /* False when out of memory. All functions fail then */
+  explicit
+  operator bool() const { return raw_ != nullptr; }
+
+  jz_vm*
+  get() const { return raw_.get(); }
+
+  /*
+   * Implements an `external` function with a function pointer, a lambda or a
+   * member of a handle type, which gets `self`. Methods are named after their
+   * struct, for example "Texture.width". The types have to match the
+   * declaration in the script. Binding a name again replaces the function.
+   * Fails while a script runs.
+   */
+  template <class F>
+    requires detail::bindable<std::decay_t<F>>
+  bool
+  bind(std::string name, F&& function)
+  {
+    using type = std::decay_t<F>;
+    if (!raw_) {
+      return false;
+    }
+
+    closure state(new (std::nothrow) type(std::forward<F>(function)),
+                  [](void* pointer) { delete static_cast<type*>(pointer); });
+    if (!state) {
+      return false;
+    }
+
+    void* user = state.get();
+    for (binding& other : bindings_) {
+      if (other.name == name) {
+        if (!jz_vm_register(get(), name.c_str(),
+                            detail::external<type>::call, user)) {
+          return false;
+        }
+        other.state = std::move(state);
+        return true;
+      }
+    }
+
+    bindings_.push_back({std::move(name), std::move(state)});
+    if (!jz_vm_register(get(), bindings_.back().name.c_str(),
+                        detail::external<type>::call, user)) {
+      bindings_.pop_back();
+      return false;
+    }
+    return true;
+  }
+
+  /* Checks, compiles and runs a script. Errors go to stderr */
+  bool
+  exec(const char* input) { return raw_ && jz_vm_exec(get(), input); }
+
+  bool
+  exec(const std::string& input) { return exec(input.c_str()); }
+
+private:
+  using closure = std::unique_ptr<void, void (*)(void*)>;
+
+  struct binding
+  {
+    std::string name;
+    closure state;
+  };
+
+  struct deleter
+  {
+    void
+    operator()(jz_vm* raw) const { jz_vm_free(raw); }
+  };
+
+  std::vector<binding> bindings_;
+  std::unique_ptr<jz_vm, deleter> raw_;
+};
+
+} // namespace jz
