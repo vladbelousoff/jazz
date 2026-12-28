@@ -1,0 +1,253 @@
+enum Event {
+  Hit(amount: int),
+  Died,
+}
+
+struct Player {
+  name: string,
+  hp: int = 100,
+  target: ?string = null,
+}
+
+struct Player impl {
+  // Fields need a variable first
+  aim() -> string {
+    let target = self.target;
+    if target == null {
+      return self.name + " waits";
+    }
+    return self.name + " aims at " + target;
+  }
+}
+
+find(players: [Player], name: string) -> ?Player {
+  for player in players {
+    if player.name == name {
+      return player;
+    }
+  }
+  return null;
+}
+
+let players = [Player { name: "Ada", target: "B" + "ob" }, Player { name: "Bob" }];
+
+// Branches
+branches(player: ?Player) -> string {
+  if player != null {
+    return player.name;
+  } else if null == player {
+    return "null";
+  }
+  return "never";
+}
+println(branches(players[0]));
+println(branches(null));
+
+early(player: ?Player) -> int {
+  if player == null {
+    return -1;
+  }
+  return player.hp;
+}
+println(early(players[1]));
+println(early(null));
+
+// Conditions
+conditions(a: ?int, b: ?int) -> string {
+  if a != null && b != null {
+    return (a + b).toString();
+  }
+  if !(a == null || (a) < 5) {
+    return "big " + a.toString();
+  }
+  let small = a != null && a > 1;
+  let none = a == null || a < 0;
+  return small.toString() + none.toString();
+}
+println(conditions(1, 2));
+println(conditions(5, null));
+println(conditions(2, null));
+println(conditions(null, 1));
+
+both(a: ?int, b: ?int) -> int {
+  if a == null || b == null {
+    return 0;
+  }
+  return a * b;
+}
+println(both(3, 4));
+println(both(3, null));
+
+// Assignments
+fallback(player: ?Player) -> string {
+  if player == null {
+    player = Player { name: "new" + "" };
+  }
+  let name = player.name;
+  player = null;
+  return name + branches(player);
+}
+println(fallback(null));
+println(fallback(players[0]));
+
+count(value: ?int) -> int {
+  if value == null {
+    value = 10;
+  }
+  value += 1;
+  value *= 2;
+  return value;
+}
+println(count(null));
+println(count(1));
+
+// Loops
+largest(items: [int]) -> ?int {
+  let best: ?int = null;
+  for item in items {
+    if best == null || item > best {
+      best = item;
+    }
+  }
+  return best;
+}
+println(largest([1, 3, 2]));
+println(largest([]));
+
+longest(items: [string]) -> string {
+  let text: ?string = null;
+  let i = 0;
+  while true {
+    if i == 3 {
+      text = items[i] + "!";
+      break;
+    }
+    i += 1;
+    if i == 2 {
+      continue;
+    }
+  }
+  return text;
+}
+println(longest(["a", "b", "c", "d"]));
+
+countdown(value: ?int) -> int {
+  let steps = 0;
+  while value != null {
+    steps += value;
+    if value == 0 {
+      value = null;
+    } else {
+      value -= 1;
+    }
+  }
+  return steps;
+}
+println(countdown(4));
+
+skip(items: [?string]) -> string {
+  let all = "";
+  for item in items {
+    if item == null {
+      continue;
+    }
+    all += item;
+  }
+  return all;
+}
+println(skip(["a", null, "b" + "c"]));
+
+// Closures have a copy, so it stays like this
+greet(name: ?string) -> () -> string {
+  if name == null {
+    return () => "nobody";
+  }
+  let greeting = () => {
+    let again = () => name + "!";
+    return "Hello, " + (name ?? "never") + again();
+  };
+  name = null;
+  return greeting;
+}
+println(greet("A" + "da")());
+println(greet(null)());
+
+// Matching
+damage(event: ?Event, bonus: ?int) -> int {
+  match event {
+    null => { return 0; }
+    Hit(amount) => { bonus = amount + (bonus ?? 0); }
+    Died => { bonus = 1000; }
+  }
+  return bonus + match event { Hit(amount) => amount, Died => 1 };
+}
+println(damage(null, 1));
+println(damage(Event.Hit(5), 1));
+println(damage(Event.Died, null));
+
+describe(event: ?Event) -> string {
+  return match event {
+    null => "null",
+    else => event.toJson(),
+  };
+}
+println(describe(Event.Hit(1)));
+
+// Variables of the script, also when a function has a local with their name
+let nobody: ?Player = find(players, "Eve");
+if nobody == null {
+  nobody = find(players, "Ada") ?? players[1];
+}
+println(nobody.aim());
+println(players[1].aim());
+let other = find(players, "Bob");
+if other != null {
+  println(other.name);
+}
+rename(other: ?Player) -> string {
+  let nobody: ?string = null;
+  other = null;
+  nobody = "x";
+  return nobody;
+}
+println(rename(other));
+useOther() -> string {
+  if other == null { return "none"; }
+  return other.name;
+}
+println(useOther());
+
+// The value is still optional where that is needed
+let maybe: ?int = null;
+maybe = 5;
+println(maybe ?? 0);
+println(maybe != null);
+println(maybe + 1);
+let list = [maybe, 2];
+println(list);
+
+// Generic functions narrow in the same way for every type
+last<T>(items: [T], fallback: ?T) -> T {
+  let found: ?T = null;
+  for item in items {
+    found = item;
+  }
+  if found == null {
+    found = fallback ?? items[0];
+  }
+  let get = () => found;
+  return get();
+}
+println(last(["a", "b" + "c"], null));
+println(last<int>([], 7));
+println(last<?int>([1, 2], 7));
+orCall<T>(value: ?T, other: () -> T) -> [T] {
+  if value != null {
+    let same = () => value;
+    other = same;
+  }
+  return [other()];
+}
+println(orCall<?string>("a" + "b", () => cast<?string>(null)));
+println(orCall<?int>(null, () => cast<?int>(null)));
+println(orCall(players[0], () => players[1]));

@@ -1,0 +1,110 @@
+struct Player {
+  hp: int,
+  target: ?int = null,
+}
+
+find() -> ?Player {
+  return null;
+}
+
+let shared: ?Player = find();
+let mine: ?Player = find();
+
+lose() {
+  shared = null;
+  let forget = () => {
+    shared = null;
+  };
+}
+
+// Functions can change it at any time
+if shared != null {
+  println(shared.hp);
+}
+
+if mine != null {
+  println(mine.hp);
+  let later = () => mine.hp;
+}
+println(mine.hp);
+
+branches(player: ?Player, other: ?Player) {
+  if player != null || other != null {
+    player.hp;
+  }
+  if player != null && other != null {
+  } else {
+    other.hp;
+  }
+  if player == null {
+    player.hp;
+  }
+  if player == null {
+    other = Player { hp: 1 };
+  }
+  other.hp;
+  player.target + 1;
+  if player != null {
+    player = find();
+    player.hp;
+  }
+  if player != null && player.target != null {
+    player.target + 1;
+  }
+}
+
+loops(player: ?Player, items: [?int]) {
+  if player == null {
+    return;
+  }
+  for item in items {
+    player.hp;
+    player = null;
+  }
+  player = Player { hp: 1 };
+  while player.hp > 0 {
+    if player.hp > 5 {
+      player = null;
+      break;
+    }
+  }
+  while true {
+    player = Player { hp: 1 };
+    if items == [] {
+      player = null;
+      break;
+    }
+    if items == [1] {
+      break;
+    }
+  }
+  player.hp;
+}
+
+closures(player: ?Player) -> () -> int {
+  let late = () => player.hp;
+  if player == null {
+    return () => player.hp;
+  }
+  let wrong = (player: ?Player) => player.hp;
+  return () => player.hp;
+}
+
+matches(value: ?JsonIndent) {
+  match value {
+    null => {}
+    else => {
+      match value {
+        null => {}
+        else => {}
+      }
+    }
+  }
+}
+
+generic<T>(value: ?T) -> T {
+  if value == null {
+    return value;
+  }
+  return value;
+}

@@ -53,6 +53,46 @@ typedef struct jz_trait_decl
   struct jz_trait_decl* next;
 } jz_trait_decl;
 
+/*
+ * A variable that can't be null at some point of a function, although its type
+ * says that it can. The lists share their ends, so they never change.
+ */
+typedef struct jz_fact
+{
+  const void* variable; /* A jz_local or a jz_global */
+  const char* name;
+  bool is_global;
+  const struct jz_fact* next;
+} jz_fact;
+
+typedef struct
+{
+  const jz_fact* facts;
+  bool is_dead; /* The code after `return`, `break` or `continue` */
+} jz_state;
+
+/* What is known after a condition */
+typedef struct
+{
+  jz_state yes;
+  jz_state no;
+} jz_outcome;
+
+/* Names in the syntax tree */
+typedef struct jz_name
+{
+  const jz_token* token;
+  const struct jz_name* next;
+} jz_name;
+
+/* The type of a variable that can't be null where a generic function uses it */
+typedef struct jz_narrowed
+{
+  const jz_token* token;
+  const jz_type* type;
+  struct jz_narrowed* next;
+} jz_narrowed;
+
 /* A call of a generic function inside of another one */
 typedef struct jz_generic_call
 {
@@ -72,9 +112,9 @@ typedef struct jz_copy
 
 /*
  * The body is checked once with the parameters as types that nothing is known
- * about. Copies are checked again with real types, but the calls inside keep
- * the types that were found the first time. So only the first check can find
- * errors.
+ * about. Copies are checked again with real types, but the calls and the
+ * variables inside keep the types that were found the first time. So only the
+ * first check can find errors.
  */
 typedef struct jz_generic
 {
@@ -85,6 +125,7 @@ typedef struct jz_generic
   const jz_ast_node* body; /* NULL for external functions */
   const jz_type* self;
   jz_generic_call* calls;
+  jz_narrowed* narrowed;
   jz_copy* copies;
   size_t copy_count;
   bool has_errors;
@@ -177,6 +218,9 @@ typedef struct
   jz_global_assignment* assignment; /* NULL outside of its value */
   jz_match* matches;                /* Of the function being checked */
   int loop_depth;
+  jz_state state;
+  jz_state* loop_exit;         /* After the loop, joined from each `break` */
+  const jz_name* shared_names; /* The globals that functions assign to */
 
   jz_generic* generic;   /* The function being checked, if it is generic */
   const jz_type** types; /* What its parameters stand for */
@@ -231,6 +275,13 @@ jz_check_join_name(jz_checker* checker, const char* owner, const char* name)
   char* joined = jz_check_new_static(checker, char, size);
   snprintf(joined, size, "%s.%s", owner, name);
   return joined;
+}
+
+static bool
+jz_token_same_ident(const jz_token* a, const jz_token* b)
+{
+  return a->ident.length == b->ident.length
+      && memcmp(a->ident.start, b->ident.start, a->ident.length) == 0;
 }
 
 static const jz_token*
@@ -446,15 +497,12 @@ jz_find_function(const jz_checker* checker, const jz_token* name)
     return function;
   }
 
-  /* The builtin functions come first, and scripts can replace them */
-  for (const jz_generic* generic = checker->generics; generic;
-       generic = generic->next) {
-    if (jz_ident_is(name, generic->pattern->name)) {
-      function = generic->pattern;
-    }
+  const jz_generic* generic = checker->generics;
+  while (generic && !jz_ident_is(name, generic->pattern->name)) {
+    generic = generic->next;
   }
 
-  return function;
+  return generic ? generic->pattern : NULL;
 }
 
 static jz_local*
@@ -476,6 +524,20 @@ jz_check_bind(jz_checker* checker, jz_scope* scope, jz_local* local)
   scope->bindings = binding;
 }
 
+/* The local is NULL for globals */
+static bool
+jz_is_never_null(const jz_checker* checker,
+                 const void* variable,
+                 const jz_local* local)
+{
+  const jz_fact* fact = checker->state.facts;
+  while (fact && fact->variable != variable) {
+    fact = fact->next;
+  }
+
+  return fact || (local && local->is_never_null);
+}
+
 /* The scope around a closure keeps the copies, so each local has only one */
 static jz_local*
 jz_check_capture(jz_checker* checker, jz_scope* scope, jz_local* source)
@@ -484,6 +546,7 @@ jz_check_capture(jz_checker* checker, jz_scope* scope, jz_local* source)
   local->name = source->name;
   local->type = source->type;
   local->is_captured = true;
+  local->is_never_null = jz_is_never_null(checker, source, source);
   jz_check_bind(checker, scope, local);
 
   jz_closure* closure = scope->closure;
@@ -672,7 +735,8 @@ jz_check_type(jz_checker* checker, const jz_ast_node* node)
     case JZ_RULE_OPTIONAL_TYPE: {
       const jz_type* element =
         jz_check_type(checker, jz_node_child(node, JZ_RULE_TYPE));
-      if (element->kind == JZ_TYPE_OPTIONAL) {
+      bool is_copy = checker->generic && !checker->is_pattern;
+      if (element->kind == JZ_TYPE_OPTIONAL && !is_copy) {
         jz_check_error(checker, jz_node_token(node),
                        "The type is already optional");
       }
@@ -755,19 +819,67 @@ jz_check_literal(jz_checker* checker, const jz_token* token)
   }
 }
 
+static const jz_type*
+jz_check_replace(jz_checker* checker,
+                 const jz_type* type,
+                 const jz_generic* generic,
+                 const jz_type* const* types);
+
+/* The type of a variable where it is used */
+static const jz_type*
+jz_check_narrow(jz_checker* checker,
+                const jz_token* name,
+                const jz_type* type,
+                bool is_never_null)
+{
+  jz_generic* generic = checker->generic;
+  if (generic && !checker->is_pattern) {
+    const jz_narrowed* narrowed = generic->narrowed;
+    while (narrowed && narrowed->token != name) {
+      narrowed = narrowed->next;
+    }
+    return narrowed ? jz_check_replace(checker, narrowed->type, generic,
+                                       checker->types)
+                    : type;
+  }
+
+  if (!is_never_null || type->kind != JZ_TYPE_OPTIONAL) {
+    return type;
+  }
+
+  if (generic) {
+    jz_narrowed* narrowed = jz_check_new(checker, jz_narrowed, 1);
+    *narrowed = (jz_narrowed){name, type->element, generic->narrowed};
+    generic->narrowed = narrowed;
+  }
+
+  return type->element;
+}
+
+/* With `narrow`, a variable that can't be null here has a type without `?` */
 static jz_expr*
-jz_check_name_expr(jz_checker* checker, const jz_token* name)
+jz_check_name_expr(jz_checker* checker, const jz_token* name, bool narrow)
 {
   jz_local* local = jz_find_local(checker, name);
   if (local) {
-    jz_expr* expr = jz_expr_new(checker, JZ_EXPR_LOCAL, name, local->type);
+    const jz_type* type = local->type;
+    if (narrow) {
+      type = jz_check_narrow(checker, name, type,
+                             jz_is_never_null(checker, local, local));
+    }
+    jz_expr* expr = jz_expr_new(checker, JZ_EXPR_LOCAL, name, type);
     expr->local = local;
     return expr;
   }
 
   const jz_global* global = jz_find_global(checker, name);
   if (global) {
-    jz_expr* expr = jz_expr_new(checker, JZ_EXPR_GLOBAL, name, global->type);
+    const jz_type* type = global->type;
+    if (narrow) {
+      type = jz_check_narrow(checker, name, type,
+                             jz_is_never_null(checker, global, NULL));
+    }
+    jz_expr* expr = jz_expr_new(checker, JZ_EXPR_GLOBAL, name, type);
     expr->global = global;
     if (checker->assignment && checker->assignment->global == global) {
       jz_global_read* read = jz_check_new(checker, jz_global_read, 1);
@@ -809,10 +921,8 @@ jz_check_name_expr(jz_checker* checker, const jz_token* name)
 }
 
 static jz_expr*
-jz_check_unary(jz_checker* checker, const jz_ast_node* node)
+jz_check_unary(jz_checker* checker, const jz_token* op, jz_expr* operand)
 {
-  const jz_token* op = node->unary.op;
-  jz_expr* operand = jz_check_expr(checker, node->unary.operand);
   if (jz_expr_failed(operand)) {
     return operand;
   }
@@ -994,12 +1104,175 @@ jz_check_operator(jz_checker* checker,
 static jz_expr*
 jz_check_bad_call(jz_checker* checker, const jz_ast_node* node);
 
-static jz_expr*
-jz_check_binary(jz_checker* checker, const jz_ast_node* node)
+static const jz_ast_node*
+jz_node_ungroup(const jz_ast_node* node)
 {
-  jz_expr* lhs = jz_check_expr(checker, node->binary.lhs);
+  while (jz_node_is(node, JZ_RULE_GROUP)) {
+    node = jz_node_expression(node);
+  }
+
+  return node;
+}
+
+static bool
+jz_node_is_null(const jz_ast_node* node)
+{
+  node = jz_node_ungroup(node);
+  if (!jz_node_is(node, JZ_RULE_LITERAL)) {
+    return false;
+  }
+
+  const jz_token* token = jz_node_token(node);
+  return token->kind == JZ_TOKEN_KEYWORD
+      && token->keyword == JZ_TOKEN_KEYWORD_NULL;
+}
+
+/* What is known where two paths meet. Dead ones never get there */
+static jz_state
+jz_check_join(jz_checker* checker, jz_state a, jz_state b)
+{
+  if (a.is_dead) {
+    return b;
+  }
+  if (b.is_dead || a.facts == b.facts) {
+    return a;
+  }
+
+  jz_state joined = {0};
+  for (const jz_fact* fact = a.facts; fact; fact = fact->next) {
+    const jz_fact* other = b.facts;
+    while (other && other->variable != fact->variable) {
+      other = other->next;
+    }
+    if (other) {
+      jz_fact* copy = jz_check_new(checker, jz_fact, 1);
+      *copy = *fact;
+      copy->next = joined.facts;
+      joined.facts = copy;
+    }
+  }
+
+  return joined;
+}
+
+/* The expression can't be null anymore, which only matters for variables */
+static void
+jz_check_remember(jz_checker* checker, jz_state* state, const jz_expr* expr)
+{
+  jz_fact fact = {.next = state->facts};
+  const jz_type* type;
+  if (expr->kind == JZ_EXPR_LOCAL) {
+    fact.variable = expr->local;
+    fact.name = expr->local->name;
+    type = expr->local->type;
+  } else if (expr->kind == JZ_EXPR_GLOBAL && !expr->global->is_shared) {
+    fact.variable = expr->global;
+    fact.name = expr->global->name;
+    fact.is_global = true;
+    type = expr->global->type;
+  } else {
+    return;
+  }
+
+  if (type->kind == JZ_TYPE_OPTIONAL) {
+    jz_fact* copy = jz_check_new(checker, jz_fact, 1);
+    *copy = fact;
+    state->facts = copy;
+  }
+}
+
+/* Comparing with null and `??` are fine even if the variable can't be null */
+static jz_expr*
+jz_check_maybe_null_expr(jz_checker* checker, const jz_ast_node* node)
+{
+  const jz_ast_node* name = jz_node_ungroup(node);
+  return jz_node_is(name, JZ_RULE_NAME)
+         ? jz_check_name_expr(checker, jz_node_ident(name), false)
+         : jz_check_expr(checker, node);
+}
+
+static jz_expr*
+jz_check_null_comparison(jz_checker* checker,
+                         const jz_ast_node* node,
+                         jz_outcome* out)
+{
+  const jz_token* op = node->binary.op;
+  jz_expr* lhs = jz_check_maybe_null_expr(checker, node->binary.lhs);
+  jz_expr* rhs = jz_check_maybe_null_expr(checker, node->binary.rhs);
+  jz_expr* expr = jz_check_operator(checker, op, lhs, rhs);
+  if (!jz_expr_failed(expr)) {
+    jz_check_remember(checker,
+                      op->punct == JZ_TOKEN_PUNCT_EQUAL_EQUAL ? &out->no
+                                                              : &out->yes,
+                      jz_node_is_null(node->binary.lhs) ? rhs : lhs);
+  }
+
+  return expr;
+}
+
+/* Checks an expression, and finds what is known if it is true or false */
+static jz_expr*
+jz_check_outcome(jz_checker* checker, const jz_ast_node* node, jz_outcome* out)
+{
+  const jz_state state = checker->state;
+  *out = (jz_outcome){state, state};
+  node = jz_node_ungroup(node);
+
+  if (node->kind == JZ_AST_NODE_UNARY) {
+    const jz_token* op = node->unary.op;
+    jz_outcome inner;
+    jz_expr* operand = jz_check_outcome(checker, node->unary.operand, &inner);
+    if (op->punct == JZ_TOKEN_PUNCT_BANG) {
+      *out = (jz_outcome){.yes = inner.no, .no = inner.yes};
+    }
+    return jz_check_unary(checker, op, operand);
+  }
+
+  if (node->kind != JZ_AST_NODE_BINARY) {
+    jz_expr* expr = jz_check_expr(checker, node);
+    if (expr->kind == JZ_EXPR_BOOL) {
+      out->yes.is_dead |= !expr->boolean;
+      out->no.is_dead |= expr->boolean;
+    }
+    return expr;
+  }
+
+  const jz_token* op = node->binary.op;
+  switch (op->punct) {
+    case JZ_TOKEN_PUNCT_AMP_AMP:
+    case JZ_TOKEN_PUNCT_PIPE_PIPE: {
+      bool is_and = op->punct == JZ_TOKEN_PUNCT_AMP_AMP;
+      jz_outcome left;
+      jz_outcome right;
+      jz_expr* lhs = jz_check_outcome(checker, node->binary.lhs, &left);
+      checker->state = is_and ? left.yes : left.no;
+      jz_expr* rhs = jz_check_outcome(checker, node->binary.rhs, &right);
+      checker->state = state;
+      if (is_and) {
+        out->yes = right.yes;
+        out->no = jz_check_join(checker, left.no, right.no);
+      } else {
+        out->yes = jz_check_join(checker, left.yes, right.yes);
+        out->no = right.no;
+      }
+      return jz_check_operator(checker, op, lhs, rhs);
+    }
+    case JZ_TOKEN_PUNCT_EQUAL_EQUAL:
+    case JZ_TOKEN_PUNCT_BANG_EQUAL:
+      if (jz_node_is_null(node->binary.lhs)
+          || jz_node_is_null(node->binary.rhs)) {
+        return jz_check_null_comparison(checker, node, out);
+      }
+      break;
+    default:
+      break;
+  }
+
+  jz_expr* lhs = op->punct == JZ_TOKEN_PUNCT_QUESTION_QUESTION
+                 ? jz_check_maybe_null_expr(checker, node->binary.lhs)
+                 : jz_check_expr(checker, node->binary.lhs);
   jz_expr* rhs = jz_check_expr(checker, node->binary.rhs);
-  return jz_check_operator(checker, node->binary.op, lhs, rhs);
+  return jz_check_operator(checker, op, lhs, rhs);
 }
 
 /* `cast<float>(x)` */
@@ -1104,6 +1377,35 @@ jz_check_enum_member(jz_checker* checker,
   return expr;
 }
 
+static void
+jz_check_maybe_null(jz_checker* checker,
+                    const jz_expr* expr,
+                    const jz_token* token)
+{
+  char text[JZ_TYPE_TEXT_MAX];
+  jz_type_format(expr->type, text, sizeof(text));
+  if (expr->kind == JZ_EXPR_LOCAL) {
+    jz_check_error(checker, token,
+                   "`%s` is %s and may be null, compare it with null or use "
+                   "`??` first",
+                   expr->local->name, text);
+  } else if (expr->kind == JZ_EXPR_GLOBAL && expr->global->is_shared) {
+    jz_check_error(checker, token,
+                   "`%s` is %s and may be null, use `??` first. A comparison "
+                   "with null only helps for a copy, because functions assign "
+                   "to `%s`",
+                   expr->global->name, text, expr->global->name);
+  } else if (expr->kind == JZ_EXPR_GLOBAL) {
+    jz_check_error(checker, token,
+                   "`%s` is %s and may be null, compare it with null or use "
+                   "`??` first",
+                   expr->global->name, text);
+  } else {
+    jz_check_error(checker, token,
+                   "The value is %s and may be null, use `??` first", text);
+  }
+}
+
 static jz_expr*
 jz_check_field_of(jz_checker* checker, jz_expr* object, const jz_token* name)
 {
@@ -1125,8 +1427,7 @@ jz_check_field_of(jz_checker* checker, jz_expr* object, const jz_token* name)
   }
 
   if (object->type->kind == JZ_TYPE_OPTIONAL) {
-    jz_check_error(checker, name,
-                   "The value is %s and may be null, use `??` first", text);
+    jz_check_maybe_null(checker, object, name);
   } else if (object->type->kind == JZ_TYPE_STRUCT
              && jz_find_method(jz_struct_of(checker, object->type), name)) {
     jz_check_error(checker, name, "The method `%.*s` can only be called",
@@ -2280,6 +2581,23 @@ jz_check_closure_body(jz_checker* checker,
 }
 
 /* It becomes a function whose captured values follow its parameters */
+/* They can change before a closure runs, but it has copies of the locals */
+static jz_state
+jz_check_forget_globals(jz_checker* checker, jz_state state)
+{
+  jz_state kept = {0};
+  for (const jz_fact* fact = state.facts; fact; fact = fact->next) {
+    if (!fact->is_global) {
+      jz_fact* copy = jz_check_new(checker, jz_fact, 1);
+      *copy = *fact;
+      copy->next = kept.facts;
+      kept.facts = copy;
+    }
+  }
+
+  return kept;
+}
+
 static jz_expr*
 jz_check_closure(jz_checker* checker, const jz_ast_node* node)
 {
@@ -2306,6 +2624,9 @@ jz_check_closure(jz_checker* checker, const jz_ast_node* node)
   jz_global_assignment* assignment = checker->assignment;
   jz_match* matches = checker->matches;
   int loop_depth = checker->loop_depth;
+  jz_state state = checker->state;
+  jz_state* loop_exit = checker->loop_exit;
+  checker->state = jz_check_forget_globals(checker, state);
   checker->closure = &closure;
   checker->assignment = NULL;
   checker->matches = NULL;
@@ -2315,6 +2636,8 @@ jz_check_closure(jz_checker* checker, const jz_ast_node* node)
   function->matches = checker->matches;
   checker->scope = outside.parent;
   checker->loop_depth = loop_depth;
+  checker->loop_exit = loop_exit;
+  checker->state = state;
   checker->matches = matches;
   checker->assignment = assignment;
   checker->closure = parent;
@@ -2355,11 +2678,11 @@ jz_check_match_expr(jz_checker* checker, const jz_ast_node* node);
 static jz_expr*
 jz_check_expr(jz_checker* checker, const jz_ast_node* node)
 {
+  jz_outcome outcome;
   switch (node->kind) {
     case JZ_AST_NODE_BINARY:
-      return jz_check_binary(checker, node);
     case JZ_AST_NODE_UNARY:
-      return jz_check_unary(checker, node);
+      return jz_check_outcome(checker, node, &outcome);
     case JZ_AST_NODE_MEMBER:
       return jz_check_member(checker, node);
     case JZ_AST_NODE_INDEX:
@@ -2376,7 +2699,7 @@ jz_check_expr(jz_checker* checker, const jz_ast_node* node)
     case JZ_RULE_LITERAL:
       return jz_check_literal(checker, jz_node_token(node));
     case JZ_RULE_NAME:
-      return jz_check_name_expr(checker, jz_node_ident(node));
+      return jz_check_name_expr(checker, jz_node_ident(node), true);
     case JZ_RULE_GROUP:
       return jz_check_expr(checker, jz_node_expression(node));
     case JZ_RULE_STRUCT_LITERAL:
@@ -2443,8 +2766,8 @@ jz_check_declare_global(jz_checker* checker,
                         const jz_token* name,
                         const jz_type* type)
 {
-  const jz_hir_function* function = jz_find_function(checker, name);
-  if (jz_find_global(checker, name) || (function && !function->builtin)) {
+  if (jz_find_global(checker, name) || jz_find_function(checker, name)
+      || jz_ident_is(name, "cast")) {
     jz_check_error(checker, name, "`%.*s` is already declared",
                    jz_ident_args(name));
   }
@@ -2453,6 +2776,10 @@ jz_check_declare_global(jz_checker* checker,
   global->name = jz_check_name(checker, name);
   global->type = type;
   global->index = checker->global_count++;
+  for (const jz_name* shared = checker->shared_names; shared;
+       shared = shared->next) {
+    global->is_shared |= jz_ident_is(shared->token, global->name);
+  }
   global->next = checker->globals;
   checker->globals = global;
   return global;
@@ -2519,7 +2846,7 @@ jz_check_new_value(jz_checker* checker,
   if (op->punct == JZ_TOKEN_PUNCT_EQUAL) {
     value = jz_check_expr(checker, value_node);
   } else {
-    jz_expr* old = jz_check_name_expr(checker, name);
+    jz_expr* old = jz_check_name_expr(checker, name, true);
     value = jz_check_operator(checker, op, old,
                               jz_check_expr(checker, value_node));
   }
@@ -2530,6 +2857,38 @@ jz_check_new_value(jz_checker* checker,
   jz_check_assignable(checker, jz_node_token(value_node), value->type, type,
                       what);
   return value;
+}
+
+/* Forgets the facts about all variables with a name */
+static void
+jz_check_forget(jz_checker* checker, const jz_token* name)
+{
+  const jz_fact* facts = checker->state.facts;
+  checker->state.facts = NULL;
+  for (const jz_fact* fact = facts; fact; fact = fact->next) {
+    if (!jz_ident_is(name, fact->name)) {
+      jz_fact* copy = jz_check_new(checker, jz_fact, 1);
+      *copy = *fact;
+      copy->next = checker->state.facts;
+      checker->state.facts = copy;
+    }
+  }
+}
+
+/* An assignment decides whether the variable can be null after it */
+static void
+jz_check_assigned(jz_checker* checker,
+                  const jz_token* name,
+                  const jz_expr* variable,
+                  const jz_expr* value)
+{
+  jz_check_forget(checker, name);
+  jz_type_kind kind = value->type->kind;
+  if (kind != JZ_TYPE_OPTIONAL && kind != JZ_TYPE_NULL
+      && jz_type_assignable(value->type, variable->type)
+      && !jz_expr_failed(value)) {
+    jz_check_remember(checker, &checker->state, variable);
+  }
 }
 
 static jz_stmt*
@@ -2545,6 +2904,12 @@ jz_check_assign_global(jz_checker* checker,
   checker->assignment = NULL;
   stmt->global = global;
   global->is_assigned = true;
+  const jz_expr variable = {
+    .kind = JZ_EXPR_GLOBAL,
+    .type = global->type,
+    .global = global,
+  };
+  jz_check_assigned(checker, jz_node_ident(node), &variable, stmt->value);
 
   if (assignment.reads && !assignment.calls_script) {
     stmt->local = jz_check_new(checker, jz_local, 1);
@@ -2580,6 +2945,12 @@ jz_check_assignment(jz_checker* checker, const jz_ast_node* node)
     stmt->local = local;
     stmt->value = jz_check_new_value(checker, node, local->type);
     local->is_assigned = true;
+    const jz_expr variable = {
+      .kind = JZ_EXPR_LOCAL,
+      .type = local->type,
+      .local = local,
+    };
+    jz_check_assigned(checker, name, &variable, stmt->value);
     return stmt;
   }
 
@@ -2587,7 +2958,7 @@ jz_check_assignment(jz_checker* checker, const jz_ast_node* node)
     jz_check_error(checker, name, "`%.*s` is a function, not a variable",
                    jz_ident_args(name));
   } else {
-    jz_check_name_expr(checker, name); /* Reports what is wrong with it */
+    jz_check_name_expr(checker, name, true); /* Reports what is wrong */
   }
 
   stmt->value = jz_check_expr(checker, jz_node_expression(node));
@@ -2625,6 +2996,7 @@ jz_check_return(jz_checker* checker, const jz_ast_node* node)
                         checker->result, "The returned value");
   }
 
+  checker->state.is_dead = true;
   return stmt;
 }
 
@@ -2639,9 +3011,11 @@ jz_check_block(jz_checker* checker, const jz_ast_node* node)
 }
 
 static jz_expr*
-jz_check_condition(jz_checker* checker, const jz_ast_node* node)
+jz_check_condition(jz_checker* checker,
+                   const jz_ast_node* node,
+                   jz_outcome* out)
 {
-  jz_expr* condition = jz_check_expr(checker, node);
+  jz_expr* condition = jz_check_outcome(checker, node, out);
   jz_check_assignable(checker, jz_node_token(node), condition->type,
                       &jz_type_bool, "The condition");
   return condition;
@@ -2662,8 +3036,13 @@ static jz_stmt*
 jz_check_if(jz_checker* checker, const jz_ast_node* node)
 {
   jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_IF, jz_node_token(node));
-  stmt->value = jz_check_condition(checker, jz_node_condition(node));
+  jz_outcome outcome;
+  stmt->value =
+    jz_check_condition(checker, jz_node_condition(node), &outcome);
+  checker->state = outcome.yes;
   stmt->body = jz_check_block(checker, jz_node_child(node, JZ_RULE_BLOCK));
+  jz_state after_body = checker->state;
+  checker->state = outcome.no;
 
   const jz_ast_node* otherwise = jz_node_child(node, JZ_RULE_ELSE);
   if (otherwise) {
@@ -2673,17 +3052,194 @@ jz_check_if(jz_checker* checker, const jz_ast_node* node)
                       : jz_check_block(checker, branch);
   }
 
+  checker->state = jz_check_join(checker, after_body, checker->state);
   return stmt;
+}
+
+static void
+jz_check_find_assigned(jz_checker* checker,
+                       const jz_ast_node* node,
+                       const jz_name* locals,
+                       bool in_function,
+                       const jz_name** out);
+
+static void
+jz_check_find_all_assigned(jz_checker* checker,
+                           const jz_list_head* nodes,
+                           const jz_name* locals,
+                           bool in_function,
+                           const jz_name** out)
+{
+  jz_list_entry* entry;
+  jz_list_for_each(entry, nodes) {
+    jz_check_find_assigned(checker, jz_node_of(entry), locals, in_function,
+                           out);
+  }
+}
+
+static const jz_name*
+jz_check_add_name(jz_checker* checker,
+                  const jz_token* token,
+                  const jz_name* next)
+{
+  jz_name* name = jz_check_new(checker, jz_name, 1);
+  *name = (jz_name){token, next};
+  return name;
+}
+
+/*
+ * Finds the variables that are assigned in functions and closures, or anywhere
+ * if the node is in one. Skips the locals that are declared inside the node.
+ */
+static void
+jz_check_find_assigned(jz_checker* checker,
+                       const jz_ast_node* node,
+                       const jz_name* locals,
+                       bool in_function,
+                       const jz_name** out)
+{
+  switch (node->kind) {
+    case JZ_AST_NODE_TOKEN:
+      return;
+    case JZ_AST_NODE_BINARY:
+      jz_check_find_assigned(checker, node->binary.lhs, locals, in_function,
+                             out);
+      jz_check_find_assigned(checker, node->binary.rhs, locals, in_function,
+                             out);
+      return;
+    case JZ_AST_NODE_UNARY:
+      jz_check_find_assigned(checker, node->unary.operand, locals, in_function,
+                             out);
+      return;
+    case JZ_AST_NODE_MEMBER:
+      jz_check_find_assigned(checker, node->member.object, locals, in_function,
+                             out);
+      return;
+    case JZ_AST_NODE_INDEX:
+      jz_check_find_assigned(checker, node->index.object, locals, in_function,
+                             out);
+      jz_check_find_assigned(checker, node->index.index, locals, in_function,
+                             out);
+      return;
+    case JZ_AST_NODE_CALL:
+      jz_check_find_assigned(checker, node->call.callee, locals, in_function,
+                             out);
+      jz_check_find_all_assigned(checker, &node->call.args, locals,
+                                 in_function, out);
+      return;
+    case JZ_AST_NODE_RULE:
+      break;
+  }
+
+  jz_list_entry* entry;
+  switch (node->rule) {
+    case JZ_RULE_BLOCK:
+      jz_list_for_each(entry, &node->children) {
+        const jz_ast_node* child = jz_node_of(entry);
+        jz_check_find_assigned(checker, child, locals, in_function, out);
+        if (jz_node_is(child, JZ_RULE_STATEMENT)
+            && jz_node_first(child)->rule == JZ_RULE_LET) {
+          locals = jz_check_add_name(
+            checker, jz_node_ident(jz_node_first(child)), locals);
+        }
+      }
+      return;
+    case JZ_RULE_ASSIGNMENT: {
+      const jz_token* name = jz_node_ident(node);
+      const jz_name* local = locals;
+      while (local && !jz_token_same_ident(name, local->token)) {
+        local = local->next;
+      }
+      if (in_function && !local) {
+        *out = jz_check_add_name(checker, name, *out);
+      }
+      break;
+    }
+    case JZ_RULE_FUNCTION:
+    case JZ_RULE_CLOSURE: {
+      const jz_ast_node* params = node->rule == JZ_RULE_FUNCTION
+                                  ? jz_node_child(node, JZ_RULE_SIGNATURE)
+                                  : node;
+      jz_list_for_each(entry, &params->children) {
+        if (jz_node_is(jz_node_of(entry), JZ_RULE_PARAM)) {
+          locals = jz_check_add_name(checker, jz_node_ident(jz_node_of(entry)),
+                                     locals);
+        }
+      }
+      in_function = true;
+      break;
+    }
+    case JZ_RULE_FOR:
+      jz_check_find_assigned(checker, jz_node_condition(node), locals,
+                             in_function, out);
+      locals = jz_check_add_name(checker, jz_node_ident(node), locals);
+      jz_check_find_assigned(checker, jz_node_child(node, JZ_RULE_BLOCK),
+                             locals, in_function, out);
+      return;
+    case JZ_RULE_BLOCK_ARM:
+    case JZ_RULE_VALUE_ARM: {
+      const jz_ast_node* values = jz_node_child(
+        jz_node_child(node, JZ_RULE_PATTERN), JZ_RULE_PATTERN_VALUES);
+      if (values) {
+        jz_list_for_each(entry, &values->children) {
+          if (jz_node_is_ident(jz_node_of(entry))) {
+            locals =
+              jz_check_add_name(checker, jz_node_of(entry)->token, locals);
+          }
+        }
+      }
+      break;
+    }
+    default:
+      break;
+  }
+
+  jz_check_find_all_assigned(checker, &node->children, locals, in_function,
+                             out);
+}
+
+/* The body of a loop can run before any other part of it */
+static void
+jz_check_forget_assigned(jz_checker* checker, const jz_ast_node* loop)
+{
+  if (!checker->state.facts) {
+    return;
+  }
+
+  const jz_name* names = NULL;
+  jz_check_find_assigned(checker, loop, NULL, true, &names);
+  for (; names; names = names->next) {
+    jz_check_forget(checker, names->token);
+  }
+}
+
+/* Finds what is known after a `break` */
+static jz_stmt*
+jz_check_loop_body(jz_checker* checker, const jz_ast_node* loop, jz_state* exit)
+{
+  jz_state* outer = checker->loop_exit;
+  *exit = (jz_state){.is_dead = true};
+  checker->loop_exit = exit;
+  ++checker->loop_depth;
+  jz_stmt* body = jz_check_block(checker, jz_node_child(loop, JZ_RULE_BLOCK));
+  --checker->loop_depth;
+  checker->loop_exit = outer;
+  return body;
 }
 
 static jz_stmt*
 jz_check_while(jz_checker* checker, const jz_ast_node* node)
 {
   jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_WHILE, jz_node_token(node));
-  stmt->value = jz_check_condition(checker, jz_node_condition(node));
-  ++checker->loop_depth;
-  stmt->body = jz_check_block(checker, jz_node_child(node, JZ_RULE_BLOCK));
-  --checker->loop_depth;
+  jz_check_forget_assigned(checker, node);
+  jz_outcome outcome;
+  stmt->value =
+    jz_check_condition(checker, jz_node_condition(node), &outcome);
+
+  jz_state exit;
+  checker->state = outcome.yes;
+  stmt->body = jz_check_loop_body(checker, node, &exit);
+  checker->state = jz_check_join(checker, outcome.no, exit);
   return stmt;
 }
 
@@ -2705,13 +3261,15 @@ jz_check_for(jz_checker* checker, const jz_ast_node* node)
                    jz_type_format(type, text, sizeof(text)));
   }
 
+  jz_check_forget_assigned(checker, node);
+  jz_state state = checker->state;
+  jz_state exit;
   jz_scope scope = {.parent = checker->scope};
   checker->scope = &scope;
   stmt->local = jz_check_declare_local(checker, jz_node_ident(node), element);
-  ++checker->loop_depth;
-  stmt->body = jz_check_block(checker, jz_node_child(node, JZ_RULE_BLOCK));
-  --checker->loop_depth;
+  stmt->body = jz_check_loop_body(checker, node, &exit);
   checker->scope = scope.parent;
+  checker->state = state; /* The array can be empty */
   return stmt;
 }
 
@@ -2893,6 +3451,8 @@ jz_check_match(jz_checker* checker, const jz_ast_node* node)
   match->arms =
     jz_check_new(checker, jz_match_arm, jz_node_count(node, rule));
 
+  const jz_state state = checker->state;
+  jz_state after = {.is_dead = true};
   jz_list_entry* entry;
   jz_list_for_each(entry, &node->children) {
     const jz_ast_node* child = jz_node_of(entry);
@@ -2910,14 +3470,23 @@ jz_check_match(jz_checker* checker, const jz_ast_node* node)
     const jz_enum_member* member =
       jz_check_pattern(checker, token, &handled, arm);
     jz_check_pattern_values(checker, pattern, member, arm);
+    checker->state = state;
+    if (arm->kind == JZ_PATTERN_MEMBER
+        || (arm->kind == JZ_PATTERN_ELSE && handled.has_null)) {
+      jz_check_remember(checker, &checker->state, match->subject);
+    }
     if (is_statement) {
       arm->body = jz_check_block(checker, jz_node_expression(child));
     } else {
       arm->value = jz_check_expr(checker, jz_node_expression(child));
     }
     checker->scope = scope.parent;
+    after = jz_check_join(checker, after, checker->state);
   }
 
+  bool misses_null =
+    handled.is_optional && !handled.has_null && !handled.has_else;
+  checker->state = match->arm_count > 0 && !misses_null ? after : state;
   jz_check_all_handled(checker, jz_node_token(node), &handled);
   match->next = checker->matches;
   checker->matches = match;
@@ -3003,7 +3572,11 @@ jz_check_statement(jz_checker* checker, const jz_ast_node* node)
       if (checker->loop_depth == 0) {
         jz_check_error(checker, token, "`%s` needs a loop around it",
                        jz_token_keyword_spelling(token->keyword));
+      } else if (node->rule == JZ_RULE_BREAK) {
+        *checker->loop_exit =
+          jz_check_join(checker, *checker->loop_exit, checker->state);
       }
+      checker->state.is_dead = true;
       return jz_stmt_new(checker,
                          node->rule == JZ_RULE_BREAK ? JZ_STMT_BREAK
                                                      : JZ_STMT_CONTINUE,
@@ -3696,6 +4269,7 @@ jz_check_body(jz_checker* checker, const jz_pending_body* pending)
 
   jz_hir_function* function = pending->function;
   const jz_type* result = function->type->function.result;
+  checker->state = (jz_state){0};
   jz_scope scope = {0};
   checker->scope = &scope;
   checker->self = pending->self;
@@ -3809,10 +4383,9 @@ jz_check_declare_functions(jz_checker* checker, const jz_ast_node* root)
                || node->rule == JZ_RULE_EXTERNAL_FUNCTION) {
       const jz_token* name =
         jz_node_ident(jz_node_child(node, JZ_RULE_SIGNATURE));
-      const jz_hir_function* other = jz_find_function(checker, name);
-      if (other && !other->builtin) {
-        jz_check_error(checker, name, "The function `%s` is already declared",
-                       other->name);
+      if (jz_find_function(checker, name) || jz_ident_is(name, "cast")) {
+        jz_check_error(checker, name, "The function `%.*s` is already declared",
+                       jz_ident_args(name));
       }
       jz_check_declare_function(checker, node, jz_check_name(checker, name),
                                 NULL);
@@ -3837,6 +4410,7 @@ jz_check_module(jz_checker* checker, const jz_module* module)
   function->type = jz_check_require(
     checker, jz_type_function(checker->types_table, NULL, 0, &jz_type_void));
   checker->matches = NULL;
+  checker->state = (jz_state){0};
   function->body = jz_check_statements(checker, module->root);
   function->matches = checker->matches;
   return function;
@@ -3867,6 +4441,8 @@ jz_check_program(jz_checker* checker,
 
   for (const jz_module* module = modules; module; module = module->next) {
     jz_check_declare_types(checker, module->root);
+    jz_check_find_assigned(checker, module->root, NULL, false,
+                           &checker->shared_names);
   }
 
   jz_program* program = checker->program;

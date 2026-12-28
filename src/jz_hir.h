@@ -20,8 +20,9 @@ typedef struct
 {
   const char* name;
   const jz_type* type;
-  bool is_assigned; /* After its declaration */
-  bool is_captured; /* A copy that belongs to a closure */
+  bool is_assigned;   /* After its declaration */
+  bool is_captured;   /* A copy that belongs to a closure */
+  bool is_never_null; /* Despite its type, only for captured ones */
   /* The rest belongs to the compiler */
   uint32_t index;
   uint32_t borrow_count;
@@ -35,6 +36,7 @@ typedef struct jz_global
   const jz_type* type;
   size_t index;
   bool is_assigned; /* After its declaration */
+  bool is_shared;   /* A function assigns to it */
   struct jz_global* next;
 } jz_global;
 

@@ -8,7 +8,7 @@ To learn the language, read them in this order:
 4. [structs.jz](structs.jz)
 5. [enums.jz](enums.jz): members with values, and `match`
 6. [collections.jz](collections.jz): arrays and dictionaries
-7. [optionals.jz](optionals.jz): `?T`, `null` and `??`
+7. [optionals.jz](optionals.jz): `?T`, `null`, `??` and comparing with `null`
 8. [functions.jz](functions.jz): named arguments, function types and closures
 9. [generics.jz](generics.jz): functions for many types
 10. [control_flow.jz](control_flow.jz)

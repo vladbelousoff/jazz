@@ -1,0 +1,7 @@
+Error at 1:1: The function `print` is already declared
+Error at 2:1: The function `println` is already declared
+Error at 3:10: The function `print` is already declared
+Error at 4:1: The function `cast` is already declared
+Error at 5:5: `println` is already declared
+Error at 6:5: `cast` is already declared
+Error at 7:1: `print` is a function, not a variable

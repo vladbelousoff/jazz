@@ -160,7 +160,3 @@ println(Wrapper { items: [1, 2] }.size());
 println(cast<int>(2.9) + cast<int>(cast<float>(1)));
 let shadow = (cast: int) => cast + 1;
 println(shadow(1));
-
-// Scripts can replace the builtin functions
-print<T>(value: T) { println([value]); }
-print(1);

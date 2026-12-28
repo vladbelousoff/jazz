@@ -20,9 +20,6 @@ struct Player impl Named {
   }
 }
 
-print<T>(value: T) {}
-print<T>(value: T) {}
-
 nothing() {}
 
 twice<T, T>(a: T) {}

@@ -1,0 +1,7 @@
+print(value: int) {}
+println<T>(value: T) {}
+external print(text: string);
+cast(value: int) {}
+let println = 1;
+let cast = 2;
+print = 3;

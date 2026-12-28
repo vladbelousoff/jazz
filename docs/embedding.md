@@ -103,7 +103,7 @@ when they succeed.
 - Reuse machines, because each reserves over 9 MB.
 - Every thread needs its own machine, and can't share values with others.
 - `jz_vm_register` and `jz_vm_exec` fail while the machine runs a script.
-- `print` and `println` can be replaced too.
+- The host can replace `print` and `println` too, but scripts can't.
 
 ### External functions
 

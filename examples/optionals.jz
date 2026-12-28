@@ -12,3 +12,20 @@ let player = Player { name: "Ada" };
 // Optionals
 let nobody = findPlayer("Bob");
 let someone = nobody ?? player;
+
+// After a comparison with null, a variable has a type without `?`
+hpOf(player: ?Player) -> int {
+  if player == null {
+    return 0;
+  }
+  return player.hp;
+}
+
+let isAlive = nobody != null && nobody.hp > 0;
+
+// The same goes for assigning something else than null
+let target: ?Player = null;
+if target == null {
+  target = player;
+}
+let targetName = target.name;
