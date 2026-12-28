@@ -120,6 +120,28 @@ jz_utf8_decode(const char* text, uint32_t* out)
 }
 
 size_t
+jz_utf8_encode(uint32_t c, char* out)
+{
+  if ((c >= 0xD800 && c <= 0xDFFF) || c > 0x10FFFF) {
+    return 0;
+  }
+  if (c < 0x80) {
+    out[0] = (char)c;
+    return 1;
+  }
+
+  size_t size = c < 0x800   ? 2
+              : c < 0x10000 ? 3
+                            : 4;
+  for (size_t i = size - 1; i > 0; --i) {
+    out[i] = (char)(0x80 | (c & 0x3F));
+    c >>= 6;
+  }
+  out[0] = (char)((0xF00u >> size) | c);
+  return size;
+}
+
+size_t
 jz_utf8_format_args(char* buffer, size_t size, const char* fmt, va_list ap)
 {
   if (size == 0) {

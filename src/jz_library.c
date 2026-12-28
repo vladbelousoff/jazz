@@ -55,6 +55,27 @@ jz_library_to_string(jz_vm* vm,
 }
 
 static bool
+jz_library_format(jz_vm* vm,
+                  const jz_value* args,
+                  size_t arg_count,
+                  jz_value* result,
+                  void* user)
+{
+  (void)arg_count;
+  (void)user;
+  const jz_string_object* text = jz_value_string(args[0]);
+  const jz_array_object* values = jz_value_array(args[1]);
+  char error[128];
+  if (!jz_format_check(text->data, text->length, values->count, error,
+                       sizeof(error))) {
+    jz_vm_error(vm, "%s", error);
+    return false;
+  }
+
+  return jz_value_format(args[0], values, result);
+}
+
+static bool
 jz_library_length(jz_vm* vm,
                   const jz_value* args,
                   size_t arg_count,
@@ -341,6 +362,7 @@ jz_library_register(jz_vm* vm)
     {"print", jz_library_print},
     {"println", jz_library_println},
     {".toString", jz_library_to_string},
+    {".format", jz_library_format},
     {".length", jz_library_length},
     {".contains", jz_library_contains},
     {".reverse", jz_library_reverse},

@@ -12,6 +12,10 @@
 size_t
 jz_utf8_decode(const char* text, uint32_t* out);
 
+/* Writes up to 4 bytes. Returns the size, or 0 when it isn't a character */
+size_t
+jz_utf8_encode(uint32_t c, char* out);
+
 /* Whether the byte belongs to a character that started before it */
 static inline bool
 jz_utf8_is_continuation(char c)

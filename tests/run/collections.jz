@@ -58,4 +58,4 @@ println(table[1]);
 println(names);
 println([State.Idle, State.Running]);
 println(["b": [1.5, 2.0], "a": []]);
-println([true: "yes", false: "back\slash"]);
+println([true: "yes", false: "back\\slash"]);

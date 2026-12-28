@@ -1,5 +1,6 @@
 #include "jz_bytecode.h"
 #include "jz_value.h"
+#include "jz_value_json.h"
 
 #include <ctype.h>
 
@@ -58,6 +59,19 @@ jz_opcode_print(FILE* stream, const char* name)
   fprintf(stream, "%-15s ", text);
 }
 
+/* Strings get quotes, and stay on one line */
+static void
+jz_constant_print(FILE* stream, jz_value constant)
+{
+  jz_value text;
+  if (constant.tag != JZ_TAG_STRING) {
+    jz_value_print(stream, constant);
+  } else if (jz_value_json_string(constant, JZ_JSON_COMPACT, &text)) {
+    jz_value_print(stream, text);
+    jz_value_clear(&text);
+  }
+}
+
 static void
 jz_instruction_print(FILE* stream,
                      const jz_program* program,
@@ -92,19 +106,15 @@ jz_instruction_print(FILE* stream,
       break;
     case JZ_LAYOUT_ABK:
       fprintf(stream, "r%u r%u ", a, b);
-      jz_value_print(stream, function->constants[c]);
+      jz_constant_print(stream, function->constants[c]);
       break;
     case JZ_LAYOUT_INT:
       fprintf(stream, "r%u %d", a, sbx);
       break;
-    case JZ_LAYOUT_CONST: {
-      jz_value constant = function->constants[bx];
-      const char* quote = constant.tag == JZ_TAG_STRING ? "\"" : "";
-      fprintf(stream, "r%u %s", a, quote);
-      jz_value_print(stream, constant);
-      fputs(quote, stream);
+    case JZ_LAYOUT_CONST:
+      fprintf(stream, "r%u ", a);
+      jz_constant_print(stream, function->constants[bx]);
       break;
-    }
     case JZ_LAYOUT_GLOBAL:
       fprintf(stream, "r%u %s", a, program->global_names[bx]);
       break;

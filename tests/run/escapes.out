@@ -1,0 +1,15 @@
+one
+two	three
+say "hi"
+back\slash \n
+\
+"
+
+true
+true
+"\"\\\n\r\t\u0001"
+1
+a\
+"b
+{"Ok":{"tokens":[{"kind":{"String":{"text":"a\nB"}},"line":1,"column":1},{"kind":{"Ident":{"name":"b"}},"line":1,"column":13},{"kind":"End","line":1,"column":14}]}}
+{"Failed":{"error":{"message":"Unexpected token `\"a\\n\\\"\\\\é\"`","line":1,"column":5}}}

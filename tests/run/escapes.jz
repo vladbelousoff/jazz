@@ -1,0 +1,18 @@
+import json;
+import syntax;
+
+println("one\ntwo\tthree");
+println("say \"hi\"");
+println("back\\slash \\n");
+println("\\");
+println("\"");
+println("");
+println("\u{41}\u{e9}\u{E9}\u{20AC}\u{1F3AE}\u{01f3ae}" == "Aéé€🎮🎮");
+println("a\r\n" == "a" + "\r" + "\n");
+println(json.encode("\"\\\n\r\t\u{1}"));
+println(["a\"b": 1]["a\"b"]);
+println("{}\n{}".format("a\\", "\"b"));
+
+// Code inside of a string has its own escape sequences
+println(syntax.tokenize("\"a\\n\\u{42}\" b"));
+println(syntax.parse("let \"a\\n\\\"\\\\é\";"));

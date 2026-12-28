@@ -1,0 +1,20 @@
+let name = "Ada";
+let hp = 70;
+
+// Joining
+println("Hello, " + name); // Hello, Ada
+println("hp: " + hp.toString()); // hp: 70
+
+// Each {} becomes the next value, which can have any type
+println("{} has {} of {} hp".format(name, hp, 100)); // Ada has 70 of 100 hp
+println("{} at {}".format(name, [1.5, 2.0])); // Ada at [1.5,2.0]
+
+// Double the braces that should stay
+println("{{{}}}".format(name)); // {Ada}
+
+// Special characters start with a backslash
+println("Two\nlines");
+println("A\ttab"); // \r works too
+println("Say \"hi\""); // Say "hi"
+println("C:\\games"); // C:\games
+println("\u{1F3AE}"); // 🎮, by its Unicode number

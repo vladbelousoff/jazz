@@ -28,7 +28,7 @@ println(json.pretty(["a": [1, 2], "b": []], json.Indent.TwoSpaces));
 
 println(json.encode(points) == points.toString());
 println([json.encode(points)]);
-println(json.encode("a \ b"));
+println(json.encode("a \\ b"));
 println(json.encode(json.pretty([1], json.Indent.TwoSpaces)));
 println(json.encode(1));
 println(json.encode(0.5));

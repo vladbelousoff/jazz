@@ -1,4 +1,3 @@
-import json;
 import syntax;
 
 println(syntax.tokenize(""));
@@ -11,8 +10,7 @@ for token in tokens {
   println(token);
 }
 
-// Scripts can't write a quote, so this one comes from JSON
-let text = match syntax.tokenize(json.encode("a b")) {
+let text = match syntax.tokenize("\"a b\"") {
   Ok(tokens) => tokens,
   Failed(_) => [],
 };

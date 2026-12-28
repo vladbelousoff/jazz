@@ -102,6 +102,30 @@ jz_token_location(const jz_token* token, char* buffer, size_t size)
   return buffer;
 }
 
+/* Escaped again, so that messages stay on one line */
+static void
+jz_token_spell_string(const char* text, char* buffer, size_t size)
+{
+  size_t used = jz_utf8_format(buffer, size, "\"");
+  size_t added = 1;
+  while (*text && added > 0) {
+    uint32_t c;
+    size_t length = jz_utf8_decode(text, &c);
+    const char* escaped = c == '\n' ? "\\n"
+                        : c == '\t' ? "\\t"
+                        : c == '\r' ? "\\r"
+                        : c == '"'  ? "\\\""
+                        : c == '\\' ? "\\\\"
+                                    : NULL;
+    added = escaped ? jz_utf8_format(buffer + used, size - used, "%s", escaped)
+                    : jz_utf8_format(buffer + used, size - used, "%.*s",
+                                     (int)length, text);
+    used += added;
+    text += length;
+  }
+  jz_utf8_format(buffer + used, size - used, "\"");
+}
+
 const char*
 jz_token_spell(const jz_token* token, char* buffer, size_t size)
 {
@@ -123,7 +147,7 @@ jz_token_spell(const jz_token* token, char* buffer, size_t size)
       snprintf(buffer, size, "%s", jz_token_punct_spelling(token->punct));
       break;
     case JZ_TOKEN_STRING:
-      jz_utf8_format(buffer, size, "\"%s\"", token->string);
+      jz_token_spell_string(token->string, buffer, size);
       break;
     case JZ_TOKEN_EOF:
     case JZ_TOKEN_INVALID:

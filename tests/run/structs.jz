@@ -73,7 +73,7 @@ struct Everything {
 
 println(Everything {
   state: State.Running,
-  text: "back\slash",
+  text: "back\\slash",
   run: twice,
   nodes: [Node { value: 1 }, null],
   by_name: ["origin": Vec2 { x: 0.0, y: 0.0 }],

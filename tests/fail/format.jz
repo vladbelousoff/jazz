@@ -1,0 +1,17 @@
+nothing() {
+}
+
+let a = "{} {}".format(1);
+let b = "{}".format();
+let c = "{}".format(1, 2);
+let d = "{".format(1);
+let e = "{0}".format(1);
+let f = "}".format();
+let g = "{}".format(value: 1);
+let h = "{}".format<int>(1);
+let i = "{}".format(nothing());
+let j = "{}".format;
+let k = 1.format(1);
+let l = "{}".format(unknown);
+let m: int = "{}".format(1);
+let n = cast<?string>("{}").format(1);

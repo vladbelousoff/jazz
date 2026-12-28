@@ -236,20 +236,132 @@ jz_is_quote(char c)
 static inline bool
 jz_is_string_char(char c)
 {
-  return !jz_is_quote(c) && !jz_is_newline(c);
+  return c && !jz_is_quote(c) && !jz_is_newline(c);
 }
 
-static inline jz_token
-jz_token_make_string(const char* start, size_t length)
+/* `\u{1F3AE}`. Returns the size of the escape sequence, or 0 */
+static size_t
+jz_match_unicode_escape(const char* s, uint32_t* out)
 {
-  char* string = jz_malloc(length + 1);
+  if (s[2] != '{') {
+    return 0;
+  }
+
+  static const char hex[] = "0123456789abcdef";
+  uint32_t c = 0;
+  size_t i = 3;
+  for (; i < 9 && s[i] && s[i] != '}'; ++i) {
+    char lower = s[i] >= 'A' && s[i] <= 'F' ? (char)(s[i] - 'A' + 'a') : s[i];
+    const char* digit = strchr(hex, lower);
+    if (!digit) {
+      return 0;
+    }
+    c = c * 16 + (uint32_t)(digit - hex);
+  }
+
+  *out = c;
+  return i > 3 && s[i] == '}' ? i + 1 : 0;
+}
+
+/* Returns the size of what it writes, or 0 after an error */
+static size_t
+jz_lexer_escape(jz_lexer* lexer, char* out)
+{
+  const char* cur = jz_lexer_cursor(lexer);
+  size_t length = 2;
+  size_t size = 1;
+  switch (cur[1]) {
+    case 'n':
+      *out = '\n';
+      break;
+    case 't':
+      *out = '\t';
+      break;
+    case 'r':
+      *out = '\r';
+      break;
+    case '"':
+    case '\\':
+      *out = cur[1];
+      break;
+    case 'u': {
+      uint32_t c = 0;
+      length = jz_match_unicode_escape(cur, &c);
+      /* Strings of the syntax tree end with a zero, so they can't have one */
+      size = length && c ? jz_utf8_encode(c, out) : 0;
+      if (!size) {
+        jz_lexer_error(lexer, length ? "Invalid character in `\\u{...}`"
+                                     : "Expected `\\u{...}` with 1 to 6 hex "
+                                       "digits");
+        return 0;
+      }
+      break;
+    }
+    case 0:
+    case '\n':
+      jz_lexer_error(lexer, "Unterminated string");
+      return 0;
+    default: {
+      uint32_t c;
+      char message[96];
+      snprintf(message, sizeof(message),
+               "Unknown escape sequence `\\%.*s`, use `\\\\` for a backslash",
+               (int)jz_utf8_decode(cur + 1, &c), cur + 1);
+      jz_lexer_error(lexer, message);
+      return 0;
+    }
+  }
+
+  for (size_t i = 0; i < length; ++i) {
+    jz_lexer_advance(lexer);
+  }
+  return size;
+}
+
+static jz_token
+jz_lexer_string(jz_lexer* lexer)
+{
+  jz_lexer_advance(lexer);
+  const char* start = jz_lexer_cursor(lexer);
+
+  /* No escape sequence is shorter than what it stands for */
+  size_t capacity = 0;
+  while (jz_is_string_char(start[capacity])) {
+    bool is_pair = start[capacity] == '\\'
+                && (jz_is_quote(start[capacity + 1])
+                    || start[capacity + 1] == '\\');
+    capacity += is_pair ? 2 : 1;
+  }
+
+  char* string = jz_malloc(capacity + 1);
   if (!string) {
     return jz_token_make(JZ_TOKEN_INVALID);
   }
 
-  memcpy(string, start, length);
-  string[length] = 0;
+  size_t length = 0;
+  char c;
+  while (jz_is_string_char(c = *jz_lexer_cursor(lexer))) {
+    if (c == '\\') {
+      size_t size = jz_lexer_escape(lexer, string + length);
+      if (!size) {
+        jz_free(string);
+        return jz_token_make(JZ_TOKEN_INVALID);
+      }
+      length += size;
+    } else {
+      string[length++] = c;
+      jz_lexer_advance(lexer);
+    }
+  }
 
+  if (!jz_is_quote(c)) {
+    jz_lexer_error(lexer, "Unterminated string");
+    jz_free(string);
+    return jz_token_make(JZ_TOKEN_INVALID);
+  }
+
+  jz_lexer_advance(lexer);
+  string[length] = 0;
   jz_token token = jz_token_make(JZ_TOKEN_STRING);
   token.string = string;
   return token;
@@ -300,16 +412,7 @@ jz_lexer_scan(jz_lexer* lexer)
   }
 
   if (jz_is_quote(*cur)) {
-    jz_lexer_advance(lexer);
-    const char* start = jz_lexer_cursor(lexer);
-    jz_lexer_skip(lexer, jz_is_string_char);
-    size_t length = jz_lexer_cursor(lexer) - start;
-    if (!jz_is_quote(*jz_lexer_cursor(lexer))) {
-      jz_lexer_error(lexer, "Unterminated string");
-      return jz_token_make(JZ_TOKEN_INVALID);
-    }
-    jz_lexer_advance(lexer);
-    return jz_token_make_string(start, length);
+    return jz_lexer_string(lexer);
   }
 
   jz_lexer_error(lexer, "Unexpected character");

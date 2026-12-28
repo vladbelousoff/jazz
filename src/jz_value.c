@@ -246,27 +246,17 @@ jz_string_concat(jz_value a, jz_value b, jz_value* out)
   return true;
 }
 
-bool
-jz_string_append(jz_value* value, jz_value other)
+/* Nothing else can use the string */
+static bool
+jz_string_extend(jz_value* value, const char* text, size_t text_length)
 {
   jz_string_object* string = jz_value_string(*value);
-  const jz_string_object* tail = jz_value_string(other);
-  if (string->object.count > 1) {
-    jz_value joined;
-    if (!jz_string_concat(*value, other, &joined)) {
-      return false;
-    }
-    jz_value_clear(value);
-    *value = joined;
-    return true;
-  }
-
   size_t limit = SIZE_MAX - sizeof(jz_string_object) - 1;
-  if (tail->length > limit - string->length) {
+  if (text_length > limit - string->length) {
     return false;
   }
 
-  size_t length = string->length + tail->length;
+  size_t length = string->length + text_length;
   if (length > string->capacity) {
     size_t capacity = length <= limit / 2 ? length + length / 2 : length;
     string = jz_realloc(string, sizeof(jz_string_object) + capacity + 1);
@@ -277,11 +267,28 @@ jz_string_append(jz_value* value, jz_value other)
     *value = jz_value_from_pointer(JZ_TAG_STRING, string);
   }
 
-  memcpy(string->data + string->length, tail->data, tail->length);
+  memcpy(string->data + string->length, text, text_length);
   string->length = length;
   string->hash = 0;
   string->data[length] = 0;
   return true;
+}
+
+bool
+jz_string_append(jz_value* value, jz_value other)
+{
+  if (jz_value_string(*value)->object.count > 1) {
+    jz_value joined;
+    if (!jz_string_concat(*value, other, &joined)) {
+      return false;
+    }
+    jz_value_clear(value);
+    *value = joined;
+    return true;
+  }
+
+  const jz_string_object* tail = jz_value_string(other);
+  return jz_string_extend(value, tail->data, tail->length);
 }
 
 static bool
@@ -1055,6 +1062,81 @@ jz_value_to_string(jz_value value, jz_value* out)
     default:
       return jz_string_format(out, "null");
   }
+}
+
+bool
+jz_format_check(const char* text,
+                size_t length,
+                size_t value_count,
+                char* error,
+                size_t error_size)
+{
+  size_t needed = 0;
+  for (size_t i = 0; i < length; ++i) {
+    char c = text[i];
+    if (c != '{' && c != '}') {
+      continue;
+    }
+
+    char next = i + 1 < length ? text[i + 1] : 0;
+    if (c == '{' && next == '}') {
+      ++needed;
+    } else if (c != next) {
+      snprintf(error, error_size,
+               c == '{' ? "Use `{}` for a value or `{{` for a brace, not a "
+                          "single `{`"
+                        : "Use `}}` for a brace, not a single `}`");
+      return false;
+    }
+    ++i;
+  }
+
+  if (needed != value_count) {
+    snprintf(error, error_size,
+             "The text needs %zu argument%s for its `{}`, not %zu", needed,
+             needed == 1 ? "" : "s", value_count);
+    return false;
+  }
+
+  return true;
+}
+
+bool
+jz_value_format(jz_value text, const jz_array_object* values, jz_value* out)
+{
+  const jz_string_object* string = jz_value_string(text);
+  const char* data = string->data;
+  if (!jz_new_string("", 0, out)) {
+    return false;
+  }
+
+  size_t start = 0;
+  size_t used = 0;
+  for (size_t i = 0; i < string->length; ++i) {
+    if (data[i] != '{' && data[i] != '}') {
+      continue;
+    }
+
+    /* A doubled brace keeps its first half */
+    bool is_value = data[i] != data[i + 1];
+    if (!jz_string_extend(out, data + start, i - start + !is_value)) {
+      return false;
+    }
+    if (is_value) {
+      jz_value item;
+      if (!jz_value_to_string(values->items[used++], &item)) {
+        return false;
+      }
+      bool ok = jz_string_append(out, item);
+      jz_value_clear(&item);
+      if (!ok) {
+        return false;
+      }
+    }
+    start = ++i + 1;
+  }
+
+  return jz_string_extend(out, data + start, string->length - start);
 }
 
 bool

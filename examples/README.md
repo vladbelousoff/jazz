@@ -9,7 +9,8 @@ bottom.** Most only show syntax and print nothing, so open them in an editor.
 | --- | --- |
 | [hello.jz](hello.jz) | Printing text |
 | [variables.jz](variables.jz) | `let`, and changing a variable |
-| [operators.jz](operators.jz) | Math, strings, comparisons and `cast` |
+| [operators.jz](operators.jz) | Math, comparisons and `cast` |
+| [strings.jz](strings.jz) | Joining, `format`, and special characters like `\n` |
 | [control_flow.jz](control_flow.jz) | `if`, `for` and `while` |
 | [functions.jz](functions.jz) | Functions, named arguments and closures |
 

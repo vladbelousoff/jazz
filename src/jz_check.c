@@ -5,6 +5,7 @@
 #include "jz_token.h"
 #include "jz_utf8.h"
 #include "jz_util.h"
+#include "jz_value.h"
 
 #include <setjmp.h>
 #include <stdarg.h>
@@ -257,6 +258,7 @@ typedef struct
   jz_generic** last_generic;
   jz_symbol* builtins;
   const jz_hir_function* to_string;
+  const jz_hir_function* format;
   jz_pending_body* bodies;
   jz_pending_body** last_body;
   jz_struct_decl** last_struct;
@@ -2492,6 +2494,66 @@ jz_check_variant(jz_checker* checker,
   return expr;
 }
 
+static bool
+jz_check_has_value(jz_checker* checker,
+                   const jz_token* token,
+                   const jz_expr* expr);
+
+/* `"{} of {}".format(a, b)`. The values go into one array of mixed types */
+static jz_expr*
+jz_check_format(jz_checker* checker,
+                const jz_ast_node* node,
+                const jz_token* token,
+                jz_expr* text)
+{
+  if (node->call.type_args) {
+    jz_check_error(checker, token, "`format` is not generic");
+    return jz_check_bad_call(checker, node);
+  }
+
+  size_t count = 0;
+  jz_list_entry* entry;
+  jz_list_for_each(entry, &node->call.args) {
+    const jz_ast_node* arg = jz_node_of(entry);
+    if (jz_node_is(arg, JZ_RULE_NAMED_ARG)) {
+      jz_check_error(checker, jz_node_ident(arg),
+                     "`format` has no named arguments");
+      return jz_check_bad_call(checker, node);
+    }
+    ++count;
+  }
+
+  char error[128];
+  if (text->kind == JZ_EXPR_STRING
+      && !jz_format_check(text->string, strlen(text->string), count, error,
+                          sizeof(error))) {
+    jz_check_error(checker, token, "%s", error);
+  }
+
+  jz_collection_item* items = jz_check_new(checker, jz_collection_item, count);
+  size_t i = 0;
+  jz_list_for_each(entry, &node->call.args) {
+    const jz_ast_node* arg = jz_node_of(entry);
+    items[i].value = jz_check_expr(checker, arg);
+    jz_check_has_value(checker, jz_node_token(arg), items[i++].value);
+  }
+
+  const jz_type* type = checker->format->type;
+  jz_expr* values =
+    jz_expr_new(checker, JZ_EXPR_ARRAY, token, type->function.params[1]);
+  values->collection.items = items;
+  values->collection.item_count = count;
+
+  jz_call_arg* args = jz_check_new(checker, jz_call_arg, 2);
+  args[0] = (jz_call_arg){.value = text, .slot = 0};
+  args[1] = (jz_call_arg){.value = values, .slot = 1};
+  jz_expr* expr =
+    jz_expr_new_call(checker, token, checker->format, type->function.result);
+  expr->call.args = args;
+  expr->call.arg_count = 2;
+  return expr;
+}
+
 static jz_expr*
 jz_check_call(jz_checker* checker, const jz_ast_node* node)
 {
@@ -2521,6 +2583,10 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
 
     /* A copy keeps the methods of `T`, even if the real type has others */
     jz_expr* object = jz_check_expr(checker, callee_node->member.object);
+    if (object->type->kind == JZ_TYPE_STRING
+        && token->ident.id == jz_id_of("format")) {
+      return jz_check_format(checker, node, token, object);
+    }
     const jz_generic_call* known = jz_find_generic_call(checker, token);
     if (known) {
       function = known->generic->pattern;
@@ -4930,6 +4996,13 @@ jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
   };
   checker->to_string =
     jz_check_declare_builtin(checker, token, &to_string, params);
+
+  const jz_builtin format = {
+    .host_name = ".format",
+    .params = {{"self", &jz_type_string}, {"values", items}},
+    .result = &jz_type_string,
+  };
+  checker->format = jz_check_declare_builtin(checker, token, &format, params);
 }
 
 static void

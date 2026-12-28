@@ -1,0 +1,14 @@
+Error at 4:17: The text needs 2 arguments for its `{}`, not 1
+Error at 5:14: The text needs 1 argument for its `{}`, not 0
+Error at 6:14: The text needs 1 argument for its `{}`, not 2
+Error at 7:13: Use `{}` for a value or `{{` for a brace, not a single `{`
+Error at 8:15: Use `{}` for a value or `{{` for a brace, not a single `{`
+Error at 9:13: Use `}}` for a brace, not a single `}`
+Error at 10:21: `format` has no named arguments
+Error at 11:14: `format` is not generic
+Error at 12:21: The expression has no value
+Error at 13:14: string has no field `format`
+Error at 14:11: int has no field `format`
+Error at 15:21: Unknown name `unknown`
+Error at 16:19: The value of `m` must be int, not string
+Error at 17:29: The value is ?string and may be null, use `??` first

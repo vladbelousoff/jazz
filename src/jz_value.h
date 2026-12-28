@@ -397,6 +397,24 @@ bool
 jz_value_to_string(jz_value value, jz_value* out);
 
 /*
+ * Checks the text for `format`: every `{}` needs a value, and other braces are
+ * doubled. Otherwise it writes what is wrong.
+ */
+bool
+jz_format_check(const char* text,
+                size_t length,
+                size_t value_count,
+                char* error,
+                size_t error_size);
+
+/*
+ * The text must have passed the check. What is done after a failure belongs to
+ * the caller.
+ */
+bool
+jz_value_format(jz_value text, const jz_array_object* values, jz_value* out);
+
+/*
  * These print the same text with a single write to the stream, so that threads
  * can't break up each other's output.
  */
