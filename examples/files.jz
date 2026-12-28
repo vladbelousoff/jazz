@@ -28,3 +28,21 @@ println(settings); // volume: 5
 println(files.exists(path)); // true
 files.remove(path);
 println(files.exists(path)); // false
+
+// Directories
+files.createDirectory("saves"); // Fine if it is already there
+files.write("saves/ada.txt", "level 3");
+files.write("saves/bob.txt", "level 1");
+
+match files.list("saves") {
+  Ok(entries) => {
+    for entry in entries {
+      if !entry.isDirectory {
+        println(entry.name); // ada.txt and bob.txt
+        files.remove("saves/" + entry.name);
+      }
+    }
+  }
+  Failed(message) => { println(message); }
+}
+files.remove("saves"); // Only works when it is empty

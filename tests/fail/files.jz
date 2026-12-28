@@ -4,3 +4,5 @@ let a = files.read(1);
 let b = files.read("a").text;
 let c: string = files.write("a", "b");
 let d = files.delete("a");
+let e = files.list("a").entries;
+files.createDirectory();

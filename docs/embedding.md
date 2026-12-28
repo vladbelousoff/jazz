@@ -92,7 +92,7 @@ the path in your loader, or don't ship `syntax.jz`.
 
 ### Files
 
-[files.jz](../lib/files.jz) lets scripts **read, change and remove any file** that your
+[files.jz](../lib/files.jz) lets scripts **use any file and directory** that your
 game can. It works on the disk, and **doesn't use the loader**.
 
 - **If you don't trust your scripts,** don't ship it. When your loader also reads mods,

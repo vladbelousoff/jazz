@@ -5,6 +5,17 @@ export enum ReadResult {
   Failed(message: string),
 }
 
+// A link counts as what it points to
+export struct Entry {
+  name: string, // Without the path
+  isDirectory: bool,
+}
+
+export enum ListResult {
+  Ok(entries: [Entry]),
+  Failed(message: string),
+}
+
 export enum Result {
   Ok,
   Failed(message: string),
@@ -21,5 +32,11 @@ export external append(path: string, text: string) -> Result;
 // Only true for a file that can be read, so not for a directory
 export external exists(path: string) -> bool;
 
-// Some systems also remove empty directories
+// Also removes a directory, but only an empty one
 export external remove(path: string) -> Result;
+
+// Sorted by name
+export external list(path: string) -> ListResult;
+
+// Does nothing if it is already there. The directory around it must exist
+export external createDirectory(path: string) -> Result;

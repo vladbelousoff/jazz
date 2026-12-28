@@ -63,7 +63,7 @@ there** if you move `jazz` somewhere else.
 
 | Import | What you get |
 | --- | --- |
-| [`import files;`](lib/files.jz) | [Reading and writing](examples/files.jz) text files |
+| [`import files;`](lib/files.jz) | [Text files and directories](examples/files.jz) |
 | [`import json;`](lib/json.jz) | Any value as JSON |
 | [`import syntax;`](lib/syntax.jz) | The tokens and the syntax tree of Jazz code, [for your own tools](examples/parsing.jz) |
 

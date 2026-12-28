@@ -15,3 +15,17 @@ false
 false
 failed
 {"Failed":{"message":"Can't read ../fail/encoding.jz: It isn't UTF-8 text"}}
+files.Result.Ok
+files.Result.Ok
+{"Ok":{"entries":[]}}
+{"Ok":{"entries":[{"name":"B","isDirectory":false},{"name":"a","isDirectory":true},{"name":"b","isDirectory":false},{"name":"é","isDirectory":false}]}}
+{"Failed":{"message":"Can't create files_tmp/b: File exists"}}
+not empty
+files.Result.Ok
+files.Result.Ok
+files.Result.Ok
+files.Result.Ok
+files.Result.Ok
+{"Failed":{"message":"Can't list files_tmp: No such file or directory"}}
+{"Failed":{"message":"Can't list : No such file or directory"}}
+{"Failed":{"message":"Can't create missing/a: No such file or directory"}}

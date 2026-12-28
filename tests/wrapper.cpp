@@ -557,9 +557,12 @@ check_loader(jz::vm& vm)
             "export external read(path: string) -> ReadResult;\n"
             "export external write(path: string) -> int;\n"
             "export external exists() -> bool;\n"
-            "export external remove(path: string) -> int;\n";
+            "export external remove(path: string) -> int;\n"
+            "export external list(path: string) -> int;\n"
+            "export external createDirectory() -> int;\n";
   for (const char* call : {"read(\"json.jz\")", "read(\"missing\")",
-                           "write(\"\")", "exists()", "remove(\"\")"}) {
+                           "write(\"\")", "exists()", "remove(\"\")", "list(\".\")",
+                           "list(\"missing\")", "createDirectory()"}) {
     check(!vm.exec("import files; " + std::string(call) + ";"),
           "wrong declarations of the files are reported");
   }

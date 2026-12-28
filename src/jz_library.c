@@ -379,6 +379,8 @@ jz_library_register(jz_vm* vm)
     {"files.append", jz_files_append},
     {"files.exists", jz_files_exists},
     {"files.remove", jz_files_remove},
+    {"files.list", jz_files_list},
+    {"files.createDirectory", jz_files_create_directory},
     {"json.encode", jz_library_encode},
     {"json.pretty", jz_library_pretty},
     {"syntax.tokenize", jz_syntax_tokenize},

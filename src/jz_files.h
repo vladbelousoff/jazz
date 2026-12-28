@@ -40,3 +40,17 @@ jz_files_remove(jz_vm* vm,
                 size_t arg_count,
                 jz_value* result,
                 void* user);
+
+bool
+jz_files_list(jz_vm* vm,
+              const jz_value* args,
+              size_t arg_count,
+              jz_value* result,
+              void* user);
+
+bool
+jz_files_create_directory(jz_vm* vm,
+                          const jz_value* args,
+                          size_t arg_count,
+                          jz_value* result,
+                          void* user);

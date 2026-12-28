@@ -36,7 +36,7 @@ bottom.** Most only show syntax and print nothing, so open them in an editor.
 
 | Example | What you learn |
 | --- | --- |
-| [files.jz](files.jz) | Reading and writing files, with `import files;` |
+| [files.jz](files.jz) | Reading and writing files, and listing directories, with `import files;` |
 | [parsing.jz](parsing.jz) | Tokens and syntax trees of Jazz code, with `import syntax;` |
 
 ## 5. Working with the game

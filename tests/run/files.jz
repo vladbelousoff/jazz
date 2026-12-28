@@ -34,3 +34,28 @@ println(match files.read("modules") {
 });
 
 println(files.read("../fail/encoding.jz"));
+
+// Directories
+let directory = "files_tmp";
+
+println(files.createDirectory(directory));
+println(files.createDirectory(directory));
+println(files.list(directory));
+files.write("files_tmp/b", "");
+files.write("files_tmp/é", "");
+files.write("files_tmp/B", "");
+files.createDirectory("files_tmp/a");
+println(files.list("files_tmp/"));
+println(files.createDirectory("files_tmp/b"));
+println(match files.remove(directory) {
+  Ok => "removed",
+  Failed(_) => "not empty",
+});
+
+for name in ["a", "b", "B", "é"] {
+  println(files.remove("files_tmp/" + name));
+}
+println(files.remove(directory));
+println(files.list(directory));
+println(files.list(""));
+println(files.createDirectory("missing/a"));
