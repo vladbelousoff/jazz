@@ -32,6 +32,7 @@ add_library(jz STATIC
   src/jz_compile.c
   src/jz_host.c
   src/jz_lexer.c
+  src/jz_library.c
   src/jz_liveness.c
   src/jz_log.c
   src/jz_memory.c
@@ -61,6 +62,10 @@ target_compile_definitions(jz PRIVATE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>)
 add_executable(jazz jazz.c)
 target_link_libraries(jazz PRIVATE jz)
 
+# The program looks for the library next to itself
+add_custom_target(jazz_library COMMAND ${CMAKE_COMMAND} -E copy_directory
+  ${CMAKE_CURRENT_SOURCE_DIR}/lib $<TARGET_FILE_DIR:jazz>/lib)
+add_dependencies(jazz jazz_library)
 
 if(PROJECT_IS_TOP_LEVEL)
   enable_testing()

@@ -1,20 +1,20 @@
-import modules.nested.area
+import modules.nested.area;
 
 println("shapes loads");
 
-trait Shape {
+export trait Shape {
   area() -> int;
 }
 
-enum Color {
+export enum Color {
   Red,
   Green,
 }
 
-let defaultSide = multiply(1, 2);
+export let defaultSide = multiply(1, 2);
 
-struct Square {
+export struct Square {
   side: int = defaultSide,
 }
 
-let square = Square { side: 3 };
+export let square = Square { side: 3 };

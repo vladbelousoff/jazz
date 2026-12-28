@@ -1,3 +1,5 @@
+import json;
+
 enum Event {
   Hit(amount: int),
   Died,
@@ -20,7 +22,7 @@ struct Player impl {
   }
 }
 
-find(players: [Player], name: string) -> ?Player {
+findPlayer(players: [Player], name: string) -> ?Player {
   for player in players {
     if player.name == name {
       return player;
@@ -146,14 +148,14 @@ countdown(value: ?int) -> int {
 println(countdown(4));
 
 skip(items: [?string]) -> string {
-  let all = "";
+  let joined = "";
   for item in items {
     if item == null {
       continue;
     }
-    all += item;
+    joined += item;
   }
-  return all;
+  return joined;
 }
 println(skip(["a", null, "b" + "c"]));
 
@@ -188,19 +190,19 @@ println(damage(Event.Died, null));
 describe(event: ?Event) -> string {
   return match event {
     null => "null",
-    else => event.toJson(),
+    else => json.encode(event),
   };
 }
 println(describe(Event.Hit(1)));
 
 // Variables of the script, also when a function has a local with their name
-let nobody: ?Player = find(players, "Eve");
+let nobody: ?Player = findPlayer(players, "Eve");
 if nobody == null {
-  nobody = find(players, "Ada") ?? players[1];
+  nobody = findPlayer(players, "Ada") ?? players[1];
 }
 println(nobody.aim());
 println(players[1].aim());
-let other = find(players, "Bob");
+let other = findPlayer(players, "Bob");
 if other != null {
   println(other.name);
 }

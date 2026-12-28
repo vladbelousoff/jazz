@@ -1,3 +1,5 @@
+import json;
+
 enum Event {
   Hit(amount: int, critical: bool),
   Heal(amount: int),
@@ -26,7 +28,7 @@ let hit = Event.Hit(10, true);
 println(hit);
 println(Event.Hit(critical: false, amount: 1 + 2));
 println(Event.Died);
-println([Event.Say("a" + "b"), Event.Died].toJson());
+println(json.encode([Event.Say("a" + "b"), Event.Died]));
 println(Player { name: "Ada", last: hit });
 println(hit == Event.Hit(10, true));
 println(hit == Event.Hit(10, false));
@@ -82,7 +84,7 @@ println(describe(Event.Died));
 let running = match State.Running { Idle => false, Running => true };
 println(running);
 println(1 + match hit { Hit(amount, _) => amount, else => 0 } * 2);
-println((match State.Idle { Idle => "idle", Running => "running" }).toJson());
+println(json.encode(match State.Idle { Idle => "idle", Running => "running" }));
 if match hit { Hit(_, critical) => critical, else => false } {
   println("critical");
 }
@@ -238,4 +240,4 @@ println(area(circle));
 println(area(Shape.Path([], circle)));
 println(area(Shape.Path([Point { x: 1.0, y: 2.0 }], null)));
 println(area(Shape.Lazy(() => circle)));
-println(Shape.Path([Point { x: 1.0, y: 2.0 }], circle).toJson(JsonIndent.TwoSpaces));
+println(json.pretty(Shape.Path([Point { x: 1.0, y: 2.0 }], circle), Indent.TwoSpaces));

@@ -1,0 +1,58 @@
+let numbers = range(1, 6);
+println(numbers);
+println(range(3, 3));
+println(length(numbers));
+println(length([]));
+println(filter(numbers, (n: int) => n % 2 == 1));
+println(map(numbers, (n: int) => n.toString() + "!"));
+println(map<int, ?int>([1], (n: int) => cast<?int>(null)));
+println(reduce(numbers, "", (text: string, n: int) => text + n.toString()));
+println(reverse(["a", "b" + "c"]));
+println(reverse<int>([]));
+println(find(numbers, (n: int) => n > 3));
+println(find(numbers, (n: int) => n > 5));
+println(any(numbers, (n: int) => n == 5));
+println(any<int>([], (n: int) => true));
+println(all(numbers, (n: int) => n < 5));
+println(all<int>([], (n: int) => false));
+println(contains(numbers, 3));
+println(contains(["a"], "b"));
+println(contains([[1], [2]], [1 + 1]));
+println(contains([1, null], null));
+println(range(5, 1));
+println(range(2147483645, 2147483647));
+let nested = [["a" + "b"], []];
+println(reverse(nested));
+println(nested);
+
+let numbersFrom = range;
+println(numbersFrom(1, 3));
+
+// Functions can change the array that is being used
+let list = ["a" + "b", "c" + "d"];
+grow(text: string) -> string {
+  list = [..list, text + "!"];
+  return text + length(list).toString();
+}
+list = map(list, grow);
+println(list);
+list = [..list, ..map(list, (text: string) => { list = []; return text; })];
+println(list);
+println(filter(list, (text: string) => { list = [..list, text]; return length(list) > 5; }));
+
+// They can use builtins too
+println(map([1, 2, 3], (n: int) => reduce(range(0, n), 0, (a: int, b: int) => a + b)));
+println(map([range, (a: int, b: int) => [b, a]], (f: (int, int) -> [int]) => f(1, 3)));
+sumTo(n: int) -> int {
+  if n == 0 {
+    return 0;
+  }
+  return n + reduce([n - 1], 0, (sum: int, m: int) => sum + sumTo(m));
+}
+println(sumTo(150));
+println(length(reduce(range(0, 1000), cast<[int]>([]), (rest: [int], n: int) => [..rest, n])));
+
+let calls = 0;
+println(find(["x" + "y", "z"], (text: string) => { calls += 1; return text == "xy"; }));
+println(calls);
+print("done");

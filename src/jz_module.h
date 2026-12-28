@@ -1,10 +1,41 @@
 #pragma once
 
+#include "jz.h"
 #include "jz_arena.h"
 #include "jz_parser.h"
 #include "jz_token.h"
 
 #include <stdbool.h>
+
+typedef struct
+{
+  jz_loader_fn fn; /* NULL to read from the working directory */
+  void* user;
+} jz_loader;
+
+struct jz_source
+{
+  jz_arena* arena;
+  const char* text; /* NULL until the loader finds it */
+};
+
+/*
+ * A namespace: all files that start with the same `package name;`. The files
+ * without one share a package that has no name.
+ */
+typedef struct jz_package
+{
+  const char* name;
+  struct jz_package* next;
+} jz_package;
+
+struct jz_module;
+
+typedef struct jz_import
+{
+  const struct jz_module* module;
+  const struct jz_import* next;
+} jz_import;
 
 /* A parsed file. The script itself has no name and no file */
 typedef struct jz_module
@@ -13,12 +44,14 @@ typedef struct jz_module
   const char* file;
   jz_token_array tokens;
   const jz_ast_node* root;
+  const jz_package* package;
+  const jz_import* imports;
   struct jz_module* next;
 } jz_module;
 
 /*
- * Parses the script and everything it imports, each file once. `import a.b`
- * reads a/b.jz from the working directory, no matter which file contains it.
+ * Parses the script and everything it imports, each file once. `import a.b;`
+ * asks the loader for a/b.jz, no matter which file contains it.
  * Imported modules come before the ones that need them, the script is last.
  *
  * The modules live in the arena, but their names go to `names`, because errors
@@ -26,9 +59,13 @@ typedef struct jz_module
  */
 bool
 jz_modules_load(jz_module** modules,
+                jz_loader source_loader,
                 jz_arena* arena,
                 jz_arena* names,
                 const char* input);
+
+bool
+jz_module_is_library(const char* name);
 
 void
 jz_modules_free(jz_module* modules);

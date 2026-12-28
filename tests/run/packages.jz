@@ -1,0 +1,78 @@
+package main;
+
+import packages.shapes;
+import packages.more_shapes;
+
+// The names of this package hide the imported ones
+struct Vec2 {
+  z: int,
+}
+
+origin() -> string {
+  return "mine";
+}
+
+println(origin());
+println(shapes.origin());
+println(Vec2 { z: 1 });
+println(shapes.Vec2 {});
+println(main.origin());
+
+// Other names work with and without the package
+let side: shapes.Vec2 = square(3);
+println(side.area());
+println(shapes.total([side, shapes.square(2)]));
+println(shapes.total<shapes.Vec2>([]));
+println(match shapes.State.Hit(4) { Idle => 0, Hit(amount) => amount });
+println(State.Hit(1) == shapes.State.Hit(1));
+println(shapes.State.Idle);
+
+// Traits of other packages
+struct Box {
+  size: shapes.Vec2,
+}
+
+struct Box impl shapes.Shape {
+  area() -> int {
+    return self.size.area();
+  }
+
+  grow(by: shapes.Vec2) -> Box {
+    return Box { size: self.size.grow(by) };
+  }
+}
+
+grown<T: shapes.Shape>(item: T) -> int {
+  return item.grow(shapes.Vec2 {}).area();
+}
+
+println(grown(Box { size: side }));
+println(total([Box { size: side }]));
+
+// Variables
+speed = 5;
+faster();
+shapes.speed *= 2;
+println(shapes.speed);
+println(speed);
+if shapes.score == null {
+  shapes.score = 7;
+}
+if shapes.score != null {
+  println(shapes.score + 1);
+}
+
+// A local variable hides a package
+area(shapes: Box) -> int {
+  return shapes.size.x + ((side: int) => side)(1);
+}
+println(area(Box { size: side }));
+
+// Private names stay in their files, but their values can be used
+extra() -> bool {
+  return true;
+}
+println(extra());
+println(shapes.describe());
+println(shapes.hide(3).value);
+export let unused = 1;

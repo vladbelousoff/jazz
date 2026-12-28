@@ -1,3 +1,5 @@
+import json;
+
 struct Vec2 { x: float, y: float }
 struct Player { name: string, hp: int = 100 }
 enum Event { Hit(amount: int), Died, }
@@ -9,25 +11,25 @@ first<T>(items: [T]) -> ?T {
   return null;
 }
 
-map<T, U>(items: [T], f: (T) -> U) -> [U] {
+transform<T, U>(items: [T], f: (T) -> U) -> [U] {
   let result: [U] = [];
   for item in items { result = [..result, f(item)]; }
   return result;
 }
 
-filter<T>(items: [T], keep: (T) -> bool) -> [T] {
+select<T>(items: [T], keep: (T) -> bool) -> [T] {
   let result = cast<[T]>([]);
   for item in items { if keep(item) { result = [..result, item]; } }
   return result;
 }
 
-length<T>(items: [T]) -> int {
+count<T>(items: [T]) -> int {
   let count = 0;
   for item in items { count += 1; }
   return count;
 }
 
-contains<T>(items: [T], wanted: T) -> bool {
+has<T>(items: [T], wanted: T) -> bool {
   for item in items { if item == wanted { return true; } }
   return false;
 }
@@ -47,7 +49,7 @@ repeat<T>(value: T, n: int) -> [T] {
   if n == 0 { return []; }
   return [value, ..repeat(value, n - 1)];
 }
-pairs<T>(items: [T]) -> [[T]] { return map(items, (item: T) => two(item)); }
+pairs<T>(items: [T]) -> [[T]] { return transform(items, (item: T) => two(item)); }
 two<T>(item: T) -> [T] { return [item, item]; }
 
 loop<T>(value: T, n: int) -> T {
@@ -55,7 +57,7 @@ loop<T>(value: T, n: int) -> T {
   return loop(value, n - 1);
 }
 
-describe<T>(value: T) -> string { return value.toString() + "/" + value.toJson(); }
+describe<T>(value: T) -> string { return value.toString() + "/" + json.encode(value); }
 orElse<T>(value: ?T, other: T) -> T { return value ?? other; }
 
 struct Player impl {
@@ -67,14 +69,14 @@ println(identity(3));
 println(identity("a" + "b"));
 println(first([1, 2]));
 println(first<int>([]));
-println(map(players, (p: Player) => p.name));
-println(map([1, 2, 3], (n: int) => cast<float>(n) / 2.0));
-println(filter(players, (p: Player) => p.hp > 10));
-println(length(["a", "b"]));
-println(length<int>([]));
-println(contains(["a", "b"], "a" + ""));
-println(contains([Vec2 { x: 1.0, y: 2.0 }], Vec2 { x: 1.0, y: 2.5 }));
-println(contains([Event.Hit(1), Event.Died], Event.Hit(1)));
+println(transform(players, (p: Player) => p.name));
+println(transform([1, 2, 3], (n: int) => cast<float>(n) / 2.0));
+println(select(players, (p: Player) => p.hp > 10));
+println(count(["a", "b"]));
+println(count<int>([]));
+println(has(["a", "b"], "a" + ""));
+println(has([Vec2 { x: 1.0, y: 2.0 }], Vec2 { x: 1.0, y: 2.5 }));
+println(has([Event.Hit(1), Event.Died], Event.Hit(1)));
 println(fold([1, 2, 3], "", (text: string, n: int) => text + n.toString()));
 println(compose((n: int) => n + 1, (n: int) => n.toString() + "!")(4));
 println(repeat("x", 3));
@@ -86,7 +88,7 @@ println(orElse(null, 7));
 println(orElse(first(players), Player { name: "none" }).name);
 println(players[0].with(5, (p: Player, n: int) => Player { ..p, hp: n }));
 println(players[0].with<float>(value: 2.5, f: (p: Player, n: float) => Player { ..p, hp: cast<int>(n) }));
-println(map<int, ?int>([1, 2], (n: int) => cast<?int>(n)));
+println(transform<int, ?int>([1, 2], (n: int) => cast<?int>(n)));
 println(null);
 println([]);
 let a = 1; let b = 2; let c = 3;
@@ -99,8 +101,8 @@ println(table);
 if true { let inner: [?int] = [1, null]; println(inner); }
 
 // Types that only fit together with null
-println(contains([1, null], 2));
-println(map([1, 2], (n: ?int) => n ?? 0));
+println(has([1, null], 2));
+println(transform([1, 2], (n: ?int) => n ?? 0));
 println(orElse<?int>(null, null));
 println(first([null, 3]));
 println(identity<?Player>(null));
@@ -132,7 +134,7 @@ constant<T>(value: T) -> () -> T { return () => value; }
 let one = constant("o" + "ne");
 println(one() + one());
 println(constant([1, 2])()[1]);
-println(map([constant(1), constant(2)], (f: () -> int) => f()));
+println(transform([constant(1), constant(2)], (f: () -> int) => f()));
 
 // Matching and assigning
 handle<T>(event: Event, hit: T, died: T) -> T {
@@ -153,10 +155,8 @@ println(get(["a": [1]], "a"));
 println(get(key: "b", items: ["a": 1.5]));
 struct Wrapper { items: [int] }
 trait Sized { size() -> int; }
-struct Wrapper impl Sized { size() -> int { return length(self.items); } }
+struct Wrapper impl Sized { size() -> int { return count(self.items); } }
 println(Wrapper { items: [1, 2] }.size());
 
-// `cast` converts numbers or adds a type, and is only a name
+// `cast` converts numbers or adds a type
 println(cast<int>(2.9) + cast<int>(cast<float>(1)));
-let shadow = (cast: int) => cast + 1;
-println(shadow(1));

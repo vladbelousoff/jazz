@@ -1,10 +1,10 @@
 println("main starts");
 
 // Imports run first, wherever they are
-import modules.shapes
-import modules.shapes
-import modules.nested.area
-import modules.ping
+import modules.shapes;
+import modules.shapes;
+import modules.nested.area;
+import modules.ping;
 
 struct Square impl Shape {
   area() -> int {

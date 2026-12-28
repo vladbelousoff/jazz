@@ -1,0 +1,3 @@
+import packages.divide;
+
+println(map([1], (n: int) => half(n)));

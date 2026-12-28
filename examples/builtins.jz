@@ -1,0 +1,22 @@
+import json;
+
+println("With a new line");
+print("Without one\n");
+
+// Arrays
+let numbers = range(1, 6); // [1,2,3,4,5]
+println(length(numbers)); // 5
+println(reverse(numbers)); // [5,4,3,2,1]
+println(contains(numbers, 3)); // true
+
+// With a function
+println(filter(numbers, (n: int) => n > 3)); // [4,5]
+println(map(numbers, (n: int) => n * n)); // [1,4,9,16,25]
+println(reduce(numbers, 0, (sum: int, n: int) => sum + n)); // 15
+println(find(numbers, (n: int) => n > 3)); // 4, or null without a match
+println(any(numbers, (n: int) => n > 3)); // true
+println(all(numbers, (n: int) => n > 3)); // false
+
+// Every value can become JSON. Only this needs the import
+println(json.encode(["Ada": 10])); // {"Ada":10}
+println(json.pretty(numbers, json.Indent.TwoSpaces));

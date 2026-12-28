@@ -25,9 +25,6 @@ jz_exec(const char* input);
 bool
 jz_dump_ast(const char* input);
 
-bool
-jz_dump_bytecode(const char* input);
-
 /*
  * Takes 64 bits. A struct is an index into the instances of the thread, and
  * the nonce tells whether the instance is still the same one. Values that
@@ -67,12 +64,37 @@ jz_vm_new(void);
 void
 jz_vm_free(jz_vm* vm);
 
-/* Methods are named after their struct, for example "Texture.width" */
+/*
+ * Methods are named after their struct, for example "Texture.width". In a file
+ * with `package game;`, all names start with it, like "game.Texture".
+ */
 bool
 jz_vm_register(jz_vm* vm, const char* name, jz_external_fn fn, void* user);
 
 bool
 jz_vm_exec(jz_vm* vm, const char* input);
+
+bool
+jz_vm_dump_bytecode(jz_vm* vm, const char* input);
+
+typedef struct jz_source jz_source;
+
+/*
+ * Gives the text of an imported file to the source, or returns false when there
+ * is none. The path of `import game.math;` is "game/math.jz".
+ */
+typedef bool (*jz_loader_fn)(jz_source* source, const char* path, void* user);
+
+/* Without a loader, or with NULL, imports come from the working directory */
+void
+jz_vm_set_loader(jz_vm* vm, jz_loader_fn loader, void* user);
+
+/* Copies the text */
+bool
+jz_source_set(jz_source* source, const char* text, size_t length);
+
+bool
+jz_source_read(jz_source* source, const char* path);
 
 void
 jz_vm_error(jz_vm* vm, const char* fmt, ...);

@@ -1,9 +1,9 @@
 // Nested loops, conditions and early returns
-range(items: [int], n: int) -> [int] {
+numbers(items: [int], n: int) -> [int] {
   if n == 0 {
     return items;
   }
-  return range([..items, n], n - 1);
+  return numbers([..items, n], n - 1);
 }
 
 isPrime(n: int, divisors: [int]) -> bool {
@@ -26,4 +26,4 @@ countPrimes(items: [int], divisors: [int], i: int, total: int) -> int {
   return countPrimes(items, divisors, i - 1, total);
 }
 
-println(countPrimes(range([], 10000), range([], 1500), 9999, 0));
+println(countPrimes(numbers([], 10000), numbers([], 1500), 9999, 0));

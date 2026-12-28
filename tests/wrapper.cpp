@@ -481,11 +481,11 @@ check_handles(jz::vm& vm)
           && vm.bind("isNull", [](const texture* image) { return !image; }),
         "handle functions are bound");
   check(vm.exec(declarations
-                + "let all = loadAll([\"a.png\", \"b.png\"]);\n"
-                  "check(all[1].path() == \"b.png\");\n"
-                  "all[1].resize(32);\n"
-                  "check(all[1].width() == 32);\n"
-                  "check(all[0].width() == 64);\n"
+                + "let images = loadAll([\"a.png\", \"b.png\"]);\n"
+                  "check(images[1].path() == \"b.png\");\n"
+                  "images[1].resize(32);\n"
+                  "check(images[1].width() == 32);\n"
+                  "check(images[0].width() == 64);\n"
                   "check(isNull(load(\"\")));\n"
                   "check(!isNull(load(\"c.png\")));\n"
                   "jump().play();\n"),
@@ -495,6 +495,76 @@ check_handles(jz::vm& vm)
   check(!vm.exec("external load(path: string) -> int; load(\"a.png\");"),
         "missing handles are reported");
   check(texture::live == 0, "failed handles are deleted");
+}
+
+static void
+check_loader(jz::vm& vm)
+{
+  std::string library;
+  int calls = 0;
+  auto load = [&](std::string_view path) -> std::optional<std::string> {
+    ++calls;
+    return path == "json.jz" ? std::optional(library) : std::nullopt;
+  };
+  check(vm.set_loader(load), "a loader is set");
+
+  library = "package json; export hello() -> string { return \"hello\"; }";
+  check(vm.exec("import json; external check(ok: bool);\n"
+                "check(json.hello() == \"hello\");")
+          && calls == 1,
+        "the library can be replaced");
+  check(!vm.exec("import other;"), "missing files are reported");
+
+  library = "export hello() {}";
+  check(!vm.exec("import json;"), "the library needs its package");
+
+  library = "package json;\n"
+            "export external encode() -> string;\n"
+            "export external pretty(value: int, indent: int) -> string;\n";
+  for (const char* call : {"json.encode()", "json.pretty(1, 2)"}) {
+    check(!vm.exec("import json; " + std::string(call) + ";"),
+          "wrong declarations are reported");
+  }
+
+  check(vm.set_loader([](std::string_view) {
+    return std::string("package game; export let one = 1;");
+  }) && vm.exec("import game; let two = one + one;"),
+        "a loader can be replaced");
+}
+
+static void
+check_builtins(jz::vm& vm)
+{
+  std::string printed;
+  check(vm.bind("print",
+                [&](const jz::value& value) {
+                  printed += value.as<std::string>().value_or("?");
+                })
+          && vm.exec("print(\"a\"); print(1);") && printed == "a?",
+        "the host can replace print");
+
+  int calls = 0;
+  check(vm.bind("find", [&] { ++calls; })
+          && vm.exec("external check(ok: bool);\n"
+                     "check(find([1, 2], (n: int) => n > 1) == 2);")
+          && calls == 0,
+        "the host can't replace other builtins by accident");
+
+  check(vm.bind("isBig", [](int32_t n) { return n > 1; })
+          && vm.exec("external check(ok: bool);\n"
+                     "external isBig(n: int) -> bool;\n"
+                     "check(filter([1, 2, 3], isBig) == [2, 3]);"),
+        "builtins can call the host");
+  check(vm.bind("fail", [](std::string) -> jz::result<bool> {
+          return jz::error("No");
+        })
+          && !vm.exec("external fail(text: string) -> bool;\n"
+                      "any([\"a\" + \"b\"], (text: string) => fail(text));")
+          && !vm.exec("external fail(text: string) -> bool;\n"
+                      "any([\"a\" + \"b\"], fail);")
+          && vm.exec("external check(ok: bool);\n"
+                     "check(all([1], (n: int) => n == 1));"),
+        "errors of the host pass through builtins");
 }
 
 static void
@@ -510,7 +580,10 @@ check_machines(jz::vm vm)
 
   jz::vm other = std::move(vm);
   check(!vm && !vm.exec("") && !vm.bind("add", add), "a moved machine is empty");
-  check(other.exec("println(\"done\");"), "the other machine works");
+  check(other.exec("import game; let two = game.one + 1;"),
+        "a moved machine keeps its loader");
+  check(!vm.set_loader([](std::string_view) { return std::nullopt; }),
+        "an empty machine has no loader");
 }
 
 int
@@ -531,6 +604,8 @@ main()
   check_structs(vm);
   check_enums(vm);
   check_handles(vm);
+  check_loader(vm);
+  check_builtins(vm);
   check_machines(std::move(vm));
   return failures != 0;
 }

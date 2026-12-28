@@ -119,6 +119,42 @@ check(bool ok, const char* what)
   return ok;
 }
 
+static bool
+load(jz_source* source, const char* path, void* user)
+{
+  ++*static_cast<int*>(user);
+  std::string name(path);
+  if (name == "game/text.jz") {
+    const char text[] = "package game; export text() -> string { return \"a\"; }"
+                        "not a part of it";
+    return jz_source_set(source, text, sizeof(text) - 1 - 16);
+  }
+  if (name == "empty.jz") {
+    return true; /* Without a text */
+  }
+
+  return name == "library.jz" && jz_source_read(source, "json.jz");
+}
+
+static bool
+check_loader(jz_vm* vm)
+{
+  int calls = 0;
+  jz_vm_set_loader(vm, load, &calls);
+  bool ok = check(jz_vm_exec(vm, "import game.text; import game.text;\n"
+                                 "let a: string = game.text();"),
+                  "a loader provides the text");
+  ok &= check(calls == 1, "each file is loaded once");
+  ok &= check(!jz_vm_exec(vm, "import json;"), "a loader can miss a file");
+  ok &= check(!jz_vm_exec(vm, "import empty;"), "a loader must set a text");
+  ok &= check(!jz_vm_exec(vm, "import library;"),
+              "a file can't pretend to be the library");
+  jz_vm_set_loader(vm, nullptr, nullptr);
+  ok &= check(jz_vm_exec(vm, "import json; println(json.encode([1]));"),
+              "the default loader is back");
+  return ok;
+}
+
 static int
 host_main(int, char**)
 {
@@ -154,7 +190,9 @@ host_main(int, char**)
 
   ok &= check(jz_exec("println(1);"), "jz_exec");
   ok &= check(jz_dump_ast("println(1);"), "jz_dump_ast");
-  ok &= check(jz_dump_bytecode("println(1);"), "jz_dump_bytecode");
+  ok &= check(jz_vm_dump_bytecode(vm.get(), "println(1);"),
+              "jz_vm_dump_bytecode");
+  ok &= check_loader(vm.get());
   return !ok;
 }
 

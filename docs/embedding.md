@@ -13,6 +13,7 @@ A script **declares** what it needs from your game with `external`. Your game
 | I want to... | C++20 | C |
 | --- | --- | --- |
 | Run my first script | [Quick start](#quick-start) | [Quick start](#quick-start-1) |
+| Load scripts from an archive | [Imports](#imports) | [Imports](#imports) |
 | Stop a script with an error | [Errors](#errors) | [External functions](#external-functions) |
 | Share a struct | [Structs](#structs) | [Values](#values) |
 | Share an enum | [Enums](#enums) | [Values](#values) |
@@ -33,10 +34,42 @@ A **machine** (`jz::vm` or `jz_vm`) runs your scripts.
 - **Let go of values in time.** Structs, handles, enums, functions, and anything
   that contains them must be released **before the script ends**.
 - **Pass source code, not a path.** It has to be UTF-8. Errors go to `stderr`.
-- **Imports** start in the working directory of your game.
+- **Packages are part of the name.** In a file with `package game;`, the function
+  `save` is `"game.save"` for your game, and the struct `Player` is
+  `"game.Player"`. Give structs and enums that your game uses a unique name, also
+  private ones.
 
-You can replace `print` and `println` with your own functions, for example to
-write to the console of your game.
+You can replace `print` and `println` with your own functions, for example to write
+to the console of your game. The other builtins always stay the same.
+
+## Imports
+
+`import game.math;` asks for `game/math.jz`. By default, Jazz reads these files
+**from the working directory**. So copy [json.jz](../lib/json.jz) there if your scripts
+use it.
+
+**To load them from somewhere else**, like the archive of your game, set a loader:
+
+```cpp
+vm.set_loader([&](std::string_view path) -> std::optional<std::string> {
+  return archive.read(path); // std::nullopt when there is no such file
+});
+```
+
+```c
+static bool
+load(jz_source* source, const char* path, void* user)
+{
+  char file[256];
+  snprintf(file, sizeof(file), "scripts/%s", path);
+  return jz_source_read(source, file); // Or jz_source_set with a text
+}
+
+jz_vm_set_loader(vm, load, NULL);
+```
+
+A loader gets **every** import, also `json.jz`. Each script asks for a file only
+once.
 
 ## C++20
 
@@ -303,16 +336,19 @@ to `out` when it succeeds.
 | `jz_vm_free(vm)` | Frees a machine. `NULL` is fine |
 | `jz_vm_register(vm, name, fn, user)` | Implements an `external` function, or replaces it |
 | `jz_vm_exec(vm, input)` | Checks, compiles and runs a script |
+| `jz_vm_dump_bytecode(vm, input)` | Prints the compiled instructions |
+| `jz_vm_set_loader(vm, loader, user)` | Changes how [imports](#imports) are found. `NULL` goes back to the default |
+| `jz_source_set(source, text, length)` | Gives the text to Jazz, which copies it |
+| `jz_source_read(source, path)` | Reads the text from a file |
 | `jz_vm_error(vm, fmt, ...)` | Explains why your function fails |
 | `jz_type_arg(vm, index)` | Tells what a [type parameter](#generic-functions) is |
 
-Three functions need no machine, which is handy for tools:
+Two functions need no machine, which is handy for tools:
 
 | Function | What it does |
 | --- | --- |
 | `jz_exec(input)` | Runs a script on a temporary machine |
 | `jz_dump_ast(input)` | Prints the syntax tree as JSON, without checking types or loading imports |
-| `jz_dump_bytecode(input)` | Prints the compiled instructions |
 
 ### External functions
 

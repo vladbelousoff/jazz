@@ -54,7 +54,7 @@ pick(items: [int]) -> int {
   return items[drop(items)] + [..items, 1][drop(items)];
 }
 
-find(rows: [State], state: State) -> State {
+locate(rows: [State], state: State) -> State {
   for row in rows {
     let grown = State { ..row, items: [..row.items, 5] };
     if grown.items[0] == 2 {
@@ -95,9 +95,9 @@ println(start);
 println(swap(end));
 println(end);
 println(pick([0, 7]));
-println(find([start, end], start));
-println(find([start, State { ..start, items: [2] }], end));
-println(find([State { ..start, items: [3, 99] }, swap(start)], start));
+println(locate([start, end], start));
+println(locate([start, State { ..start, items: [2] }], end));
+println(locate([State { ..start, items: [3, 99] }, swap(start)], start));
 println(join("a", 3));
 println(maybe(start, true));
 println(maybe(end, false));

@@ -26,14 +26,15 @@ jz_shutdown(void)
 }
 
 static bool
-jz_load(const char* input, jz_program* program)
+jz_load(const jz_vm* vm, const char* input, jz_program* program)
 {
   *program = (jz_program){0};
 
   jz_arena arena = {0};
   jz_module* modules;
   jz_hir_program checked = {0};
-  bool ok = jz_modules_load(&modules, &arena, &program->arena, input)
+  bool ok = jz_modules_load(&modules, jz_vm_loader(vm), &arena,
+                            &program->arena, input)
          && jz_check(&arena, modules, program, &checked)
          && jz_compile(&checked, program);
   if (!ok) {
@@ -49,7 +50,7 @@ bool
 jz_vm_exec(jz_vm* vm, const char* input)
 {
   jz_program program;
-  if (!jz_load(input, &program)) {
+  if (!jz_load(vm, input, &program)) {
     return false;
   }
 
@@ -73,10 +74,10 @@ jz_exec(const char* input)
 }
 
 bool
-jz_dump_bytecode(const char* input)
+jz_vm_dump_bytecode(jz_vm* vm, const char* input)
 {
   jz_program program;
-  if (!jz_load(input, &program)) {
+  if (!jz_load(vm, input, &program)) {
     return false;
   }
 

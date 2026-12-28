@@ -1,19 +1,19 @@
-Error at 22:18: `shared` is ?Player and may be null, use `??` first. A comparison with null only helps for a copy, because functions assign to `shared`
-Error at 27:26: `mine` is ?Player and may be null, compare it with null or use `??` first
-Error at 29:14: `mine` is ?Player and may be null, compare it with null or use `??` first
-Error at 107:12: The returned value must be T, not ?T
-Error at 33:12: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 37:11: `other` is ?Player and may be null, compare it with null or use `??` first
-Error at 40:12: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 45:9: `other` is ?Player and may be null, compare it with null or use `??` first
-Error at 46:10: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 49:12: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 52:19: `+` needs two ints, two floats or two strings, not ?int and int
-Error at 61:12: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 65:16: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 66:15: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 81:10: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 85:27: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 87:25: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 89:43: `player` is ?Player and may be null, compare it with null or use `??` first
-Error at 98:9: JsonIndent is never null
+Error at 23:18: `shared` is ?Player and may be null, use `??` first. A comparison with null only helps for a copy, because functions assign to `shared`
+Error at 28:26: `mine` is ?Player and may be null, compare it with null or use `??` first
+Error at 30:14: `mine` is ?Player and may be null, compare it with null or use `??` first
+Error at 108:12: The returned value must be T, not ?T
+Error at 34:12: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 38:11: `other` is ?Player and may be null, compare it with null or use `??` first
+Error at 41:12: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 46:9: `other` is ?Player and may be null, compare it with null or use `??` first
+Error at 47:10: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 50:12: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 53:19: `+` needs two ints, two floats or two strings, not ?int and int
+Error at 62:12: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 66:16: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 67:15: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 82:10: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 86:27: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 88:25: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 90:43: `player` is ?Player and may be null, compare it with null or use `??` first
+Error at 99:9: json.Indent is never null

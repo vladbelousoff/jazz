@@ -1,3 +1,5 @@
+import json;
+
 struct Vec2 {
   x: float,
   y: float,
@@ -36,7 +38,7 @@ println(twice.toString());
 println(name.toString());
 println("a \ b".toString() == "a \ b");
 println([1, 2].toString());
-println(["a", "b"].toString() == ["a", "b"].toJson());
+println(["a", "b"].toString() == json.encode(["a", "b"]));
 println(["a": 1].toString());
 println(point.toString());
 println([point].toString() + name);

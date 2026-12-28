@@ -1,15 +1,13 @@
-enum JsonIndent {
-  Tabs,
-}
+import json;
 
 nothing() {
 }
 
 let list = [1];
-let a = list.toJson(2);
-let b = list.toJson(null, 1);
-let c = cast<?int>(null).toJson();
-let d = nothing().toJson();
-let e = toJson(list);
-let f = list.toJson;
-let g = unknown.toJson();
+let a = json.pretty(list, 2);
+let b = json.pretty(list);
+let c = json.encode(list, 1);
+let d = json.encode(nothing());
+let e = list.toJson();
+let f = json.encode;
+let g = json.Indent.Tabs;

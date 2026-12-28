@@ -1041,6 +1041,15 @@ private:
   }
 };
 
+template <class F>
+bool
+load(jz_source* source, const char* path, void* user) noexcept
+{
+  std::optional<std::string> text =
+    std::invoke(*static_cast<F*>(user), std::string_view(path));
+  return text && jz_source_set(source, text->data(), text->size());
+}
+
 } // namespace detail
 
 /* Every thread needs its own machine, and can't share values with others */
@@ -1100,6 +1109,29 @@ public:
     return true;
   }
 
+  /*
+   * The loader gets the path of an import, like "game/math.jz", and returns the
+   * text, or std::nullopt when there is no such file.
+   */
+  template <class F>
+    requires std::is_invocable_r_v<std::optional<std::string>,
+                                   std::decay_t<F>&, std::string_view>
+  bool
+  set_loader(F&& loader)
+  {
+    using type = std::decay_t<F>;
+    closure state(raw_ ? new (std::nothrow) type(std::forward<F>(loader))
+                       : nullptr,
+                  [](void* pointer) { delete static_cast<type*>(pointer); });
+    if (!state) {
+      return false;
+    }
+
+    jz_vm_set_loader(get(), detail::load<type>, state.get());
+    loader_ = std::move(state);
+    return true;
+  }
+
   /* Checks, compiles and runs a script. Errors go to stderr */
   bool
   exec(const char* input) { return raw_ && jz_vm_exec(get(), input); }
@@ -1134,6 +1166,7 @@ private:
   };
 
   std::vector<binding> bindings_;
+  closure loader_{nullptr, [](void*) {}};
   std::unique_ptr<jz_vm, deleter> raw_;
 };
 

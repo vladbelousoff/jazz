@@ -20,6 +20,7 @@ bottom.** Most only show syntax and print nothing, so open them in an editor.
 | [structs.jz](structs.jz) | Fields, methods, and copies with changes |
 | [enums.jz](enums.jz) | Members with values, and `match` |
 | [collections.jz](collections.jz) | Arrays and dictionaries |
+| [builtins.jz](builtins.jz) | `filter`, `map`, `range` and more, and `import json;` |
 | [optionals.jz](optionals.jz) | `?T`, `null`, `??` and null checks |
 
 ## 3. Reusable code
@@ -28,7 +29,7 @@ bottom.** Most only show syntax and print nothing, so open them in an editor.
 | --- | --- |
 | [generics.jz](generics.jz) | One function for many types |
 | [traits.jz](traits.jz) | Shared behavior, and limits for generic types |
-| [imports.jz](imports.jz) | Splitting a script into files, here [game.jz](game.jz) and [game/math.jz](game/math.jz) |
+| [imports.jz](imports.jz) | Splitting a script into files and packages, here [game.jz](game.jz) and [game/math.jz](game/math.jz) |
 
 ## 4. Working with the game
 
@@ -46,6 +47,33 @@ cd examples
 ../build/jazz imports.jz
 ```
 
-All imported files share **one namespace**, and each file runs **only once**.
+Each file runs **only once**, even if many files import it.
+
+## Packages
+
+Start a file with `package game;` to put **its names into a namespace**. Several
+files can share one.
+
+**Only names with `export` can be used in other files.** Everything else is private to
+its file, so two files can both have a `helper`.
+
+```
+export let maxHp = 100;
+export struct Player { hp: int }
+export isAlive(player: Player) -> bool { return check(player.hp); }
+
+check(hp: int) -> bool { return hp > 0; } // Private
+```
+
+| You write | You get |
+| --- | --- |
+| `Player` | The one of **your own file or package**, or else of a package you import |
+| `game.Player` | Always the one of `game` |
+
+- **Every file imports what it uses**, also `json`. The imports of other files don't
+  count.
+- **Two imports with the same name?** Jazz asks you to write the package.
+- **Builtins like `map` are always there**, so nothing else can use their names.
+- **No `package` line?** Those files share one namespace without a name.
 
 **Next:** [embed Jazz in your game](../docs/embedding.md).

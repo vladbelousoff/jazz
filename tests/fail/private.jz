@@ -1,0 +1,11 @@
+import packages.secrets;
+import packages.more_secrets;
+
+println(secrets.hidden());
+hidden();
+let a: Hidden = 1;
+let b: secrets.Hidden = 1;
+secrets.count = 2;
+struct Mine impl secrets.Shy {}
+let c = secrets.missing;
+struct Mine {}

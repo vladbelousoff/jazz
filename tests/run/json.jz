@@ -1,53 +1,44 @@
+import json;
+
 struct Vec2 {
   x: float,
   y: float,
-}
-
-struct Custom {
-  value: int,
-}
-
-struct Custom impl {
-  toJson() -> string {
-    return "custom";
-  }
-}
-
-struct Field {
-  toJson: (int) -> int,
 }
 
 enum State {
   Idle,
 }
 
-twice(n: int) -> int {
-  return n * 2;
+// The names of a script hide the library, also in the functions of a package
+struct Indent {
+  size: int,
 }
 
-encode(items: [Vec2], indent: ?JsonIndent) -> string {
-  return items.toJson(indent);
+encode(items: [Vec2], indent: json.Indent) -> string {
+  return pretty(items, indent);
 }
 
 let points = [Vec2 { x: 1.0, y: 2.5 }];
 println(points);
-println(points.toJson());
-println(points.toJson(JsonIndent.TwoSpaces));
-println(points.toJson(indent: JsonIndent.FourSpaces));
-println(encode(points, null));
-println(encode(points, JsonIndent.TwoSpaces));
-println(["a": [1, 2], "b": []].toJson(JsonIndent.TwoSpaces));
+println(json.encode(points));
+println(json.pretty(points, json.Indent.TwoSpaces));
+println(pretty(indent: json.Indent.FourSpaces, value: points));
+println(encode(points, json.Indent.TwoSpaces));
+println(json.pretty(["a": [1, 2], "b": []], json.Indent.TwoSpaces));
 
-println(points.toJson() == encode(points, null));
-println([points.toJson()]);
-println("a \ b".toJson());
-println([1].toJson(JsonIndent.TwoSpaces).toJson());
-println(1.toJson());
-println(0.5.toJson());
-println(true.toJson());
-println(State.Idle.toJson());
-println([].toJson(JsonIndent.TwoSpaces));
+println(json.encode(points) == points.toString());
+println([json.encode(points)]);
+println(json.encode("a \ b"));
+println(json.encode(json.pretty([1], json.Indent.TwoSpaces)));
+println(json.encode(1));
+println(json.encode(0.5));
+println(json.encode(true));
+println(json.encode(null));
+println(json.encode(cast<?int>(null)));
+println(json.encode(State.Idle));
+println(json.pretty([], json.Indent.TwoSpaces));
 
-println(Custom { value: 1 }.toJson());
-println(Custom { value: 1 });
-println(Field { toJson: twice }.toJson(21));
+describe<T>(value: T) -> string {
+  return json.encode([value, value]);
+}
+println(describe(Vec2 { x: 1.0, y: 2.0 }));

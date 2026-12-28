@@ -1,0 +1,5 @@
+package text;
+
+import json;
+
+export shout() { println(json.encode("hey")); }

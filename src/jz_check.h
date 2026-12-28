@@ -9,8 +9,9 @@
 
 /*
  * Logs every error it finds. The checked program lives in the arena, while the
- * types, structs and globals it declares go to the program and outlive it. All
- * modules share one namespace and run in order, the last one is the script.
+ * types, structs and globals it declares go to the program and outlive it. The
+ * modules run in order, and the last one is the script. Each of them can use
+ * its own package and the packages of the modules that it imports.
  */
 bool
 jz_check(jz_arena* arena,

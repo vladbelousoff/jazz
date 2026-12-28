@@ -8,7 +8,7 @@ label(n: int) -> string {
   }
 }
 
-find(names: [string], wanted: string) -> int {
+indexOf(names: [string], wanted: string) -> int {
   let start = [0, 1, 2, 3];
   for i in start {
     let name = names[i];
@@ -53,7 +53,7 @@ forever() -> string {
 println(label(-1));
 println(label(0));
 println(label(1));
-println(find(["a", "skip", "b", "c"], "b"));
+println(indexOf(["a", "skip", "b", "c"], "b"));
 println(firstBig([[1, -1, 50], [2, 20]]));
 println(firstBig([[1]]));
 println(forever());

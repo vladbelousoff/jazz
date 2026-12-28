@@ -12,7 +12,7 @@ first<T>(items: [T]) -> ?T {
   return null;
 }
 
-map<T, U>(items: [T], f: (T) -> U) -> [U] {
+transform<T, U>(items: [T], f: (T) -> U) -> [U] {
   let result: [U] = [];
   for item in items {
     result = [..result, f(item)];
@@ -27,7 +27,7 @@ empty<T>() -> [T] {
 let players = [Player { name: "Ada" }, Player { name: "Bob", hp: 50 }];
 
 // The types come from the arguments
-let names = map(players, (player: Player) => player.name);
+let names = transform(players, (player: Player) => player.name);
 let best = first(players) ?? Player { name: "Nobody" };
 
 // If they can't, all of them have to be written

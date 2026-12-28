@@ -1,0 +1,18 @@
+package shapes;
+
+// The same package, so nothing has to be imported
+export faster() {
+  speed += 1;
+}
+
+export square(side: int) -> Vec2 {
+  return Vec2 { x: side, y: side };
+}
+
+extra() -> string {
+  return "more";
+}
+
+export describe() -> string {
+  return extra();
+}

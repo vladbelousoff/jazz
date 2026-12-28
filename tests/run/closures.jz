@@ -1,3 +1,5 @@
+import json;
+
 struct Player {
   name: string,
   hp: int = 100,
@@ -22,7 +24,7 @@ compose(f: (int) -> int, g: (int) -> int) -> (int) -> int {
   return (value: int) => g(f(value));
 }
 
-map(items: [int], f: (int) -> string) -> [string] {
+describeAll(items: [int], f: (int) -> string) -> [string] {
   let result: [string] = [];
   for item in items {
     result = [..result, f(item)];
@@ -44,14 +46,14 @@ println(compose(addFive, (x: int) => x * x)(1));
 println(apply(f: (x: int) => -x, value: 3));
 
 // Results are inferred
-let find = (id: int) => {
+let nameOf = (id: int) => {
   if id == 1 {
     return "Ada";
   }
   return null;
 };
-println(find(1) ?? "nobody");
-println(find(2) ?? "nobody");
+println(nameOf(1) ?? "nobody");
+println(nameOf(2) ?? "nobody");
 let log = (text: string) => println("log: " + text);
 log("hello");
 let nothing = () => {
@@ -141,14 +143,14 @@ shadow();
 
 // Loops
 loops() {
-  let all: [() -> string] = [];
+  let made: [() -> string] = [];
   for name in ["a", "b", "c"] {
     if name == "b" {
       continue;
     }
-    all = [..all, () => name + name];
+    made = [..made, () => name + name];
   }
-  for f in all {
+  for f in made {
     println(f());
   }
 
@@ -183,19 +185,19 @@ println((tough.onHit)(4));
 let table = ["double": (x: int) => x * 2, "next": makeAdder(1)];
 println((table["next"] ?? addFive)(1));
 println((table["none"] ?? addFive)(1));
-println(map([1, 2], (n: int) => "#" + n.toString()));
+println(describeAll([1, 2], (n: int) => "#" + n.toString()));
 
 // Equal when they come from the same place and captured equal values
 println(makeAdder(1) == makeAdder(1));
 println(makeAdder(1) == makeAdder(2));
 println(makeAdder(1) != addFive);
-println(find == find);
+println(nameOf == nameOf);
 println((nobody() ?? addFive) == addFive);
 nobody() -> ?(int) -> int {
   return null;
 }
 println(addFive);
-println([makeAdder(1)].toJson());
+println(json.encode([makeAdder(1)]));
 
 // Calls in tail position
 countdown(n: int, done: (int) -> string) -> string {

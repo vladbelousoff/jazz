@@ -1,13 +1,21 @@
-// A module for imports.jz. Modules can import other modules
-import game.math
+// A module for imports.jz. Its names belong to the package `game`
+package game;
 
-let maxHp = 100;
+// Every file imports what it uses
+import game.math;
 
-struct Player {
+export let maxHp = 100;
+
+export struct Player {
   position: Vec2,
   hp: int = maxHp,
 }
 
-isAlive(player: Player) -> bool {
-  return player.hp > 0;
+export isAlive(player: Player) -> bool {
+  return hasHp(player.hp);
+}
+
+// Without `export`, only this file can use it
+hasHp(hp: int) -> bool {
+  return hp > 0;
 }

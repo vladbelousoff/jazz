@@ -1,0 +1,9 @@
+package json;
+
+export enum Indent {
+  TwoSpaces,
+  FourSpaces,
+}
+
+export external encode<T>(value: T) -> string;
+export external pretty<T>(value: T, indent: Indent) -> string;

@@ -1,14 +1,15 @@
+import json;
 struct Player {
   hp: int,
   target: ?int = null,
 }
 
-find() -> ?Player {
+findPlayer() -> ?Player {
   return null;
 }
 
-let shared: ?Player = find();
-let mine: ?Player = find();
+let shared: ?Player = findPlayer();
+let mine: ?Player = findPlayer();
 
 lose() {
   shared = null;
@@ -45,7 +46,7 @@ branches(player: ?Player, other: ?Player) {
   other.hp;
   player.target + 1;
   if player != null {
-    player = find();
+    player = findPlayer();
     player.hp;
   }
   if player != null && player.target != null {
@@ -90,7 +91,7 @@ closures(player: ?Player) -> () -> int {
   return () => player.hp;
 }
 
-matches(value: ?JsonIndent) {
+matches(value: ?json.Indent) {
   match value {
     null => {}
     else => {

@@ -1,7 +1,28 @@
 print(value: int) {}
-println<T>(value: T) {}
-external print(text: string);
+map<T>(value: T) {}
+external find(text: string);
 cast(value: int) {}
 let println = 1;
 let cast = 2;
+let twice = (all: int, any: int) => all * 2;
+struct Items {}
+struct Items impl {
+  filter(range: int) {
+    let length = range;
+    for reverse in [1] {}
+  }
+}
+let once = (cast: int) => cast;
+
+// Fields and values of enums don't hide anything
+struct Line { length: int }
+enum Event { Hit(contains: int) }
+match Event.Hit(1) { Hit(contains) => {} }
 print = 3;
+let f = filter;
+let a: string = range(1, 2);
+let b = filter([1], (n: int) => n);
+let c = map([1], (text: string) => text);
+let d = reduce([1], "", (n: int, text: string) => text);
+let e = contains([1], "a");
+let g = std.length([1]);

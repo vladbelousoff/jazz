@@ -1,5 +1,5 @@
-import missing
-import modules.missing
-import modules.syntax
-import modules.string
-import modules.nested_import
+import missing;
+import modules.missing;
+import modules.syntax;
+import modules.string;
+import modules.nested_import;

@@ -1,3 +1,5 @@
+import json;
+
 trait Damageable {
   isAlive() -> bool;
   damage(amount: int) -> Self;
@@ -92,7 +94,7 @@ struct Label impl Text {
   toString() -> string { return "<" + self.text + ">"; }
 }
 plain<T>(value: T) -> string { return value.toString(); }
-custom<T: Text>(value: T) -> string { return value.toString() + value.toJson(); }
+custom<T: Text>(value: T) -> string { return value.toString() + json.encode(value); }
 println(plain(Label { text: "a" }));
 println(custom(Label { text: "a" }));
 

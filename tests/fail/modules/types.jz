@@ -1,7 +1,7 @@
-struct Point { x: Missing }
+export struct Point { x: Missing }
 
-helper() -> int {
+export helper() -> int {
   return "text";
 }
 
-let origin = 1 + 1.5;
+export let origin = 1 + 1.5;

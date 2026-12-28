@@ -1,0 +1,5 @@
+let names = ["a" + "b", "c" + "d"];
+let lengths = map(names, (name: string) => {
+  let copies = [name, name];
+  return copies[length(names) + 1];
+});

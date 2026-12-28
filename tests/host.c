@@ -441,7 +441,8 @@ host_main(int argc, char** argv)
   ok &= check(jz_vm_exec(vm, example), "expressions.jz");
   ok &= check(expectations == 13, "every expectation runs");
 
-  ok &= check(jz_vm_exec(vm, "external struct Texture;\n"
+  ok &= check(jz_vm_exec(vm, "import json;\n"
+                             "external struct Texture;\n"
                              "struct Texture impl {\n"
                              "  external width() -> int;\n"
                              "}\n"
@@ -453,7 +454,7 @@ host_main(int argc, char** argv)
                              "expect(same[1].width() == 64);\n"
                              "expect(texture.toString() == \"<Texture>\");\n"
                              "external isExpectedJson(text: string) -> bool;\n"
-                             "expect(isExpectedJson(same.toJson()));\n"
+                             "expect(isExpectedJson(json.encode(same)));\n"
                              "expect(texture == same[0]);\n"
                              "expect(texture == loadTexture());\n"
                              "external textureOutdated() -> bool;\n"

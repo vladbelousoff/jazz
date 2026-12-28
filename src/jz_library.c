@@ -1,0 +1,363 @@
+#include "jz_library.h"
+
+#include "jz_util.h"
+#include "jz_value.h"
+#include "jz_value_json.h"
+#include "jz_vm.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/*
+ * The checker declares the builtin functions, so their arguments are right. The
+ * ones of json.jz don't trust them, because the host can load another file.
+ */
+
+static bool
+jz_library_print(jz_vm* vm,
+                 const jz_value* args,
+                 size_t arg_count,
+                 jz_value* result,
+                 void* user)
+{
+  (void)vm;
+  (void)result;
+  (void)arg_count;
+  (void)user;
+  return jz_value_print(stdout, args[0]);
+}
+
+static bool
+jz_library_println(jz_vm* vm,
+                   const jz_value* args,
+                   size_t arg_count,
+                   jz_value* result,
+                   void* user)
+{
+  (void)vm;
+  (void)result;
+  (void)arg_count;
+  (void)user;
+  return jz_value_println(stdout, args[0]);
+}
+
+static bool
+jz_library_to_string(jz_vm* vm,
+                     const jz_value* args,
+                     size_t arg_count,
+                     jz_value* result,
+                     void* user)
+{
+  (void)vm;
+  (void)arg_count;
+  (void)user;
+  return jz_value_to_string(args[0], result);
+}
+
+static bool
+jz_library_length(jz_vm* vm,
+                  const jz_value* args,
+                  size_t arg_count,
+                  jz_value* result,
+                  void* user)
+{
+  (void)vm;
+  (void)arg_count;
+  (void)user;
+  *result = jz_int((int32_t)jz_value_array(args[0])->count);
+  return true;
+}
+
+static bool
+jz_library_contains(jz_vm* vm,
+                    const jz_value* args,
+                    size_t arg_count,
+                    jz_value* result,
+                    void* user)
+{
+  (void)arg_count;
+  (void)user;
+  bool found = false;
+  const jz_array_object* array = jz_value_array(args[0]);
+  for (size_t i = 0; i < array->count && !found; ++i) {
+    if (!jz_value_equal(array->items[i], args[1], &found)) {
+      jz_vm_error(vm, "The values are nested too deeply to compare");
+      return false;
+    }
+  }
+
+  *result = jz_bool(found);
+  return true;
+}
+
+static bool
+jz_library_reverse(jz_vm* vm,
+                   const jz_value* args,
+                   size_t arg_count,
+                   jz_value* result,
+                   void* user)
+{
+  (void)vm;
+  (void)arg_count;
+  (void)user;
+  const jz_array_object* array = jz_value_array(args[0]);
+  if (!jz_array_new(array->count, result)) {
+    return false;
+  }
+
+  jz_array_object* reversed = jz_value_array(*result);
+  for (size_t i = array->count; i > 0; --i) {
+    reversed->items[reversed->count++] = jz_value_copy(array->items[i - 1]);
+  }
+  return true;
+}
+
+static bool
+jz_library_range(jz_vm* vm,
+                 const jz_value* args,
+                 size_t arg_count,
+                 jz_value* result,
+                 void* user)
+{
+  (void)arg_count;
+  (void)user;
+  int64_t start = args[0].i32;
+  int64_t end = args[1].i32;
+  size_t count = end > start ? (size_t)(end - start) : 0;
+  if (!jz_array_new(count, result)) {
+    jz_vm_error(vm, "Out of memory");
+    return false;
+  }
+
+  jz_array_object* array = jz_value_array(*result);
+  for (int64_t i = start; i < end; ++i) {
+    array->items[array->count++] = jz_int((int32_t)i);
+  }
+  return true;
+}
+
+static bool
+jz_library_test(jz_vm* vm, jz_value function, jz_value item, bool* out)
+{
+  jz_value arg = jz_value_copy(item);
+  jz_value result;
+  return jz_vm_call(vm, function, &arg, 1, &result)
+      && jz_get_bool(result, out);
+}
+
+/* Returns the index of the first item with this result, or the count */
+static bool
+jz_library_search(jz_vm* vm, const jz_value* args, bool wanted, size_t* out)
+{
+  const jz_array_object* array = jz_value_array(args[0]);
+  size_t i = 0;
+  for (; i < array->count; ++i) {
+    bool matches;
+    if (!jz_library_test(vm, args[1], array->items[i], &matches)) {
+      return false;
+    }
+    if (matches == wanted) {
+      break;
+    }
+  }
+
+  *out = i;
+  return true;
+}
+
+static bool
+jz_library_find(jz_vm* vm,
+                const jz_value* args,
+                size_t arg_count,
+                jz_value* result,
+                void* user)
+{
+  (void)arg_count;
+  (void)user;
+  size_t index;
+  if (!jz_library_search(vm, args, true, &index)) {
+    return false;
+  }
+
+  const jz_array_object* array = jz_value_array(args[0]);
+  if (index < array->count) {
+    *result = jz_value_copy(array->items[index]);
+  }
+  return true;
+}
+
+static bool
+jz_library_any(jz_vm* vm,
+               const jz_value* args,
+               size_t arg_count,
+               jz_value* result,
+               void* user)
+{
+  (void)arg_count;
+  (void)user;
+  size_t index;
+  if (!jz_library_search(vm, args, true, &index)) {
+    return false;
+  }
+
+  *result = jz_bool(index < jz_value_array(args[0])->count);
+  return true;
+}
+
+static bool
+jz_library_all(jz_vm* vm,
+               const jz_value* args,
+               size_t arg_count,
+               jz_value* result,
+               void* user)
+{
+  (void)arg_count;
+  (void)user;
+  size_t index;
+  if (!jz_library_search(vm, args, false, &index)) {
+    return false;
+  }
+
+  *result = jz_bool(index == jz_value_array(args[0])->count);
+  return true;
+}
+
+static bool
+jz_library_filter(jz_vm* vm,
+                  const jz_value* args,
+                  size_t arg_count,
+                  jz_value* result,
+                  void* user)
+{
+  (void)arg_count;
+  (void)user;
+  if (!jz_array_new(0, result)) {
+    return false;
+  }
+
+  const jz_array_object* array = jz_value_array(args[0]);
+  for (size_t i = 0; i < array->count; ++i) {
+    bool keep;
+    if (!jz_library_test(vm, args[1], array->items[i], &keep)) {
+      return false;
+    }
+    if (keep && !jz_array_push(result, jz_value_copy(array->items[i]))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool
+jz_library_map(jz_vm* vm,
+               const jz_value* args,
+               size_t arg_count,
+               jz_value* result,
+               void* user)
+{
+  (void)arg_count;
+  (void)user;
+  const jz_array_object* array = jz_value_array(args[0]);
+  if (!jz_array_new(array->count, result)) {
+    return false;
+  }
+
+  jz_array_object* mapped = jz_value_array(*result);
+  for (size_t i = 0; i < array->count; ++i) {
+    jz_value arg = jz_value_copy(array->items[i]);
+    if (!jz_vm_call(vm, args[1], &arg, 1, &mapped->items[i])) {
+      return false;
+    }
+    ++mapped->count;
+  }
+  return true;
+}
+
+static bool
+jz_library_reduce(jz_vm* vm,
+                  const jz_value* args,
+                  size_t arg_count,
+                  jz_value* result,
+                  void* user)
+{
+  (void)arg_count;
+  (void)user;
+  const jz_array_object* array = jz_value_array(args[0]);
+  *result = jz_value_copy(args[1]);
+  for (size_t i = 0; i < array->count; ++i) {
+    jz_value call_args[] = {
+      jz_value_take(result),
+      jz_value_copy(array->items[i]),
+    };
+    if (!jz_vm_call(vm, args[2], call_args, 2, result)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool
+jz_library_encode(jz_vm* vm,
+                  const jz_value* args,
+                  size_t arg_count,
+                  jz_value* result,
+                  void* user)
+{
+  (void)vm;
+  (void)user;
+  return arg_count == 1
+      && jz_value_json_string(args[0], JZ_JSON_COMPACT, result);
+}
+
+static bool
+jz_library_pretty(jz_vm* vm,
+                  const jz_value* args,
+                  size_t arg_count,
+                  jz_value* result,
+                  void* user)
+{
+  (void)vm;
+  (void)user;
+  const char* indent;
+  if (arg_count != 2 || !jz_get_enum(args[1], "json.Indent", &indent)) {
+    return false;
+  }
+
+  jz_json_style style = strcmp(indent, "TwoSpaces") == 0 ? JZ_JSON_TWO_SPACES
+                                                         : JZ_JSON_FOUR_SPACES;
+  return jz_value_json_string(args[0], style, result);
+}
+
+bool
+jz_library_register(jz_vm* vm)
+{
+  static const struct
+  {
+    const char* name;
+    jz_external_fn fn;
+  } functions[] = {
+    {"print", jz_library_print},
+    {"println", jz_library_println},
+    {".toString", jz_library_to_string},
+    {".length", jz_library_length},
+    {".contains", jz_library_contains},
+    {".reverse", jz_library_reverse},
+    {".range", jz_library_range},
+    {".find", jz_library_find},
+    {".any", jz_library_any},
+    {".all", jz_library_all},
+    {".filter", jz_library_filter},
+    {".map", jz_library_map},
+    {".reduce", jz_library_reduce},
+    {"json.encode", jz_library_encode},
+    {"json.pretty", jz_library_pretty},
+  };
+
+  for (size_t i = 0; i < jz_countof(functions); ++i) {
+    if (!jz_vm_register(vm, functions[i].name, functions[i].fn, NULL)) {
+      return false;
+    }
+  }
+
+  return true;
+}

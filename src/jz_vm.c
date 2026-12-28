@@ -1,10 +1,10 @@
 #include "jz_vm.h"
 
+#include "jz_library.h"
 #include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_utf8.h"
 #include "jz_value.h"
-#include "jz_value_json.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -13,6 +13,9 @@
 
 #define JZ_VM_STACK_SIZE ((size_t)1 << 20)
 #define JZ_VM_FRAMES_MAX ((size_t)1 << 16)
+
+/* Nested calls from C into the script, which use the C stack */
+#define JZ_VM_NESTED_MAX 200
 
 typedef struct
 {
@@ -28,6 +31,13 @@ typedef struct
   jz_value* base;
 } jz_frame;
 
+typedef struct
+{
+  const jz_function* function;
+  jz_frame* frame; /* Of its caller */
+  jz_value* top;   /* The first register after its arguments */
+} jz_native_call;
+
 struct jz_vm
 {
   jz_external* externals;
@@ -36,76 +46,18 @@ struct jz_vm
 
   jz_value* stack;
   jz_frame* frames;
-  size_t frame_count;
+  size_t frame_count; /* Set by the innermost function that fails */
+  size_t nested_count;
+
+  jz_loader loader;
 
   const jz_program* program;
   jz_value* globals;
   const jz_external** bindings;
-  const jz_function* external; /* The one that is running */
+  jz_native_call native;
 
   char error[512];
 };
-
-static bool
-jz_vm_print(jz_vm* vm,
-            const jz_value* args,
-            size_t arg_count,
-            jz_value* result,
-            void* user)
-{
-  (void)vm;
-  (void)arg_count;
-  (void)result;
-  (void)user;
-  return jz_value_print(stdout, args[0]);
-}
-
-static bool
-jz_vm_println(jz_vm* vm,
-              const jz_value* args,
-              size_t arg_count,
-              jz_value* result,
-              void* user)
-{
-  (void)vm;
-  (void)arg_count;
-  (void)result;
-  (void)user;
-  return jz_value_println(stdout, args[0]);
-}
-
-/* The checker declares JsonIndent, so the order of its members is known */
-static bool
-jz_vm_to_json(jz_vm* vm,
-              const jz_value* args,
-              size_t arg_count,
-              jz_value* result,
-              void* user)
-{
-  (void)vm;
-  (void)arg_count;
-  (void)user;
-  jz_json_style style = JZ_JSON_COMPACT;
-  if (args[1].tag == JZ_TAG_ENUM) {
-    style = jz_value_enum_index(args[1]) == 0 ? JZ_JSON_TWO_SPACES
-                                              : JZ_JSON_FOUR_SPACES;
-  }
-
-  return jz_value_json_string(args[0], style, result);
-}
-
-static bool
-jz_vm_to_string(jz_vm* vm,
-                const jz_value* args,
-                size_t arg_count,
-                jz_value* result,
-                void* user)
-{
-  (void)vm;
-  (void)arg_count;
-  (void)user;
-  return jz_value_to_string(args[0], result);
-}
 
 jz_vm*
 jz_vm_new(void)
@@ -118,11 +70,7 @@ jz_vm_new(void)
   /* Registers that were never used must not look like objects */
   vm->stack = jz_calloc(JZ_VM_STACK_SIZE, sizeof(*vm->stack));
   vm->frames = jz_malloc(JZ_VM_FRAMES_MAX * sizeof(*vm->frames));
-  if (!vm->stack || !vm->frames
-      || !jz_vm_register(vm, "print", jz_vm_print, NULL)
-      || !jz_vm_register(vm, "println", jz_vm_println, NULL)
-      || !jz_vm_register(vm, ".toJson", jz_vm_to_json, NULL)
-      || !jz_vm_register(vm, ".toString", jz_vm_to_string, NULL)) {
+  if (!vm->stack || !vm->frames || !jz_library_register(vm)) {
     jz_vm_free(vm);
     return NULL;
   }
@@ -213,7 +161,7 @@ jz_vm_error(jz_vm* vm, const char* fmt, ...)
 const char*
 jz_type_arg(const jz_vm* vm, size_t index)
 {
-  const jz_function* function = vm->external;
+  const jz_function* function = vm->native.function;
   return function && index < function->type_arg_count
          ? function->type_args[index]
          : NULL;
@@ -223,6 +171,18 @@ const jz_program*
 jz_vm_program(const jz_vm* vm)
 {
   return vm->program;
+}
+
+void
+jz_vm_set_loader(jz_vm* vm, jz_loader_fn loader, void* user)
+{
+  vm->loader = (jz_loader){loader, user};
+}
+
+jz_loader
+jz_vm_loader(const jz_vm* vm)
+{
+  return vm->loader;
 }
 
 static inline jz_value
@@ -278,7 +238,10 @@ jz_vm_float_to_int(float value)
 }
 
 static bool
-jz_vm_call_external(jz_vm* vm, const jz_function* function, jz_value* base)
+jz_vm_call_external(jz_vm* vm,
+                    jz_frame* frame,
+                    const jz_function* function,
+                    jz_value* base)
 {
   const jz_external* external =
     vm->bindings[function - vm->program->functions];
@@ -290,10 +253,11 @@ jz_vm_call_external(jz_vm* vm, const jz_function* function, jz_value* base)
 
   jz_value result = {.tag = JZ_TAG_NULL};
   vm->error[0] = 0;
-  vm->external = function;
+  jz_native_call outer = vm->native;
+  vm->native = (jz_native_call){function, frame, base + function->param_count};
   bool ok =
     external->fn(vm, base, function->param_count, &result, external->user);
-  vm->external = NULL;
+  vm->native = outer;
   if (!ok) {
     if (!vm->error[0]) {
       jz_vm_error(vm, "The external function `%s` failed", function->name);
@@ -348,7 +312,7 @@ jz_vm_has_room(const jz_vm* vm,
 
 /* On failure the frames stay as they are, for the report and the cleanup */
 static bool
-jz_vm_loop(jz_vm* vm, const jz_function* main)
+jz_vm_loop(jz_vm* vm, jz_frame* first)
 {
 #if JZ_VM_THREADED
   /* A jump per instruction is easier to predict than a shared one */
@@ -389,11 +353,10 @@ jz_vm_loop(jz_vm* vm, const jz_function* main)
   } while (0)
 
   const jz_function* functions = vm->program->functions;
-  jz_frame* frame = vm->frames;
-  const jz_instruction* pc = main->code;
-  jz_value* regs = vm->stack;
+  jz_frame* frame = first;
+  const jz_instruction* pc = frame->pc;
+  jz_value* regs = frame->base;
   jz_instruction code;
-  *frame = (jz_frame){.function = main, .pc = pc, .base = regs};
 
   /* clang-format off */
 #if JZ_VM_THREADED
@@ -815,7 +778,7 @@ next:
     if (!function->external) {
       goto call;
     }
-    if (!jz_vm_call_external(vm, function, base)) {
+    if (!jz_vm_call_external(vm, frame, function, base)) {
       goto fail;
     }
     NEXT;
@@ -855,13 +818,13 @@ next:
     if (!function->external) {
       goto tail_call;
     }
-    if (!jz_vm_call_external(vm, function, base)) {
+    if (!jz_vm_call_external(vm, frame, function, base)) {
       goto fail;
     }
     NEXT;
   }
   OP(CALL_EXTERNAL)
-    if (!jz_vm_call_external(vm, &functions[jz_decode_bx(code)], &A)) {
+    if (!jz_vm_call_external(vm, frame, &functions[jz_decode_bx(code)], &A)) {
       goto fail;
     }
     NEXT;
@@ -871,7 +834,7 @@ next:
   OP(RETURN_VOID)
     regs[0] = (jz_value){.tag = JZ_TAG_NULL};
   leave:
-    if (frame == vm->frames) {
+    if (frame == first) {
       return true;
     }
     --frame;
@@ -896,7 +859,9 @@ out_of_range: {
 
 fail:
   frame->pc = pc;
-  vm->frame_count = (size_t)(frame - vm->frames) + 1;
+  if (vm->frame_count == 0) {
+    vm->frame_count = (size_t)(frame - vm->frames) + 1;
+  }
   return false;
 /* clang-format on */
 
@@ -908,6 +873,51 @@ fail:
 #undef FAIL
 #undef OUT_OF_MEMORY
 #undef TEST
+}
+
+bool
+jz_vm_call(jz_vm* vm,
+           jz_value callee,
+           jz_value* args,
+           size_t arg_count,
+           jz_value* out)
+{
+  const jz_function* function = jz_value_function(callee);
+  jz_frame* frame = vm->native.frame + 1;
+  jz_value* base = vm->native.top;
+  bool has_room = vm->nested_count < JZ_VM_NESTED_MAX
+               && jz_vm_has_room(vm, frame, function, base);
+  if (!has_room || function->external) {
+    bool ok = has_room;
+    if (!ok) {
+      jz_vm_error(vm, "Stack overflow");
+    } else {
+      memcpy(base, args, arg_count * sizeof(*args));
+      ok = jz_vm_call_external(vm, vm->native.frame, function, base);
+      args = base;
+    }
+    for (size_t i = 0; i < arg_count && !ok; ++i) {
+      jz_value_clear(&args[i]);
+    }
+    if (ok) {
+      *out = jz_value_take(&base[0]);
+    }
+    return ok;
+  }
+
+  memcpy(base, args, arg_count * sizeof(*args));
+  if (callee.tag == JZ_TAG_CLOSURE) {
+    jz_vm_load_captures(jz_value_closure(callee), base);
+  }
+
+  *frame = (jz_frame){function, function->code, base};
+  ++vm->nested_count;
+  bool ok = jz_vm_loop(vm, frame);
+  --vm->nested_count;
+  if (ok) {
+    *out = jz_value_take(&base[0]);
+  }
+  return ok;
 }
 
 static void
@@ -944,7 +954,10 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
     }
 
     vm->program = program;
-    ok = jz_vm_loop(vm, &program->functions[program->main]);
+    vm->frame_count = 0;
+    const jz_function* main = &program->functions[program->main];
+    vm->frames[0] = (jz_frame){main, main->code, vm->stack};
+    ok = jz_vm_loop(vm, vm->frames);
     if (!ok) {
       jz_vm_report(vm);
       const jz_frame* last = &vm->frames[vm->frame_count - 1];

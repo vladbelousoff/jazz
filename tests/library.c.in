@@ -1,0 +1,12 @@
+#include <stddef.h>
+#include <string.h>
+
+const char*
+jazz_embedded_library(const char* path);
+
+const char*
+jazz_embedded_library(const char* path)
+{
+  static const char json[] = {@json_bytes@0};
+  return strcmp(path, "json.jz") == 0 ? json : NULL;
+}

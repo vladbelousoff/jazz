@@ -69,14 +69,14 @@ join(n: int) -> string {
 // The value moves away before the loop and comes back inside
 revive(n: int) -> [string] {
   let text = "a" + n.toString();
-  let all = [text];
+  let texts = [text];
   while true {
     if n == 0 {
-      return all;
+      return texts;
     }
     text = "b" + n.toString();
     if n % 2 == 0 {
-      all = [..all, text];
+      texts = [..texts, text];
     }
     n = n - 1;
   }

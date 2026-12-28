@@ -13,9 +13,9 @@ Error at 82:9: `one` has 1 type parameter, not 2
 Error at 83:9: `one` is generic, so it can only be called
 Error at 84:9: `nothing` is not generic
 Error at 85:13: Unknown type `Missing`
-Error at 86:18: The argument `f` must be (int) -> string, not (string) -> string
-Error at 87:9: The type `U` of `map` can't be nothing
-Error at 89:9: The type `U` of `map` is not known here, add it like in `map<...>(...)`
+Error at 86:24: The argument `f` must be (int) -> string, not (string) -> string
+Error at 87:9: The type `U` of `transform` can't be nothing
+Error at 89:9: The type `U` of `transform` is not known here, add it like in `transform<...>(...)`
 Error at 90:9: Expected 1 argument, not 2
 Error at 91:26: `Player.heal` has 1 type parameter, not 2
 Error at 94:1: The type `T` of `println` can't be nothing

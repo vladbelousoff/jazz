@@ -1,4 +1,5 @@
-import modules.фигуры
+import json;
+import modules.фигуры;
 
 // Комментарий, 注释, 🎮
 struct Игрок {
@@ -28,5 +29,5 @@ println(é);
 println(["ключ": "значение", "🎮": "👩‍👩‍👧"]);
 println(["ключ": 1]["кл" + "юч"]);
 println("日本" == "日" + "本");
-println(["é"].toJson());
+println(json.encode(["é"]));
 println(площадь(3, 4));

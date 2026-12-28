@@ -1,7 +1,22 @@
-Error at 1:1: The function `print` is already declared
-Error at 2:1: The function `println` is already declared
-Error at 3:10: The function `print` is already declared
-Error at 4:1: The function `cast` is already declared
-Error at 5:5: `println` is already declared
+Error at 1:1: `print` is a builtin, use another name
+Error at 2:1: `map` is a builtin, use another name
+Error at 3:10: `find` is a builtin, use another name
+Error at 4:1: `cast` is a builtin, use another name
+Error at 10:10: `range` is a builtin, use another name
+Error at 5:5: `println` is a builtin, use another name
+Error at 6:5: `cast` is a builtin, use another name
 Error at 6:5: `cast` is already declared
-Error at 7:1: `print` is a function, not a variable
+Error at 7:14: `all` is a builtin, use another name
+Error at 7:24: `any` is a builtin, use another name
+Error at 15:13: `cast` is a builtin, use another name
+Error at 20:26: `contains` is a builtin, use another name
+Error at 21:1: `print` is a function, not a variable
+Error at 22:9: `filter` is generic, so it can only be called
+Error at 23:17: The value of `a` must be string, not [int]
+Error at 24:21: The argument `keep` must be (int) -> bool, not (int) -> int
+Error at 25:9: Expected 1 argument, not 2
+Error at 26:25: The argument `f` must be (string, int) -> string, not (int, string) -> string
+Error at 27:23: The argument `wanted` must be int, not string
+Error at 28:9: Unknown name `std`
+Error at 11:9: `length` is a builtin, use another name
+Error at 12:9: `reverse` is a builtin, use another name

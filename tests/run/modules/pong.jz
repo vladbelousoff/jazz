@@ -1,6 +1,6 @@
-import modules.ping
+import modules.ping;
 
-pong(count: int) -> string {
+export pong(count: int) -> string {
   if count == 0 {
     return "pong";
   }

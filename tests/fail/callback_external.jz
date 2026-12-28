@@ -1,0 +1,2 @@
+external unknown(text: string) -> bool;
+println(filter(["a" + "b"], unknown));

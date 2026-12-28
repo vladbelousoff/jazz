@@ -1,0 +1,36 @@
+import packages.a;
+import packages.b;
+import packages.uses_json;
+
+// Packages of other files aren't imported
+json.encode(1);
+encode(1);
+let hidden = c.one;
+let types: c.One = 1;
+let deep: a.b.One = 1;
+let hint = onlyInC();
+
+// Two packages have these
+let same = both();
+let sameType: Both = 1;
+both();
+let chosen: int = a.both();
+
+let missing = a.missing;
+let missingType: a.Missing = 1;
+let notValue = a.Both;
+let point = Point { x: 1 };
+let other: b.Point = point;
+let mixed: a.Point = b.Point { x: 1 };
+struct Point impl a.Missing {}
+struct a.Nothing impl {}
+bounded<T: a.Point>(value: T) {}
+
+let hero = Point { x: 1 };
+hero.x = 2;
+a.missing = 1;
+a.number = "text";
+a.point.x = 2;
+struct Point {
+  x: int,
+}

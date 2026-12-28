@@ -30,14 +30,13 @@ typedef struct
   uint32_t moved_in; /* The region that moved it, or zero */
 } jz_local;
 
-typedef struct jz_global
+typedef struct
 {
   const char* name;
   const jz_type* type;
   size_t index;
   bool is_assigned; /* After its declaration */
   bool is_shared;   /* A function assigns to it */
-  struct jz_global* next;
 } jz_global;
 
 typedef enum
@@ -255,7 +254,6 @@ struct jz_hir_function
   const char* file; /* NULL for the script itself */
   uint32_t line;
   bool external;
-  bool builtin;
   const jz_type* type;
   jz_local* params;
   size_t param_count;

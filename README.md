@@ -8,6 +8,8 @@ Embed it in a C or C++ game, and write the game logic in scripts.
 **[Build and run](#build-and-run)**
 
 ```
+import json;
+
 struct Player {
   name: string,
   hp: int = 100,
@@ -30,14 +32,14 @@ apply(player: Player, event: Event) -> Player {
 let hero = Player { name: "Ada" };
 let hurt = apply(hero, Event.Hit(30));
 
-println(hurt.toJson()); // {"name":"Ada","hp":70}
+println(json.encode(hurt)); // {"name":"Ada","hp":70}
 println(hero.hp); // 100, the original didn't change
 ```
 
 ## Why Jazz?
 
 - **Mistakes show up early.** Types are checked before a script runs. Forget
-  `Died` above, and you get `` Error at 13:10: `match` doesn't handle `Died` ``.
+  `Died` above, and you get `` Error at 15:10: `match` doesn't handle `Died` ``.
 - **No surprise changes.** Values are immutable. An update makes a new value, and
   copies memory only when something else still uses the old one.
 - **Data and functions, no classes.** You get structs, enums, traits, generics and
@@ -54,6 +56,10 @@ cmake -S . -B build
 cmake --build build
 build/jazz examples/hello.jz
 ```
+
+Functions like `println`, `filter` and `map` are built in. `import json;` reads
+[lib/json.jz](lib/json.jz), which the build copies next to the program. So **keep the
+`lib` directory there** if you move `jazz` somewhere else.
 
 Visual Studio puts the program in `build/Debug` instead.
 
@@ -97,7 +103,11 @@ main()
 }
 ```
 
-**3. Read the [embedding guide](docs/embedding.md)** to share your own structs,
+**3. Ship `json.jz`** if your scripts import it. Copy it from [lib](lib) to the
+working directory of your game, or [load it](docs/embedding.md#imports) from anywhere
+else.
+
+**4. Read the [embedding guide](docs/embedding.md)** to share your own structs,
 enums and objects with scripts.
 
 ## Work on Jazz

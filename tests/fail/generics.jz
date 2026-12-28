@@ -39,7 +39,7 @@ empty<T>() -> [T] {
   return [];
 }
 
-map<T, U>(items: [T], f: (T) -> U) -> [U] {
+transform<T, U>(items: [T], f: (T) -> U) -> [U] {
   return [];
 }
 
@@ -83,10 +83,10 @@ let e = one<int, int>(1);
 let f = one;
 let g = nothing<int>();
 let h = one<Missing>(1);
-let i = map([1], (text: string) => text);
-let j = map([1], (n: int) => nothing());
-let k = map([], (n: int) => n);
-let l = map([1], 5);
+let i = transform([1], (text: string) => text);
+let j = transform([1], (n: int) => nothing());
+let k = transform([], (n: int) => n);
+let l = transform([1], 5);
 let m = one(1, 2);
 let n = Player { hp: 1 }.heal<int, int>(1);
 let o = grow(1, 3);

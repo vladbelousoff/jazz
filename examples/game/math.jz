@@ -1,5 +1,7 @@
 // A module for imports.jz
-struct Vec2 {
+package math;
+
+export struct Vec2 {
   x: float,
   y: float,
 }
