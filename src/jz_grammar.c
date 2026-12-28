@@ -686,6 +686,7 @@ static const jz_grammar_rule jz_grammar[] = {
         .item_kind = JZ_GRAMMAR_ITEM_ONE_OF,
         .one_of = (const jz_rule_name[]){
           JZ_RULE_LET,
+          JZ_RULE_ASSIGNMENT,
           JZ_RULE_RETURN,
           JZ_RULE_IF,
           JZ_RULE_FOR,
@@ -721,6 +722,61 @@ static const jz_grammar_rule jz_grammar[] = {
         .token = {
           .token_kind = JZ_TOKEN_PUNCT,
           .punct = JZ_TOKEN_PUNCT_EQUAL,
+        },
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_RULE,
+        .rule = JZ_RULE_EXPRESSION,
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
+        .token = {
+          .token_kind = JZ_TOKEN_PUNCT,
+          .punct = JZ_TOKEN_PUNCT_SEMICOLON,
+        },
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {JZ_GRAMMAR_ITEM_NULL},
+    },
+  },
+
+  [JZ_RULE_ASSIGNMENT] = {
+    .items = (const jz_grammar_item[]){
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
+        .token = {JZ_TOKEN_IDENT},
+        .repeat = JZ_GRAMMAR_REPEAT_ONCE,
+      },
+      {
+        .item_kind = JZ_GRAMMAR_ITEM_ONE_OF_TOKENS,
+        .one_of_tokens = (const jz_grammar_token[]){
+          {
+            .token_kind = JZ_TOKEN_PUNCT,
+            .punct = JZ_TOKEN_PUNCT_EQUAL,
+          },
+          {
+            .token_kind = JZ_TOKEN_PUNCT,
+            .punct = JZ_TOKEN_PUNCT_PLUS_EQUAL,
+          },
+          {
+            .token_kind = JZ_TOKEN_PUNCT,
+            .punct = JZ_TOKEN_PUNCT_MINUS_EQUAL,
+          },
+          {
+            .token_kind = JZ_TOKEN_PUNCT,
+            .punct = JZ_TOKEN_PUNCT_STAR_EQUAL,
+          },
+          {
+            .token_kind = JZ_TOKEN_PUNCT,
+            .punct = JZ_TOKEN_PUNCT_SLASH_EQUAL,
+          },
+          {
+            .token_kind = JZ_TOKEN_PUNCT,
+            .punct = JZ_TOKEN_PUNCT_PERCENT_EQUAL,
+          },
+          {JZ_TOKEN_INVALID},
         },
         .repeat = JZ_GRAMMAR_REPEAT_ONCE,
       },
@@ -1280,6 +1336,7 @@ static const char* const jz_rule_spellings[] = {
   [JZ_RULE_BLOCK] = "block",
   [JZ_RULE_STATEMENT] = "statement",
   [JZ_RULE_LET] = "let",
+  [JZ_RULE_ASSIGNMENT] = "assignment",
   [JZ_RULE_RETURN] = "return",
   [JZ_RULE_IF] = "if",
   [JZ_RULE_ELSE] = "else",

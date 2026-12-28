@@ -47,14 +47,6 @@ typedef struct jz_trait_decl
   struct jz_trait_decl* next;
 } jz_trait_decl;
 
-typedef struct jz_global
-{
-  const char* name;
-  const jz_type* type;
-  size_t index;
-  struct jz_global* next;
-} jz_global;
-
 typedef struct jz_pending_body
 {
   jz_hir_function* function;
@@ -75,6 +67,20 @@ typedef struct jz_scope
   jz_binding* bindings;
   struct jz_scope* parent;
 } jz_scope;
+
+typedef struct jz_global_read
+{
+  jz_expr* expr;
+  struct jz_global_read* next;
+} jz_global_read;
+
+/* What the value of an assignment to a global does */
+typedef struct
+{
+  const jz_global* global;
+  jz_global_read* reads; /* Of that global */
+  bool calls_script;     /* Functions that can use the global themselves */
+} jz_global_assignment;
 
 typedef struct
 {
@@ -99,7 +105,8 @@ typedef struct
 
   const jz_type* self;
   const jz_type* result;
-  jz_scope* scope; /* NULL where let declares globals */
+  jz_scope* scope;                  /* NULL where let declares globals */
+  jz_global_assignment* assignment; /* NULL outside of its value */
   int loop_depth;
   bool allows_any;
 } jz_checker;
@@ -634,7 +641,12 @@ jz_check_name_expr(jz_checker* checker, const jz_token* name)
   const jz_global* global = jz_find_global(checker, name);
   if (global) {
     jz_expr* expr = jz_expr_new(checker, JZ_EXPR_GLOBAL, name, global->type);
-    expr->global = global->index;
+    expr->global = global;
+    if (checker->assignment && checker->assignment->global == global) {
+      jz_global_read* read = jz_check_new(checker, jz_global_read, 1);
+      *read = (jz_global_read){expr, checker->assignment->reads};
+      checker->assignment->reads = read;
+    }
     return expr;
   }
 
@@ -724,14 +736,19 @@ jz_binary_op_of(jz_token_punct punct)
 {
   switch (punct) {
     case JZ_TOKEN_PUNCT_PLUS:
+    case JZ_TOKEN_PUNCT_PLUS_EQUAL:
       return JZ_BINARY_ADD;
     case JZ_TOKEN_PUNCT_MINUS:
+    case JZ_TOKEN_PUNCT_MINUS_EQUAL:
       return JZ_BINARY_SUB;
     case JZ_TOKEN_PUNCT_STAR:
+    case JZ_TOKEN_PUNCT_STAR_EQUAL:
       return JZ_BINARY_MUL;
     case JZ_TOKEN_PUNCT_SLASH:
+    case JZ_TOKEN_PUNCT_SLASH_EQUAL:
       return JZ_BINARY_DIV;
     case JZ_TOKEN_PUNCT_PERCENT:
+    case JZ_TOKEN_PUNCT_PERCENT_EQUAL:
       return JZ_BINARY_MOD;
     case JZ_TOKEN_PUNCT_EQUAL_EQUAL:
       return JZ_BINARY_EQ;
@@ -778,11 +795,11 @@ jz_check_coalesce(jz_checker* checker,
 }
 
 static jz_expr*
-jz_check_binary(jz_checker* checker, const jz_ast_node* node)
+jz_check_operator(jz_checker* checker,
+                  const jz_token* op,
+                  jz_expr* lhs,
+                  jz_expr* rhs)
 {
-  const jz_token* op = node->binary.op;
-  jz_expr* lhs = jz_check_expr(checker, node->binary.lhs);
-  jz_expr* rhs = jz_check_expr(checker, node->binary.rhs);
   if (jz_expr_failed(lhs) || jz_expr_failed(rhs)) {
     return jz_expr_error(checker, op);
   }
@@ -837,6 +854,14 @@ jz_check_binary(jz_checker* checker, const jz_ast_node* node)
     jz_expr_new_binary(checker, JZ_EXPR_BINARY, op, type, lhs, rhs);
   expr->binary.op = kind;
   return expr;
+}
+
+static jz_expr*
+jz_check_binary(jz_checker* checker, const jz_ast_node* node)
+{
+  jz_expr* lhs = jz_check_expr(checker, node->binary.lhs);
+  jz_expr* rhs = jz_check_expr(checker, node->binary.rhs);
+  return jz_check_operator(checker, node->binary.op, lhs, rhs);
 }
 
 static jz_expr*
@@ -1085,6 +1110,21 @@ jz_find_any_method(const jz_checker* checker,
 }
 
 static jz_expr*
+jz_expr_new_call(jz_checker* checker,
+                 const jz_token* token,
+                 const jz_hir_function* function,
+                 const jz_type* result)
+{
+  jz_expr* expr = jz_expr_new(checker, JZ_EXPR_CALL, token, result);
+  expr->call.function = function;
+  if (checker->assignment && !(function && function->external)) {
+    checker->assignment->calls_script = true;
+  }
+
+  return expr;
+}
+
+static jz_expr*
 jz_check_call(jz_checker* checker, const jz_ast_node* node)
 {
   const jz_ast_node* callee_node = node->call.callee;
@@ -1148,9 +1188,8 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
   }
 
   jz_expr* expr =
-    jz_expr_new(checker, JZ_EXPR_CALL, token, type->function.result);
+    jz_expr_new_call(checker, token, function, type->function.result);
   size_t count = type->function.param_count;
-  expr->call.function = function;
   expr->call.callee = callee;
   expr->call.args = jz_check_new(checker, jz_call_arg, count);
   expr->call.arg_count = count;
@@ -1192,10 +1231,8 @@ jz_check_default(jz_checker* checker,
     return jz_check_expr(checker, decl->defaults[field]);
   }
 
-  jz_expr* expr = jz_expr_new(checker, JZ_EXPR_CALL, token,
-                              decl->info->field_types[field]);
-  expr->call.function = function;
-  return expr;
+  return jz_expr_new_call(checker, token, function,
+                          decl->info->field_types[field]);
 }
 
 static const jz_type*
@@ -1580,7 +1617,7 @@ jz_check_declare_local(jz_checker* checker,
   return local;
 }
 
-static size_t
+static const jz_global*
 jz_check_declare_global(jz_checker* checker,
                         const jz_token* name,
                         const jz_type* type)
@@ -1597,7 +1634,7 @@ jz_check_declare_global(jz_checker* checker,
   global->index = checker->global_count++;
   global->next = checker->globals;
   checker->globals = global;
-  return global->index;
+  return global;
 }
 
 static jz_stmt*
@@ -1628,6 +1665,91 @@ jz_check_let(jz_checker* checker, const jz_ast_node* node)
     stmt->global = jz_check_declare_global(checker, name, type);
   }
   stmt->value = value;
+  return stmt;
+}
+
+/* The variable keeps the type that its declaration gave it */
+static jz_expr*
+jz_check_new_value(jz_checker* checker,
+                   const jz_ast_node* node,
+                   const jz_type* type)
+{
+  const jz_token* name = jz_node_ident(node);
+  const jz_token* op = jz_node_of(node->children.next->next)->token;
+  const jz_ast_node* value_node = jz_node_expression(node);
+
+  /* a += b is a = a + (b) */
+  jz_expr* value;
+  if (op->punct == JZ_TOKEN_PUNCT_EQUAL) {
+    value = jz_check_expr(checker, value_node);
+  } else {
+    jz_expr* old = jz_check_name_expr(checker, name);
+    value = jz_check_operator(checker, op, old,
+                              jz_check_expr(checker, value_node));
+  }
+
+  char what[128];
+  jz_utf8_format(what, sizeof(what), "The new value of `%.*s`",
+                 jz_ident_args(name));
+  jz_check_assignable(checker, jz_node_token(value_node), value->type, type,
+                      what);
+  return value;
+}
+
+static jz_stmt*
+jz_check_assign_global(jz_checker* checker,
+                       const jz_ast_node* node,
+                       jz_global* global)
+{
+  jz_global_assignment assignment = {.global = global};
+  jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_ASSIGN_GLOBAL,
+                              jz_node_ident(node));
+  checker->assignment = &assignment;
+  stmt->value = jz_check_new_value(checker, node, global->type);
+  checker->assignment = NULL;
+  stmt->global = global;
+  global->is_assigned = true;
+
+  if (assignment.reads && !assignment.calls_script) {
+    stmt->local = jz_check_new(checker, jz_local, 1);
+    stmt->local->name = global->name;
+    stmt->local->type = global->type;
+    for (jz_global_read* read = assignment.reads; read; read = read->next) {
+      read->expr->kind = JZ_EXPR_LOCAL;
+      read->expr->local = stmt->local;
+      read->expr->is_last_use = false;
+    }
+  }
+
+  return stmt;
+}
+
+static jz_stmt*
+jz_check_assignment(jz_checker* checker, const jz_ast_node* node)
+{
+  const jz_token* name = jz_node_ident(node);
+  jz_local* local = jz_find_local(checker, name);
+  jz_global* global = local ? NULL : jz_find_global(checker, name);
+  if (global) {
+    return jz_check_assign_global(checker, node, global);
+  }
+
+  jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_ASSIGN_LOCAL, name);
+  if (local) {
+    stmt->local = local;
+    stmt->value = jz_check_new_value(checker, node, local->type);
+    local->is_assigned = true;
+    return stmt;
+  }
+
+  if (jz_find_function(checker, name)) {
+    jz_check_error(checker, name, "`%.*s` is a function, not a variable",
+                   jz_ident_args(name));
+  } else {
+    jz_check_name_expr(checker, name); /* Reports what is wrong with it */
+  }
+
+  stmt->value = jz_check_expr(checker, jz_node_expression(node));
   return stmt;
 }
 
@@ -1758,6 +1880,8 @@ jz_check_statement(jz_checker* checker, const jz_ast_node* node)
   switch (node->rule) {
     case JZ_RULE_LET:
       return jz_check_let(checker, node);
+    case JZ_RULE_ASSIGNMENT:
+      return jz_check_assignment(checker, node);
     case JZ_RULE_RETURN:
       return jz_check_return(checker, node);
     case JZ_RULE_IF:
@@ -2410,8 +2534,7 @@ jz_check_call_module(jz_checker* checker,
                      const jz_token* token)
 {
   jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_EXPRESSION, token);
-  stmt->value = jz_expr_new(checker, JZ_EXPR_CALL, token, &jz_type_void);
-  stmt->value->call.function = function;
+  stmt->value = jz_expr_new_call(checker, token, function, &jz_type_void);
   return stmt;
 }
 

@@ -293,11 +293,14 @@ jz_add_local(jz_compiler* compiler, jz_local* local, int reg)
   compiler->locals[compiler->local_count++] = local;
 }
 
-/* Whether an earlier instruction on every way to this place moved it */
+/*
+ * Whether an earlier instruction on every way to this place moved it. That is
+ * never certain with assignments, a later one can come first in a loop.
+ */
 static bool
 jz_is_moved(const jz_compiler* compiler, const jz_local* local)
 {
-  if (local->moved_in == 0) {
+  if (local->moved_in == 0 || local->is_assigned) {
     return false;
   }
 
@@ -422,8 +425,9 @@ jz_finish_operand(jz_compiler* compiler, uint32_t line, jz_operand operand)
 
 /*
  * The same for instructions that know the type of the operand. They can read
- * what belongs to a local or a global without counting the reference: globals
- * never change, and a local can't move while something is borrowed from it.
+ * what belongs to a local or a global without counting the reference: a local
+ * can't move while something is borrowed from it, and neither can a global that
+ * is never assigned. Others can change in a function that the expression calls.
  */
 static jz_operand
 jz_compile_borrowed(jz_compiler* compiler, const jz_expr* expr)
@@ -439,9 +443,10 @@ jz_compile_borrowed(jz_compiler* compiler, const jz_expr* expr)
     return (jz_operand){reg, false, NULL, expr->type};
   }
 
-  if (expr->kind == JZ_EXPR_GLOBAL) {
+  if (expr->kind == JZ_EXPR_GLOBAL && !expr->global->is_assigned) {
     int reg = jz_alloc_register(compiler);
-    jz_emit_abx(compiler, expr->line, JZ_OP_BORROW_GLOBAL, reg, expr->global);
+    jz_emit_abx(compiler, expr->line, JZ_OP_BORROW_GLOBAL, reg,
+                expr->global->index);
     return (jz_operand){reg, false, NULL, expr->type};
   }
 
@@ -1047,7 +1052,8 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
       jz_compile_local(compiler, expr, dest);
       break;
     case JZ_EXPR_GLOBAL:
-      jz_emit_abx(compiler, expr->line, JZ_OP_GET_GLOBAL, dest, expr->global);
+      jz_emit_abx(compiler, expr->line, JZ_OP_GET_GLOBAL, dest,
+                  expr->global->index);
       break;
     case JZ_EXPR_NOT:
     case JZ_EXPR_NEGATE:
@@ -1345,6 +1351,49 @@ jz_compile_tail_call(jz_compiler* compiler, const jz_stmt* stmt)
 }
 
 static void
+jz_compile_assign_local(jz_compiler* compiler, const jz_stmt* stmt)
+{
+  jz_local* local = stmt->local;
+  const jz_expr* value = stmt->value;
+
+  /* These can write to the register before they are done reading the local */
+  bool is_early = value->kind == JZ_EXPR_AND || value->kind == JZ_EXPR_OR
+               || value->kind == JZ_EXPR_COALESCE
+               || value->kind == JZ_EXPR_CALL;
+  if (!is_early && !jz_type_is_counted(local->type)) {
+    jz_compile_expr(compiler, value, local->reg);
+    return;
+  }
+
+  int reg = jz_alloc_register(compiler);
+  local->moved_in = 0;
+  jz_compile_expr(compiler, value, reg);
+  if (local->moved_in != compiler->region.id) {
+    jz_emit_clear(compiler, stmt->line, local->type, local->reg);
+  }
+  jz_emit_abc(compiler, stmt->line, JZ_OP_MOVE, local->reg, reg, 0);
+}
+
+static void
+jz_compile_assign_global(jz_compiler* compiler, const jz_stmt* stmt)
+{
+  int local_count = compiler->local_count;
+  if (stmt->local) {
+    int old = jz_alloc_register(compiler);
+    jz_emit_abx(compiler, stmt->line, JZ_OP_TAKE_GLOBAL, old,
+                stmt->global->index);
+    jz_add_local(compiler, stmt->local, old);
+  }
+
+  int value = jz_alloc_register(compiler);
+  jz_compile_expr(compiler, stmt->value, value);
+  jz_clear_locals(compiler, stmt->line, local_count);
+  jz_emit_abx(compiler, stmt->line, JZ_OP_ASSIGN_GLOBAL, value,
+              stmt->global->index);
+  compiler->local_count = local_count;
+}
+
+static void
 jz_compile_statement(jz_compiler* compiler, const jz_stmt* stmt)
 {
   int top = compiler->top;
@@ -1365,9 +1414,16 @@ jz_compile_statement(jz_compiler* compiler, const jz_stmt* stmt)
     case JZ_STMT_LET_GLOBAL: {
       int value = jz_alloc_register(compiler);
       jz_compile_expr(compiler, stmt->value, value);
-      jz_emit_abx(compiler, stmt->line, JZ_OP_SET_GLOBAL, value, stmt->global);
+      jz_emit_abx(compiler, stmt->line, JZ_OP_SET_GLOBAL, value,
+                  stmt->global->index);
       break;
     }
+    case JZ_STMT_ASSIGN_LOCAL:
+      jz_compile_assign_local(compiler, stmt);
+      break;
+    case JZ_STMT_ASSIGN_GLOBAL:
+      jz_compile_assign_global(compiler, stmt);
+      break;
     case JZ_STMT_RETURN:
       if (stmt->value && jz_compile_tail_call(compiler, stmt)) {
         break;

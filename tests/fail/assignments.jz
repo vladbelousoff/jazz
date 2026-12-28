@@ -1,0 +1,48 @@
+struct Player {
+  hp: int,
+}
+
+let count = 1;
+count = "two";
+count = 1.5;
+count = null;
+let maybe = 1 as ?int;
+maybe = "text";
+count = maybe;
+let ids = [1];
+ids = [null];
+unknown = 1;
+Player = 1;
+print = 1;
+later = 2;
+let later = 1;
+
+change(player: Player) {
+  player = 5;
+  change = 1;
+  count = true;
+  count = nothing();
+  let local = 1.0;
+  local = 1;
+  for id in ids {
+    id = "a";
+  }
+}
+
+nothing() {
+}
+
+count += 1.5;
+count += "1";
+let text = "a";
+text -= "b";
+text += count;
+maybe += 1;
+ids += [1];
+unknown += 1;
+bump += 1;
+count += nothing();
+
+bump(half: float) {
+  half *= 2;
+}

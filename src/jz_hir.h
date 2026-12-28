@@ -20,12 +20,22 @@ typedef struct
 {
   const char* name;
   const jz_type* type;
+  bool is_assigned; /* After its declaration */
   /* The rest belongs to the compiler */
   uint32_t index;
   uint32_t borrow_count;
   uint8_t reg;
   uint32_t moved_in; /* The region that moved it, or zero */
 } jz_local;
+
+typedef struct jz_global
+{
+  const char* name;
+  const jz_type* type;
+  size_t index;
+  bool is_assigned; /* After its declaration */
+  struct jz_global* next;
+} jz_global;
 
 typedef enum
 {
@@ -108,7 +118,7 @@ struct jz_expr
       jz_local* local;
       bool is_last_use; /* Found by the compiler */
     };
-    size_t global;
+    const jz_global* global;
     jz_expr* operand;
     struct
     {
@@ -167,6 +177,8 @@ typedef enum
   JZ_STMT_EXPRESSION,
   JZ_STMT_LET_LOCAL,
   JZ_STMT_LET_GLOBAL,
+  JZ_STMT_ASSIGN_LOCAL,
+  JZ_STMT_ASSIGN_GLOBAL,
   JZ_STMT_RETURN,
   JZ_STMT_IF,
   JZ_STMT_WHILE,
@@ -181,11 +193,12 @@ struct jz_stmt
   uint32_t line;
   jz_stmt* next;
   jz_expr* value; /* The condition or the array for if, while and for */
-  union
-  {
-    jz_local* local;
-    size_t global;
-  };
+  /*
+   * The value of an assignment to a global can use the old value through a
+   * local. The old value moves there first, so updates can happen in place.
+   */
+  jz_local* local;
+  const jz_global* global;
   jz_stmt* body;
   jz_stmt* otherwise;
 };

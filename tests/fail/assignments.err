@@ -1,0 +1,26 @@
+Error at 6:9: The new value of `count` must be int, not string
+Error at 7:9: The new value of `count` must be int, not float
+Error at 8:9: The new value of `count` must be int, not null
+Error at 10:9: The new value of `maybe` must be ?int, not string
+Error at 11:9: The new value of `count` must be int, not ?int
+Error at 13:7: The new value of `ids` must be [int], not [null]
+Error at 14:1: Unknown name `unknown`
+Error at 15:1: `Player` is a type, not a value
+Error at 16:1: `print` is a function, not a variable
+Error at 17:1: Unknown name `later`
+Error at 21:12: The new value of `player` must be Player, not int
+Error at 22:3: `change` is a function, not a variable
+Error at 23:11: The new value of `count` must be int, not bool
+Error at 24:11: The new value of `count` must be int, not nothing
+Error at 26:11: The new value of `local` must be float, not int
+Error at 28:10: The new value of `id` must be int, not string
+Error at 35:7: `+=` needs two ints, two floats or two strings, not int and float
+Error at 36:7: `+=` needs two ints, two floats or two strings, not int and string
+Error at 38:6: `-=` needs two ints or two floats, not string and string
+Error at 39:6: `+=` needs two ints, two floats or two strings, not string and int
+Error at 40:7: `+=` needs two ints, two floats or two strings, not ?int and int
+Error at 41:5: `+=` needs two ints, two floats or two strings, not [int] and [int]
+Error at 42:1: Unknown name `unknown`
+Error at 43:1: `bump` is a function, not a variable
+Error at 44:7: `+=` needs two ints, two floats or two strings, not int and nothing
+Error at 47:8: `*=` needs two ints or two floats, not float and int

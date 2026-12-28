@@ -245,12 +245,19 @@ jz_live_statement(jz_liveness* liveness, jz_stmt* stmt)
 
   switch (stmt->kind) {
     case JZ_STMT_LET_LOCAL:
+    case JZ_STMT_ASSIGN_LOCAL:
       jz_live_end(liveness, stmt->local);
       jz_live_expr(liveness, stmt->value);
       break;
     case JZ_STMT_EXPRESSION:
     case JZ_STMT_LET_GLOBAL:
       jz_live_expr(liveness, stmt->value);
+      break;
+    case JZ_STMT_ASSIGN_GLOBAL:
+      jz_live_expr(liveness, stmt->value);
+      if (stmt->local) {
+        jz_live_end(liveness, stmt->local);
+      }
       break;
     case JZ_STMT_RETURN:
       memset(liveness->live, 0, liveness->width * sizeof(*liveness->live));
@@ -316,7 +323,8 @@ jz_live_prepare(jz_liveness* liveness, const jz_stmt* stmt)
   }
 
   for (; stmt; stmt = stmt->next) {
-    if (stmt->kind == JZ_STMT_LET_LOCAL || stmt->kind == JZ_STMT_FOR) {
+    if (stmt->kind == JZ_STMT_LET_LOCAL || stmt->kind == JZ_STMT_FOR
+        || (stmt->kind == JZ_STMT_ASSIGN_GLOBAL && stmt->local)) {
       stmt->local->index = liveness->local_count++;
     }
     if (stmt->kind == JZ_STMT_IF || stmt->kind == JZ_STMT_WHILE

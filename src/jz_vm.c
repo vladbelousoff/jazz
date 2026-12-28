@@ -427,6 +427,23 @@ next:
   OP(SET_GLOBAL)
     vm->globals[jz_decode_bx(code)] = jz_value_take(&A);
     NEXT;
+  OP(ASSIGN_GLOBAL) {
+    jz_value* global = &vm->globals[jz_decode_bx(code)];
+    if (global->tag == JZ_TAG_UNSET) {
+      goto unset;
+    }
+    jz_value_clear(global);
+    *global = jz_value_take(&A);
+    NEXT;
+  }
+  OP(TAKE_GLOBAL) {
+    jz_value* global = &vm->globals[jz_decode_bx(code)];
+    if (global->tag == JZ_TAG_UNSET) {
+      goto unset;
+    }
+    A = jz_value_take(global);
+    NEXT;
+  }
 
   OP(ADD_I32)
     A = jz_vm_int(jz_vm_add(B.i32, C.i32));

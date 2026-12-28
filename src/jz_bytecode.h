@@ -33,7 +33,9 @@
   X(BORROW_CONST, CONST)                                                       \
   X(GET_GLOBAL, GLOBAL)                                                        \
   X(BORROW_GLOBAL, GLOBAL)                                                     \
-  X(SET_GLOBAL, GLOBAL) /* G[Bx] = R[A], moves */                              \
+  X(SET_GLOBAL, GLOBAL)    /* G[Bx] = R[A], moves */                           \
+  X(ASSIGN_GLOBAL, GLOBAL) /* The same, but releases the old value */          \
+  X(TAKE_GLOBAL, GLOBAL)   /* R[A] = G[Bx], leaves null in G[Bx] */            \
   X(ADD_I32, ABC)                                                              \
   X(SUB_I32, ABC)                                                              \
   X(MUL_I32, ABC)                                                              \
