@@ -3,6 +3,7 @@
 #include "jz_list.h"
 #include "jz_log.h"
 #include "jz_token.h"
+#include "jz_utf8.h"
 #include "jz_util.h"
 
 #include <setjmp.h>
@@ -188,7 +189,7 @@ jz_check_error(jz_checker* checker, const jz_token* token, const char* fmt, ...)
   char message[512];
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(message, sizeof(message), fmt, ap);
+  jz_utf8_format_args(message, sizeof(message), fmt, ap);
   va_end(ap);
 
   char location[JZ_LOCATION_MAX];
@@ -1042,8 +1043,8 @@ jz_check_args(jz_checker* checker,
     if (slot < param_count) {
       char what[128];
       if (function) {
-        snprintf(what, sizeof(what), "The argument `%s`",
-                 function->params[slot].name);
+        jz_utf8_format(what, sizeof(what), "The argument `%s`",
+                       function->params[slot].name);
       } else {
         snprintf(what, sizeof(what), "Argument %zu", slot + 1);
       }

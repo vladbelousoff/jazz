@@ -1,6 +1,7 @@
 #include "jz_types.h"
 
-#include <stdio.h>
+#include "jz_utf8.h"
+
 #include <string.h>
 
 const jz_type jz_type_error = {.kind = JZ_TYPE_ERROR};
@@ -295,10 +296,8 @@ static void
 jz_type_put(jz_type_writer* writer, const char* text)
 {
   size_t left = writer->size - writer->used;
-  int length = snprintf(writer->buffer + writer->used, left, "%s", text);
-  if (length > 0) {
-    writer->used += (size_t)length < left ? (size_t)length : left - 1;
-  }
+  writer->used +=
+    jz_utf8_format(writer->buffer + writer->used, left, "%s", text);
 }
 
 static void

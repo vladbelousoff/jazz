@@ -1,0 +1,32 @@
+import modules.фигуры
+
+// Комментарий, 注释, 🎮
+struct Игрок {
+  имя: string,
+  здоровье: int = 100,
+}
+
+struct Игрок impl {
+  приветствие() -> string {
+    return "Привет, " + self.имя + "!";
+  }
+}
+
+enum Größe { Klein, Groß }
+
+let игрок = Игрок { имя: "Ада" };
+println(игрок.приветствие());
+println(игрок);
+println(Größe.Groß);
+
+let 名前 = "ジャズ";
+let été2 = "été";
+let é = "e with a combining accent";
+println(名前 + " " + été2);
+println(é);
+
+println(["ключ": "значение", "🎮": "👩‍👩‍👧"]);
+println(["ключ": 1]["кл" + "юч"]);
+println("日本" == "日" + "本");
+println(["é"].toJson());
+println(площадь(3, 4));

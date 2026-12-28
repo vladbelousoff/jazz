@@ -25,7 +25,7 @@ whatever is left.
 | `jz_dump_ast(input)` | Prints the syntax tree as JSON, without checking the types |
 | `jz_dump_bytecode(input)` | Checks and compiles a script, then prints its instructions |
 
-`input` is the null-terminated source code, not a path. Errors go to `stderr`,
+`input` is the null-terminated source code in UTF-8, not a path. Errors go to `stderr`,
 everything else to `stdout`.
 
 Here and in `jz_vm_exec`, `import game.math` reads `game/math.jz` from the
@@ -171,7 +171,7 @@ println(describe(1.5)); // float 1.50
 println(describe("hero")); // string of 4 bytes
 ```
 
-`jz_new_string` copies `length` bytes. The text from `jz_get_string` ends with a
+`jz_new_string` copies `length` bytes, which should be valid UTF-8. The text from `jz_get_string` ends with a
 null character and is valid as long as the value. Pass `NULL` as the length when
 you don't need it.
 

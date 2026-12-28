@@ -31,6 +31,16 @@ println("hp: " + player.hp.toString());
 println(player.toJson(JsonIndent.TwoSpaces)); // Compact without an argument
 ```
 
+## Text
+
+Scripts are UTF-8, with or without a byte order mark. Strings can contain any
+characters, and names can use the letters of any language:
+
+```
+let имя = "Мир";
+println("Привет, " + имя + " 🎮");
+```
+
 ## Modules
 
 `import game.math` loads `game/math.jz`. Paths start in the directory where the

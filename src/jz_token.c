@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "jz_memory.h"
+#include "jz_utf8.h"
 #include "jz_util.h"
 
 static const char* const jz_token_punct_spellings[] = {
@@ -115,9 +116,9 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
 
   switch (token->kind) {
     case JZ_TOKEN_IDENT:
-      snprintf(out, left, "I %.*s",
-               (int)token->ident.length,
-               token->ident.start);
+      jz_utf8_format(out, left, "I %.*s",
+                     (int)token->ident.length,
+                     token->ident.start);
       break;
     case JZ_TOKEN_KEYWORD:
       snprintf(out, left, "K %s",
@@ -134,8 +135,8 @@ jz_token_format(const jz_token* token, char* buffer, size_t size)
                jz_token_punct_spelling(token->punct));
       break;
     case JZ_TOKEN_STRING:
-      snprintf(out, left, "S \"%s\"",
-               token->string);
+      jz_utf8_format(out, left, "S \"%s\"",
+                     token->string);
       break;
     case JZ_TOKEN_EOF:
       snprintf(out, left, "~");

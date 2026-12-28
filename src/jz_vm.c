@@ -2,6 +2,7 @@
 
 #include "jz_log.h"
 #include "jz_memory.h"
+#include "jz_utf8.h"
 #include "jz_value.h"
 #include "jz_value_json.h"
 
@@ -203,7 +204,7 @@ jz_vm_error(jz_vm* vm, const char* fmt, ...)
 {
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(vm->error, sizeof(vm->error), fmt, ap);
+  jz_utf8_format_args(vm->error, sizeof(vm->error), fmt, ap);
   va_end(ap);
 }
 

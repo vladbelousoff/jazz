@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <time.h>
 
+#include "jz_utf8.h"
 #include "jz_util.h"
 
 #if JZ_DEBUG
@@ -51,20 +52,14 @@ jz_log_printf(jz_log_level level,
 #endif
 
   size_t pos = (size_t)off;
-  if (pos >= sizeof(buf))
-    pos = sizeof(buf) - 1;
+  if (pos >= sizeof(buf) - 1)
+    pos = sizeof(buf) - 2;
 
   va_list ap;
   va_start(ap, fmt);
-  const int msg = vsnprintf(buf + pos, sizeof(buf) - pos, fmt, ap);
+  /* Leaves space for the newline */
+  pos += jz_utf8_format_args(buf + pos, sizeof(buf) - 1 - pos, fmt, ap);
   va_end(ap);
-
-  if (msg < 0)
-    return;
-
-  pos += (size_t)msg;
-  if (pos >= sizeof(buf) - 1)
-    pos = sizeof(buf) - 2;
 
   buf[pos] = '\n';
   buf[pos + 1] = 0;

@@ -6,6 +6,7 @@
 #include "jz_arena.h"
 #include "jz_bytecode.h"
 #include "jz_log.h"
+#include "jz_utf8.h"
 
 /* A container that was added to the document, but is still empty */
 typedef struct jz_json_pending
@@ -50,7 +51,7 @@ static yyjson_mut_val*
 jz_json_label(yyjson_mut_doc* doc, const char* prefix, const char* name)
 {
   char text[256];
-  snprintf(text, sizeof(text), "<%s%s>", prefix, name);
+  jz_utf8_format(text, sizeof(text), "<%s%s>", prefix, name);
   return yyjson_mut_strcpy(doc, text);
 }
 
@@ -193,7 +194,7 @@ jz_json_build(jz_json_builder* builder, jz_value value)
   return true;
 }
 
-/* Strings from the host can have any bytes */
+/* The host should only create UTF-8 strings, but nothing checks that */
 #define JZ_JSON_FLAGS \
   (YYJSON_WRITE_INF_AND_NAN_AS_NULL | YYJSON_WRITE_ALLOW_INVALID_UNICODE)
 

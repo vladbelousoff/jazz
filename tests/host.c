@@ -188,6 +188,41 @@ read_file(const char* path)
   return text;
 }
 
+static bool
+check_utf8(jz_vm* vm)
+{
+  static const char* const valid[] = {
+    "\xEF\xBB\xBF", /* A byte order mark alone */
+    "\xEF\xBB\xBFlet x = 1;",
+    "\"\x7F \xC2\x80 \xDF\xBF\";",
+    "\"\xE0\xA0\x80 \xED\x9F\xBF \xEE\x80\x80 \xEF\xBF\xBF\";",
+    "\"\xF0\x90\x80\x80 \xF4\x8F\xBF\xBF\";",
+  };
+  static const char* const invalid[] = {
+    "\"\x80\";",             /* A continuation without a start */
+    "\"\xC3\";",             /* Missing continuations */
+    "\"\xE2\x82\";",
+    "\"\xF0\x9F\x98\";",
+    "// \xF0\x9F\x98",       /* The same at the end of the text */
+    "\"\xC1\xBF\";",         /* Longer than necessary */
+    "\"\xE0\x9F\xBF\";",
+    "\"\xF0\x8F\xBF\xBF\";",
+    "\"\xED\xA0\x80\";",     /* A surrogate */
+    "\"\xF4\x90\x80\x80\";", /* Above the last character */
+    "\"\xFF\";",
+  };
+
+  bool ok = true;
+  for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i) {
+    ok &= check(jz_vm_exec(vm, valid[i]), "valid UTF-8 is accepted");
+  }
+  for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+    ok &= check(!jz_vm_exec(vm, invalid[i]), "invalid UTF-8 is rejected");
+  }
+
+  return ok;
+}
+
 static int
 host_main(int argc, char** argv)
 {
@@ -267,6 +302,8 @@ host_main(int argc, char** argv)
   ok &= check(!jz_vm_exec(vm, "external expect(ok: int);\nexpect(1);\n"),
               "wrong argument types are reported");
   ok &= check(jz_vm_exec(vm, "let x = 1;"), "the machine still works");
+
+  ok &= check_utf8(vm);
 
   free(example);
   jz_vm_free(vm);

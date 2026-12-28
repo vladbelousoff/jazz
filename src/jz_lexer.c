@@ -3,11 +3,14 @@
 #include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_token.h"
+#include "jz_utf8.h"
 
 #include <errno.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define JZ_UTF8_BOM "\xEF\xBB\xBF"
 
 typedef struct
 {
@@ -46,6 +49,18 @@ static inline bool
 jz_is_ident_char(char c)
 {
   return jz_is_ident_start(c) || jz_is_digit(c);
+}
+
+/* The size of the first character if a name can contain it, otherwise 0 */
+static inline size_t
+jz_match_ident_char(const char* s, bool first)
+{
+  uint32_t c;
+  size_t size = jz_utf8_decode(s, &c);
+  bool ok = size > 1 ? jz_utf8_is_letter(c) || (!first && jz_utf8_is_mark(c))
+          : first    ? jz_is_ident_start(*s)
+                     : jz_is_ident_char(*s);
+  return ok ? size : 0;
 }
 
 static inline jz_token
@@ -157,7 +172,8 @@ jz_lexer_advance(jz_lexer* lexer)
   if (jz_is_newline(c)) {
     ++lexer->line;
     lexer->column = 1;
-  } else {
+  } else if (!jz_utf8_is_continuation(c)) {
+    /* Columns count characters, not bytes */
     ++lexer->column;
   }
   ++lexer->offset;
@@ -172,6 +188,18 @@ jz_lexer_skip(jz_lexer* lexer, bool (*pred)(char c))
       break;
     }
     jz_lexer_advance(lexer);
+  }
+}
+
+static inline void
+jz_lexer_skip_ident(jz_lexer* lexer)
+{
+  size_t size = jz_match_ident_char(jz_lexer_cursor(lexer), true);
+  while (size) {
+    for (size_t i = 0; i < size; ++i) {
+      jz_lexer_advance(lexer);
+    }
+    size = jz_match_ident_char(jz_lexer_cursor(lexer), false);
   }
 }
 
@@ -224,8 +252,8 @@ jz_lexer_scan(jz_lexer* lexer)
     return jz_token_make(JZ_TOKEN_EOF);
   }
 
-  if (jz_is_ident_start(*cur)) {
-    jz_lexer_skip(lexer, jz_is_ident_char);
+  if (jz_match_ident_char(cur, true)) {
+    jz_lexer_skip_ident(lexer);
     size_t length = jz_lexer_cursor(lexer) - cur;
     jz_token_keyword keyword = jz_match_keyword(cur, length);
     if (keyword != JZ_TOKEN_KEYWORD_INVALID) {
@@ -311,6 +339,28 @@ jz_lexer_next(jz_lexer* lexer)
   return token;
 }
 
+/* Everything after the lexer relies on valid UTF-8 */
+static bool
+jz_lexer_validate(jz_lexer lexer)
+{
+  const char* text = jz_lexer_cursor(&lexer);
+  uint32_t c;
+  size_t size;
+  while ((size = jz_utf8_decode(text, &c)) > 0) {
+    text += size;
+  }
+
+  if (!*text) {
+    return true;
+  }
+
+  while (jz_lexer_cursor(&lexer) < text) {
+    jz_lexer_advance(&lexer);
+  }
+  jz_lexer_error(&lexer, "Invalid UTF-8");
+  return false;
+}
+
 static inline bool
 jz_token_array_reserve_one(jz_token_array* tokens)
 {
@@ -341,6 +391,15 @@ jz_tokenize(jz_token_array* out, const char* input, const char* file)
     .line = 1,
     .column = 1,
   };
+
+  /* Some editors start files with a byte order mark */
+  if (strncmp(input, JZ_UTF8_BOM, strlen(JZ_UTF8_BOM)) == 0) {
+    lexer.offset = strlen(JZ_UTF8_BOM);
+  }
+
+  if (!jz_lexer_validate(lexer)) {
+    return false;
+  }
 
   while (jz_token_array_reserve_one(out)) {
     jz_token token = jz_lexer_next(&lexer);

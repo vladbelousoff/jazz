@@ -33,6 +33,7 @@ add_library(jz STATIC
   src/jz_parser.c
   src/jz_grammar.c
   src/jz_types.c
+  src/jz_utf8.c
   src/jz_value.c
   src/jz_value_json.c
   src/jz_vm.c)

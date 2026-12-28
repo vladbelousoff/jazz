@@ -89,6 +89,7 @@ jz_float(float value);
  * Values that do. Each function returns false when it runs out of memory, or
  * when the running program has no such struct.
  */
+/* The text should be UTF-8, and the length is in bytes */
 bool
 jz_new_string(const char* text, size_t length, jz_value* out);
 
