@@ -12,6 +12,13 @@
 size_t
 jz_utf8_decode(const char* text, uint32_t* out);
 
+/*
+ * Whether all of a null-terminated text is valid UTF-8. The length leaves out
+ * the zero at the end, and the text can't have others.
+ */
+bool
+jz_utf8_is_text(const char* text, size_t length);
+
 /* Writes up to 4 bytes. Returns the size, or 0 when it isn't a character */
 size_t
 jz_utf8_encode(uint32_t c, char* out);

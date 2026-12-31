@@ -1182,41 +1182,23 @@ jz_value_format(jz_value text, const jz_array_object* values, jz_value* out)
 }
 
 bool
-jz_value_print(FILE* stream, jz_value value)
+jz_value_print(FILE* stream, jz_value value, const char* end)
 {
   jz_value text;
   if (!jz_value_to_string(value, &text)) {
     return false;
   }
 
-  const jz_string_object* string = jz_value_string(text);
-  bool ok =
-    fwrite(string->data, 1, string->length, stream) == string->length;
-  jz_value_clear(&text);
-  return ok;
-}
-
-bool
-jz_value_println(FILE* stream, jz_value value)
-{
-  jz_value text;
-  if (!jz_value_to_string(value, &text)) {
-    return false;
+  jz_value tail;
+  bool ok = !*end;
+  if (!ok && jz_new_string(end, strlen(end), &tail)) {
+    ok = jz_string_append(&text, tail);
+    jz_value_clear(&tail);
   }
 
   const jz_string_object* string = jz_value_string(text);
-  size_t size = string->length + 1;
-  char* line = jz_malloc(size);
-  if (line) {
-    memcpy(line, string->data, string->length);
-    line[string->length] = '\n';
-  }
+  ok = ok
+    && fwrite(string->data, 1, string->length, stream) == string->length;
   jz_value_clear(&text);
-  if (!line) {
-    return false;
-  }
-
-  bool ok = fwrite(line, 1, size, stream) == size;
-  jz_free(line);
   return ok;
 }

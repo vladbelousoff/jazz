@@ -2,32 +2,32 @@ enum State { Idle, Running }
 
 // Arrays
 let ids = [1, 2, 3];
-println([..ids, 4, ..ids]); // => [1,2,3,4,1,2,3]
-println(ids); // => [1,2,3]
-println(ids[0] + ids[2]); // => 4
-println([..ids, ..ids] == [1, 2, 3, 1, 2, 3]); // => true
-println([[], [1]]); // => [[],[1]]
-println([1, null, 3]); // => [1,null,3]
-println(cast<[int]>([])); // => []
+print([..ids, 4, ..ids]); // => [1,2,3,4,1,2,3]
+print(ids); // => [1,2,3]
+print(ids[0] + ids[2]); // => 4
+print([..ids, ..ids] == [1, 2, 3, 1, 2, 3]); // => true
+print([[], [1]]); // => [[],[1]]
+print([1, null, 3]); // => [1,null,3]
+print(cast<[int]>([])); // => []
 
 // Dictionaries. The order doesn't matter when they are compared
 let scores = ["Ada": 10, "Bob": 20];
-println([..scores, "Eve": 15, "Ada": 11]); // => {"Ada":11,"Bob":20,"Eve":15}
-println(scores); // => {"Ada":10,"Bob":20}
-println(scores["Zed"]); // => null
-println([..scores, ..["Bob": 0]]); // => {"Ada":10,"Bob":0}
-println((scores["Bob"] ?? 0) + 1); // => 21
-println(scores["A" + "da"]); // => 10
-println(scores == ["Bob": 20, "Ada": 10]); // => true
-println(cast<[string: int]>([:])); // => {}
+print([..scores, "Eve": 15, "Ada": 11]); // => {"Ada":11,"Bob":20,"Eve":15}
+print(scores); // => {"Ada":10,"Bob":20}
+print(scores["Zed"]); // => null
+print([..scores, ..["Bob": 0]]); // => {"Ada":10,"Bob":0}
+print((scores["Bob"] ?? 0) + 1); // => 21
+print(scores["A" + "da"]); // => 10
+print(scores == ["Bob": 20, "Ada": 10]); // => true
+print(cast<[string: int]>([:])); // => {}
 
 // Other keys
 let labels = [State.Idle: "idle", State.Running: "running"];
-println(labels[State.Running]); // => running
-println(labels); // => {"Idle":"idle","Running":"running"}
-println([true: 1, false: 0][false]); // => 0
-println([true: "yes"]); // => {"true":"yes"}
-println([-7: "minus"]); // => {"-7":"minus"}
+print(labels[State.Running]); // => running
+print(labels); // => {"Idle":"idle","Running":"running"}
+print([true: 1, false: 0][false]); // => 0
+print([true: "yes"]); // => {"true":"yes"}
+print([-7: "minus"]); // => {"-7":"minus"}
 
 // Large ones
 squares(dict: [int: int], n: int) -> [int: int] {
@@ -37,9 +37,9 @@ squares(dict: [int: int], n: int) -> [int: int] {
   return squares([..dict, n * 7: n * n], n - 1);
 }
 let table = squares([:], 500);
-println(table[7 * 321]); // => 103041
-println(table[1]); // => null
+print(table[7 * 321]); // => 103041
+print(table[1]); // => null
 
 let long = reduce(range(0, 1000), cast<[int]>([]), (rest: [int], n: int) => [..rest, n]);
-println(length(long)); // => 1000
-println(long[999]); // => 999
+print(length(long)); // => 1000
+print(long[999]); // => 999

@@ -4908,12 +4908,15 @@ jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
   const jz_type* ints =
     jz_check_require(checker, jz_type_array(table, &jz_type_int));
   const jz_type* found = jz_check_require(checker, jz_type_optional(table, t));
+  const jz_type* line =
+    jz_check_require(checker, jz_type_optional(table, &jz_type_string));
   const jz_type* test =
     jz_check_callback_type(checker, t, NULL, &jz_type_bool);
 
   const jz_builtin builtins[] = {
     {"print", 1, {{"value", t}}, &jz_type_void},
-    {"println", 1, {{"value", t}}, &jz_type_void},
+    {"input", 0, {{NULL, NULL}}, line},
+    {"prompt", 0, {{"text", &jz_type_string}}, line},
     {".length", 1, {{"items", items}}, &jz_type_int},
     {".contains", 1, {{"items", items}, {"wanted", t}}, &jz_type_bool},
     {".reverse", 1, {{"items", items}}, items},

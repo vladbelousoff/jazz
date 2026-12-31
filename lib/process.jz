@@ -3,7 +3,3 @@ package process;
 // What follows the script: `jazz script.jz one two` gives ["one", "two"].
 // When embedded, this is empty unless the host program provides some
 export external args() -> [string];
-
-// Like `print` and `println`, but for errors, which go to stderr
-export external eprint<T>(value: T);
-export external eprintln<T>(value: T);

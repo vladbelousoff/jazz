@@ -794,12 +794,22 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   }
 }
 
-TEST_CASE_FIXTURE(machine, "only `print` and `println` can be replaced")
+TEST_CASE_FIXTURE(machine, "only `print`, `input` and `prompt` can be replaced")
 {
   std::string printed;
   vm.bind("print", [&](std::string_view text) { printed += text; });
   CHECK(exec(R"(print("a"); print("é");)"));
   CHECK(printed == "aé");
+
+  std::string asked;
+  std::optional<std::string> answer = "Ada";
+  vm.bind("input", [&] { return std::exchange(answer, std::nullopt); });
+  vm.bind("prompt", [&](std::string_view text) {
+    asked += text;
+    return std::optional("Bob"s);
+  });
+  CHECK(exec(R"(expect(input() == "Ada"); expect(input() == null); expect(prompt("Name? ") == "Bob");)"));
+  CHECK(asked == "Name? ");
 
   vm.bind("find", [] { return 0; });
   CHECK(exec("expect(find([1, 2], (n: int) => n > 1) == 2);"));

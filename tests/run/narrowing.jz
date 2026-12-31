@@ -12,8 +12,8 @@ nameOf(player: ?Player) -> string {
   }
   return "never";
 }
-println(nameOf(ada)); // => Ada
-println(nameOf(null)); // => nobody
+print(nameOf(ada)); // => Ada
+print(nameOf(null)); // => nobody
 
 hpOf(player: ?Player) -> int {
   if player == null {
@@ -21,8 +21,8 @@ hpOf(player: ?Player) -> int {
   }
   return player.hp;
 }
-println(hpOf(ada)); // => 100
-println(hpOf(null)); // => -1
+print(hpOf(ada)); // => 100
+print(hpOf(null)); // => -1
 
 // Fields have to be in a variable first
 struct Player impl {
@@ -34,8 +34,8 @@ struct Player impl {
     return self.name + " aims at " + target;
   }
 }
-println(ada.aim()); // => Ada aims at Bob
-println(Player { name: "Bob" }.aim()); // => Bob waits
+print(ada.aim()); // => Ada aims at Bob
+print(Player { name: "Bob" }.aim()); // => Bob waits
 
 // It works through `&&`, `||` and `!`
 check(a: ?int, b: ?int) -> string {
@@ -49,10 +49,10 @@ check(a: ?int, b: ?int) -> string {
   let none = a == null || a < 0;
   return "{} {}".format(small, none);
 }
-println(check(1, 2)); // => 3
-println(check(5, null)); // => big 5
-println(check(2, null)); // => true false
-println(check(null, 1)); // => false true
+print(check(1, 2)); // => 3
+print(check(5, null)); // => big 5
+print(check(2, null)); // => true false
+print(check(null, 1)); // => false true
 
 // An assignment counts as well
 fallback(player: ?Player) -> string {
@@ -63,15 +63,15 @@ fallback(player: ?Player) -> string {
   player = null;
   return name + " " + nameOf(player);
 }
-println(fallback(null)); // => new nobody
-println(fallback(ada)); // => Ada nobody
+print(fallback(null)); // => new nobody
+print(fallback(ada)); // => Ada nobody
 
 let maybe: ?int = null;
 maybe = 5;
-println(maybe + 1); // => 6
+print(maybe + 1); // => 6
 maybe += 1;
-println([maybe, 2]); // => [6,2]
-println(maybe ?? 0); // => 6
+print([maybe, 2]); // => [6,2]
+print(maybe ?? 0); // => 6
 
 // Loops
 largest(items: [int]) -> ?int {
@@ -83,8 +83,8 @@ largest(items: [int]) -> ?int {
   }
   return best;
 }
-println(largest([1, 3, 2])); // => 3
-println(largest([])); // => null
+print(largest([1, 3, 2])); // => 3
+print(largest([])); // => null
 
 // Only `break` leaves this loop, and the text is set there
 search(items: [string]) -> string {
@@ -99,7 +99,7 @@ search(items: [string]) -> string {
   }
   return found;
 }
-println(search(["a", "b"])); // => b
+print(search(["a", "b"])); // => b
 
 countdown(value: ?int) -> int {
   let sum = 0;
@@ -113,7 +113,7 @@ countdown(value: ?int) -> int {
   }
   return sum;
 }
-println(countdown(4)); // => 10
+print(countdown(4)); // => 10
 
 join(items: [?string]) -> string {
   let joined = "";
@@ -125,7 +125,7 @@ join(items: [?string]) -> string {
   }
   return joined;
 }
-println(join(["a", null, "b"])); // => ab
+print(join(["a", null, "b"])); // => ab
 
 // A closure has a copy, so later assignments change nothing there
 greet(name: ?string) -> () -> string {
@@ -139,8 +139,8 @@ greet(name: ?string) -> () -> string {
   name = null;
   return greeting;
 }
-println(greet("Ada")()); // => Hello, Ada!
-println(greet(null)()); // => Who?
+print(greet("Ada")()); // => Hello, Ada!
+print(greet(null)()); // => Who?
 
 // `match` narrows too
 damage(event: ?Event, bonus: ?int) -> int {
@@ -151,19 +151,19 @@ damage(event: ?Event, bonus: ?int) -> int {
   }
   return bonus + match event { Hit(amount) => amount, Died => 1 };
 }
-println(damage(null, 1)); // => 0
-println(damage(Event.Hit(5), 1)); // => 11
-println(damage(Event.Died, null)); // => 1001
+print(damage(null, 1)); // => 0
+print(damage(Event.Hit(5), 1)); // => 11
+print(damage(Event.Died, null)); // => 1001
 
 // Variables outside of functions work the same, and calls can't change them
 let other: ?Player = null;
 if other == null {
   other = ada;
 }
-println(other.name); // => Ada
+print(other.name); // => Ada
 assignLocal(other: ?Player) { other = null; }
 assignLocal(other);
-println(other.name); // => Ada
+print(other.name); // => Ada
 
 // In generic functions, where T can be optional itself
 last<T>(items: [T], fallback: ?T) -> T {
@@ -177,6 +177,6 @@ last<T>(items: [T], fallback: ?T) -> T {
   let get = () => found;
   return get();
 }
-println(last(["a", "b"], null)); // => b
-println(last<int>([], 7)); // => 7
-println(last<?int>([1, 2], 7)); // => 2
+print(last(["a", "b"], null)); // => b
+print(last<int>([], 7)); // => 7
+print(last<?int>([1, 2], 7)); // => 2

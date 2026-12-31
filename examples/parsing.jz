@@ -5,10 +5,10 @@ import syntax;
 match syntax.tokenize("let hp = 100; // Full") {
   Ok(tokens) => {
     for token in tokens {
-      println(token.kind); // {"Keyword":{"text":"let"}} and so on
+      print(token.kind); // {"Keyword":{"text":"let"}} and so on
     }
   },
-  Failed(error) => { println(error.message); },
+  Failed(error) => { print(error.message); },
 }
 
 // The parser turns them into a tree. `jazz --ast` shows how it looks
@@ -40,17 +40,17 @@ nameOf(node: Node) -> string {
 
 // Files are found like imports, so this path starts in the same directory
 match syntax.parseFile("game.jz") {
-  Ok(root) => { println(functionNames(root)); },
-  Failed(error) => { println(error.message); },
+  Ok(root) => { print(functionNames(root)); },
+  Failed(error) => { print(error.message); },
 }
 
 // Code with mistakes doesn't stop the script
 let code = "let = 100;";
 match syntax.parse(code) {
-  Ok(_) => { println("fine"); },
+  Ok(_) => { print("fine"); },
   Failed(error) => {
     // "let = 100;" has a mistake: Unexpected token `=` at 1:5
-    println("\"{}\" has a mistake: {} at {}:{}"
+    print("\"{}\" has a mistake: {} at {}:{}"
       .format(code, error.message, error.line, error.column));
   },
 }

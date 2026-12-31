@@ -4,24 +4,24 @@ twice(n: int) -> int { return n * 2; }
 enum State { Idle }
 struct Vec2 { x: float, y: float }
 
-println(1.toString() + "|" + (-7).toString()); // => 1|-7
-println(0.5.toString() + "|" + 2.0.toString()); // => 0.5|2.0
-println((1.0 / 0.0).toString()); // => inf
-println(true.toString()); // => true
-println("a \\ b".toString()); // => a \ b
-println(State.Idle.toString()); // => State.Idle
-println(twice.toString()); // => <function twice>
-println((cast<?int>(null) ?? 3).toString()); // => 3
+print(1.toString() + "|" + (-7).toString()); // => 1|-7
+print(0.5.toString() + "|" + 2.0.toString()); // => 0.5|2.0
+print((1.0 / 0.0).toString()); // => inf
+print(true.toString()); // => true
+print("a \\ b".toString()); // => a \ b
+print(State.Idle.toString()); // => State.Idle
+print(twice.toString()); // => <function twice>
+print((cast<?int>(null) ?? 3).toString()); // => 3
 
 // Everything that contains other values looks like JSON
-println(["a", "b"].toString() == json.encode(["a", "b"])); // => true
-println(["a": 1].toString()); // => {"a":1}
-println([Vec2 { x: 1.0, y: 2.5 }].toString()); // => [{"x":1.0,"y":2.5}]
+print(["a", "b"].toString() == json.encode(["a", "b"])); // => true
+print(["a": 1].toString()); // => {"a":1}
+print([Vec2 { x: 1.0, y: 2.5 }].toString()); // => [{"x":1.0,"y":2.5}]
 
-// A struct can have its own, which `println` doesn't use
+// A struct can have its own, which `print` doesn't use
 struct Custom { value: int }
 struct Custom impl {
   toString() -> string { return "custom " + self.value.toString(); }
 }
-println(Custom { value: 1 }.toString()); // => custom 1
-println(Custom { value: 1 }); // => {"value":1}
+print(Custom { value: 1 }.toString()); // => custom 1
+print(Custom { value: 1 }); // => {"value":1}

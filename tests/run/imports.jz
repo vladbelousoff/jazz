@@ -1,4 +1,4 @@
-println("main starts");
+print("main starts");
 
 // Imports run first, wherever they are, and each file runs once
 import modules.shapes;
@@ -13,9 +13,9 @@ import modules.ping;
 struct Square impl Shape {
   area() -> int { return multiply(self.side, self.side); }
 }
-println(square().area()); // => 9
-println(Square {}); // => {"side":2}
-println(Color.Red); // => Color.Red
+print(square().area()); // => 9
+print(Square {}); // => {"side":2}
+print(Color.Red); // => Color.Red
 
 // Two files can import each other
-println(ping(3)); // => ping pong ping pong
+print(ping(3)); // => ping pong ping pong

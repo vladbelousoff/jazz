@@ -2,31 +2,31 @@ struct Vec2 { x: float, y: float }
 enum State { Idle, Moving(to: Vec2) }
 
 let name = "Ada";
-println("{} has {} hp".format(name, 70)); // => Ada has 70 hp
-println("{}{}{}".format("a", name, "c")); // => aAdac
-println("no values".format()); // => no values
-println("{{}} {{{}}} }}{{".format(1)); // => {} {1} }{
-println("{} é🎮 {}".format("ё", 0.5)); // => ё é🎮 0.5
+print("{} has {} hp".format(name, 70)); // => Ada has 70 hp
+print("{}{}{}".format("a", name, "c")); // => aAdac
+print("no values".format()); // => no values
+print("{{}} {{{}}} }}{{".format(1)); // => {} {1} }{
+print("{} é🎮 {}".format("ё", 0.5)); // => ё é🎮 0.5
 
-// Any type works, and looks the same as with `println`
-println("{} {} {}".format(true, null, ["a": [1, 2]])); // => true null {"a":[1,2]}
-println("{} {}".format(State.Idle, State.Moving(Vec2 { x: 1.0, y: 2.5 })));
+// Any type works, and looks the same as with `print`
+print("{} {} {}".format(true, null, ["a": [1, 2]])); // => true null {"a":[1,2]}
+print("{} {}".format(State.Idle, State.Moving(Vec2 { x: 1.0, y: 2.5 })));
 // => State.Idle {"Moving":{"to":{"x":1.0,"y":2.5}}}
 show<T>(value: T) -> string { return "<{}>".format(value); }
-println(show(1) + show("a") + show([name])); // => <1><a><["Ada"]>
+print(show(1) + show("a") + show([name])); // => <1><a><["Ada"]>
 
 // Braces in the values mean nothing
-println("{} {}".format("{}", "{")); // => {} {
+print("{} {}".format("{}", "{")); // => {} {
 
 // The text doesn't have to be a literal
 let greeting = "Hello, " + "{}!";
-println(greeting.format(name)); // => Hello, Ada!
+print(greeting.format(name)); // => Hello, Ada!
 
 let text = "a";
 for i in range(0, 3) {
   text = "{}{}".format(text, i);
 }
-println(text); // => a012
+print(text); // => a012
 
 // `format` is still free as a name
 struct Clock { hour: int }
@@ -34,5 +34,5 @@ struct Clock impl {
   format(suffix: string) -> string { return self.hour.toString() + suffix; }
 }
 format(n: int) -> int { return n + 1; }
-println(Clock { hour: 9 }.format("h")); // => 9h
-println(format(1)); // => 2
+print(Clock { hour: 9 }.format("h")); // => 9h
+print(format(1)); // => 2

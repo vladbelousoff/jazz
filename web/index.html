@@ -151,7 +151,17 @@ section + section { border-inline-start: 1px solid var(--line); }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-#output:focus-visible { outline-offset: -2px; }
+#output:focus-visible, #input:focus-visible { outline-offset: -2px; }
+#input {
+  flex: none;
+  padding: 10px 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  resize: none;
+  background: var(--bar);
+  color: inherit;
+  font: 14px/21px var(--mono);
+}
 #output .err { color: var(--error); }
 #output button {
   display: inline;
@@ -174,7 +184,7 @@ section + section { border-inline-start: 1px solid var(--line); }
 /* Fingers need larger controls, and iPhones zoom into smaller text */
 @media (pointer: coarse) {
   button, select, input, #views button { height: 44px; }
-  select, input, .editor { font-size: 16px; }
+  select, input, .editor, #input { font-size: 16px; }
 }
 </style>
 <script>
@@ -219,6 +229,7 @@ try {
     <span id="status" role="status"></span>
   </div>
   <pre id="output" tabindex="0" aria-label="Output"></pre>
+  <textarea id="input" rows="3" aria-label="Input of the script" placeholder="Input, one line for each input or prompt. Fill it in before you run the script" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" hidden></textarea>
 </section>
 
 {{files}}

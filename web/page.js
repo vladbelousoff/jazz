@@ -2,7 +2,7 @@
 
 const GROUPS = [
   ["The basics", ["hello", "variables", "operators", "strings", "control_flow", "functions"]],
-  ["Working with data", ["structs", "enums", "collections", "builtins", "optionals"]],
+  ["Working with data", ["structs", "enums", "collections", "builtins", "optionals", "input"]],
   ["Reusing code", ["generics", "traits", "imports", "game", "game/math"]],
   ["Using the library", ["files", "arguments", "parsing"]],
   ["Talking to a host program", ["externals"]],
@@ -32,8 +32,8 @@ apply(player: Player, event: Event) -> Player {
 let hero = Player { name: "Ada" };
 let hurt = apply(hero, Event.Hit(30));
 
-println(json.encode(hurt));
-println(hero.hp); // The original didn't change
+print(json.encode(hurt));
+print(hero.hp); // The original didn't change
 `;
 
 const STORAGE_KEY = "jazz-playground";
@@ -194,6 +194,7 @@ function paint() {
   $("paint").innerHTML = highlight(code.value);
   paintLines();
   followScroll();
+  $("input").hidden = !/\b(input|prompt)\s*\(/.test(code.value);
 }
 
 function paintLines() {
@@ -435,7 +436,12 @@ function run(view = "run") {
 
   const args = $("args").value.split(/\s+/).filter(Boolean);
   const options = view === "run" ? [] : [view];
-  worker.postMessage({ files, directory: DIRECTORY, args: [...options, current, ...args] });
+  worker.postMessage({
+    files,
+    directory: DIRECTORY,
+    args: [...options, current, ...args],
+    input: $("input").value,
+  });
   $("run").textContent = "Stop";
   setStatus("Running");
 }

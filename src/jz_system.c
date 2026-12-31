@@ -4,9 +4,11 @@
 
 #include "jz_system.h"
 
+#include "jz_memory.h"
 #include "jz_util.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -18,6 +20,44 @@
 #else
 #include <dirent.h>
 #endif
+
+static int
+jz_system_read_stream(FILE* stream, char** text, size_t* length)
+{
+  size_t capacity = 0;
+  size_t count = 0;
+  char* line = NULL;
+  int c;
+  while ((c = getc(stream)) != EOF) {
+    /* Also for the zero */
+    char* grown = jz_grow(line, &capacity, count + 2, 1);
+    if (!grown) {
+      jz_free(line);
+      return ENOMEM;
+    }
+    line = grown;
+
+    if (c == '\n') {
+      count -= count > 0 && line[count - 1] == '\r';
+      break;
+    }
+    line[count++] = (char)c;
+  }
+
+  if (c == EOF && ferror(stream)) {
+    int error = errno;
+    clearerr(stream);
+    jz_free(line);
+    return error ? error : EIO;
+  }
+
+  if (line) {
+    line[count] = 0;
+  }
+  *text = line;
+  *length = count;
+  return 0;
+}
 
 static bool
 jz_system_is_special(const char* name)
@@ -50,6 +90,68 @@ jz_system_is_directory(const jz_wide_path* path)
   DWORD attributes = GetFileAttributesW(path->text);
   return attributes != INVALID_FILE_ATTRIBUTES
       && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+/* Other functions would use the code page of the console */
+static int
+jz_system_read_console(HANDLE console, char** text, size_t* length)
+{
+  enum
+  {
+    CHUNK = 256,
+  };
+  size_t capacity = 0;
+  size_t count = 0;
+  wchar_t* wide = NULL;
+  DWORD read;
+  do {
+    wchar_t* grown = jz_grow(wide, &capacity, count + CHUNK, sizeof(*wide));
+    if (!grown) {
+      jz_free(wide);
+      return ENOMEM;
+    }
+    wide = grown;
+
+    if (!ReadConsoleW(console, wide + count, CHUNK, &read, NULL)) {
+      jz_free(wide);
+      return EIO;
+    }
+    count += read;
+  } while (read > 0 && wide[count - 1] != L'\n');
+
+  /* Ctrl+Z at the start of a line ends the input */
+  if (count == 0 || wide[0] == 0x1A) {
+    jz_free(wide);
+    return 0;
+  }
+
+  count -= wide[count - 1] == L'\n';
+  count -= count > 0 && wide[count - 1] == L'\r';
+
+  /* One unit of UTF-16 needs up to three bytes */
+  char* line = count <= INT_MAX / 3 ? jz_malloc(count * 3 + 1) : NULL;
+  if (line) {
+    *length = count == 0 ? 0
+                         : (size_t)WideCharToMultiByte(
+                             CP_UTF8, 0, wide, (int)count, line,
+                             (int)count * 3, NULL, NULL);
+    line[*length] = 0;
+    *text = line;
+  }
+  jz_free(wide);
+  return line ? 0 : ENOMEM;
+}
+
+int
+jz_system_read_line(char** text, size_t* length)
+{
+  *text = NULL;
+  *length = 0;
+  HANDLE console = (HANDLE)_get_osfhandle(_fileno(stdin));
+  DWORD mode;
+  return GetConsoleMode(console, &mode)
+         ? jz_system_read_console(console, text, length)
+         : jz_system_read_stream(stdin, text, length);
 }
 
 FILE*
@@ -131,6 +233,14 @@ jz_system_list(const char* path, jz_system_entry_fn fn, void* user)
 }
 
 #else
+
+int
+jz_system_read_line(char** text, size_t* length)
+{
+  *text = NULL;
+  *length = 0;
+  return jz_system_read_stream(stdin, text, length);
+}
 
 FILE*
 jz_system_open(const char* path, const char* mode)

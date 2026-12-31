@@ -1,18 +1,22 @@
 #include "jz_library.h"
 
 #include "jz_files.h"
+#include "jz_memory.h"
 #include "jz_syntax.h"
+#include "jz_system.h"
+#include "jz_utf8.h"
 #include "jz_util.h"
 #include "jz_value.h"
 #include "jz_value_json.h"
 #include "jz_vm.h"
 
 #include <stdio.h>
+#include <string.h>
 
 /*
  * The checker declares the builtin functions, so their arguments are right. The
- * ones of json.jz and process.jz don't trust them, because the host can load
- * another file.
+ * ones that need an import don't trust them, because the host can load another
+ * file.
  */
 
 static bool
@@ -26,47 +30,84 @@ jz_library_print(jz_vm* vm,
   (void)result;
   (void)arg_count;
   (void)user;
-  return jz_value_print(stdout, args[0]);
+  return jz_value_print(stdout, args[0], "\n");
+}
+
+/* What was printed so far has to be visible while the program waits */
+static bool
+jz_library_read_line(jz_vm* vm, jz_value* result)
+{
+  if (fflush(stdout) != 0) {
+    return false;
+  }
+
+  char* line;
+  size_t length;
+  int error = jz_system_read_line(&line, &length);
+  bool ok = false;
+  if (error) {
+    jz_vm_error(vm, "Can't read the input: %s", strerror(error));
+  } else if (!line) {
+    ok = true; /* The result stays null */
+  } else if (!jz_utf8_is_text(line, length)) {
+    jz_vm_error(vm, "The input isn't UTF-8 text");
+  } else {
+    ok = jz_new_string(line, length, result);
+  }
+
+  jz_free(line);
+  return ok;
 }
 
 static bool
-jz_library_println(jz_vm* vm,
-                   const jz_value* args,
-                   size_t arg_count,
-                   jz_value* result,
-                   void* user)
+jz_library_input(jz_vm* vm,
+                 const jz_value* args,
+                 size_t arg_count,
+                 jz_value* result,
+                 void* user)
 {
-  (void)vm;
-  (void)result;
+  (void)args;
   (void)arg_count;
   (void)user;
-  return jz_value_println(stdout, args[0]);
+  return jz_library_read_line(vm, result);
 }
 
 static bool
-jz_library_eprint(jz_vm* vm,
+jz_library_prompt(jz_vm* vm,
                   const jz_value* args,
                   size_t arg_count,
                   jz_value* result,
                   void* user)
 {
-  (void)vm;
-  (void)result;
+  (void)arg_count;
   (void)user;
-  return arg_count == 1 && jz_value_print(stderr, args[0]);
+  return jz_value_print(stdout, args[0], "") && jz_library_read_line(vm, result);
 }
 
 static bool
-jz_library_eprintln(jz_vm* vm,
-                    const jz_value* args,
-                    size_t arg_count,
-                    jz_value* result,
-                    void* user)
+jz_library_write(jz_vm* vm,
+                 const jz_value* args,
+                 size_t arg_count,
+                 jz_value* result,
+                 void* user)
 {
   (void)vm;
   (void)result;
   (void)user;
-  return arg_count == 1 && jz_value_println(stderr, args[0]);
+  return arg_count == 1 && jz_value_print(stdout, args[0], "");
+}
+
+static bool
+jz_library_error(jz_vm* vm,
+                 const jz_value* args,
+                 size_t arg_count,
+                 jz_value* result,
+                 void* user)
+{
+  (void)vm;
+  (void)result;
+  (void)user;
+  return arg_count == 1 && jz_value_print(stderr, args[0], "\n");
 }
 
 /* Only the host knows the arguments, so it replaces this if it has some */
@@ -411,7 +452,8 @@ jz_library_register(jz_vm* vm)
     jz_external_fn fn;
   } functions[] = {
     {"print", jz_library_print},
-    {"println", jz_library_println},
+    {"input", jz_library_input},
+    {"prompt", jz_library_prompt},
     {".toString", jz_library_to_string},
     {".format", jz_library_format},
     {".length", jz_library_length},
@@ -434,8 +476,8 @@ jz_library_register(jz_vm* vm)
     {"json.encode", jz_library_encode},
     {"json.pretty", jz_library_pretty},
     {"process.args", jz_library_args},
-    {"process.eprint", jz_library_eprint},
-    {"process.eprintln", jz_library_eprintln},
+    {"console.write", jz_library_write},
+    {"console.error", jz_library_error},
     {"syntax.tokenize", jz_syntax_tokenize},
     {"syntax.tokenizeFile", jz_syntax_tokenize_file},
     {"syntax.parse", jz_syntax_parse},

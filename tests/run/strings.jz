@@ -1,9 +1,9 @@
 let name = "Ada";
-println("Hello, " + name + "!"); // => Hello, Ada!
-println("a" + "b" == "ab"); // => true
-println("a" + "b" != "ba"); // => true
-println("" + ""); // =>
-println((cast<?string>(null) ?? "no") + "body"); // => nobody
+print("Hello, " + name + "!"); // => Hello, Ada!
+print("a" + "b" == "ab"); // => true
+print("a" + "b" != "ba"); // => true
+print("" + ""); // =>
+print((cast<?string>(null) ?? "no") + "body"); // => nobody
 
 repeat(text: string, times: int) -> string {
   if times == 0 {
@@ -11,32 +11,32 @@ repeat(text: string, times: int) -> string {
   }
   return text + repeat(text, times - 1);
 }
-println(repeat("xyz", 3)); // => xyzxyzxyz
+print(repeat("xyz", 3)); // => xyzxyzxyz
 
 // Escape sequences
-println("one\ntwo\tthree");
+print("one\ntwo\tthree");
 // => one
 // => two	three
-println("say \"hi\""); // => say "hi"
-println("back\\slash \\n"); // => back\slash \n
-println("\u{41}\u{e9}\u{E9}\u{20AC}\u{1F3AE}\u{01f3ae}"); // => Aéé€🎮🎮
-println("a\r\n" == "a" + "\r" + "\n"); // => true
+print("say \"hi\""); // => say "hi"
+print("back\\slash \\n"); // => back\slash \n
+print("\u{41}\u{e9}\u{E9}\u{20AC}\u{1F3AE}\u{01f3ae}"); // => Aéé€🎮🎮
+print("a\r\n" == "a" + "\r" + "\n"); // => true
 
 // The length and the index count characters, not bytes
 let mixed = "aé日🎮z";
-println(length(mixed)); // => 5
-println(length("")); // => 0
-println(map(range(0, 5), (i: int) => mixed[i])); // => ["a","é","日","🎮","z"]
-println(map(reverse(range(0, 5)), (i: int) => mixed[i])); // => ["z","🎮","日","é","a"]
-println(mixed[4] + mixed[0] + mixed[3]); // => za🎮
-println(("a" + "bc")[2]); // => c
-println(["one", "two"][1][2]); // => o
-println(["a": 1, "b": 2]["cab"[2]]); // => 2
+print(length(mixed)); // => 5
+print(length("")); // => 0
+print(map(range(0, 5), (i: int) => mixed[i])); // => ["a","é","日","🎮","z"]
+print(map(reverse(range(0, 5)), (i: int) => mixed[i])); // => ["z","🎮","日","é","a"]
+print(mixed[4] + mixed[0] + mixed[3]); // => za🎮
+print(("a" + "bc")[2]); // => c
+print(["one", "two"][1][2]); // => o
+print(["a": 1, "b": 2]["cab"[2]]); // => 2
 
 let grown = "x";
 for i in range(0, 3) {
   grown += "é";
-  println(length(grown).toString() + grown[length(grown) - 1]);
+  print(length(grown).toString() + grown[length(grown) - 1]);
 }
 // => 2é
 // => 3é

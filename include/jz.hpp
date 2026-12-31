@@ -4,7 +4,7 @@
  *   jz::library library;
  *   jz::vm vm;
  *   vm.bind("add", [](int32_t a, int32_t b) { return a + b; });
- *   vm.exec("external add(a: int, b: int) -> int; println(add(1, 2));");
+ *   vm.exec("external add(a: int, b: int) -> int; print(add(1, 2));");
  *
  * It needs neither exceptions nor RTTI. Failures are return values, and an
  * exception that leaves a bound function ends the process.

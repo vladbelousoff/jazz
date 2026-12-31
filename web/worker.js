@@ -63,18 +63,42 @@ function redirect(FS, descriptor, kind) {
   };
 }
 
+/*
+ * A script can't wait for the page, so its input is there from the start. Each
+ * line shows up in the output when it is read, like in a terminal.
+ */
+function provideInput(FS, text) {
+  const bytes = new TextEncoder().encode(text && !text.endsWith("\n") ? `${text}\n` : text);
+  let position = 0;
+  const stream = FS.getStream(0);
+  stream.stream_ops = {
+    ...stream.stream_ops,
+    read(_, buffer, offset, length) {
+      const end = bytes.indexOf(10, position) + 1;
+      const line = bytes.subarray(position, Math.min(end, position + length));
+      if (line.length > 0) {
+        buffer.set(line, offset);
+        position += line.length;
+        write("out", line);
+      }
+      return line.length;
+    },
+  };
+}
+
 function save(FS, path, text) {
   FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
   FS.writeFile(path, text);
 }
 
 /* The files have absolute paths, and the script runs in the directory */
-onmessage = async ({ data: { files, directory, args } }) => {
+onmessage = async ({ data: { files, directory, args, input } }) => {
   let start = performance.now();
   try {
     const { FS, callMain } = await engine;
     redirect(FS, 1, "out");
     redirect(FS, 2, "err");
+    provideInput(FS, input);
     for (const [path, text] of Object.entries(files)) {
       save(FS, path, text);
     }

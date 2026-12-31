@@ -4,18 +4,18 @@ fib(n: int) -> int {
   }
   return fib(n - 1) + fib(n - 2);
 }
-println(fib(20)); // => 6765
+print(fib(20)); // => 6765
 
 // Named arguments can have any order, and run in the order of the call
 show(label: string, value: int) -> int {
-  println(label);
+  print(label);
   return value;
 }
-println(subtract(b: show("first", 1), a: show("second", 10)));
+print(subtract(b: show("first", 1), a: show("second", 10)));
 // => first
 // => second
 // => 9
-println(subtract(subtract(10, 1), subtract(a: 5, b: subtract(3, 1)))); // => 6
+print(subtract(subtract(10, 1), subtract(a: 5, b: subtract(3, 1)))); // => 6
 
 subtract(a: int, b: int) -> int {
   return a - b;
@@ -23,9 +23,9 @@ subtract(a: int, b: int) -> int {
 
 // Functions are values
 let f = subtract;
-println(f(1, 2)); // => -1
-println(f == subtract); // => true
-println(f); // => <function subtract>
+print(f(1, 2)); // => -1
+print(f == subtract); // => true
+print(f); // => <function subtract>
 
 pick(first: bool) -> (int, int) -> int {
   if first {
@@ -33,15 +33,15 @@ pick(first: bool) -> (int, int) -> int {
   }
   return (a: int, b: int) => a + b;
 }
-println(pick(true)(5, 3)); // => 2
-println(pick(false)(5, 3)); // => 8
+print(pick(true)(5, 3)); // => 2
+print(pick(false)(5, 3)); // => 8
 
 // The variables of the file don't matter to them, so the names are free
 let greeting = "hi";
-greet(greeting: string) { println(greeting + "!"); }
+greet(greeting: string) { print(greeting + "!"); }
 greet(greeting); // => hi!
 part() -> string {
   let greeting = "bye";
   return greeting;
 }
-println(part()); // => bye
+print(part()); // => bye

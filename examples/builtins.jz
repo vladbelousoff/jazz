@@ -1,22 +1,24 @@
+import console;
 import json;
 
-println("With a new line");
-print("Without one\n");
+print("With a new line");
+console.write("Without one, ");
+console.write("so this continues the line\n");
 
 // Arrays
 let numbers = range(1, 6); // [1,2,3,4,5]
-println(length(numbers)); // 5
-println(reverse(numbers)); // [5,4,3,2,1]
-println(contains(numbers, 3)); // true
+print(length(numbers)); // 5
+print(reverse(numbers)); // [5,4,3,2,1]
+print(contains(numbers, 3)); // true
 
 // With a function
-println(filter(numbers, (n: int) => n > 3)); // [4,5]
-println(map(numbers, (n: int) => n * n)); // [1,4,9,16,25]
-println(reduce(numbers, 0, (sum: int, n: int) => sum + n)); // 15
-println(find(numbers, (n: int) => n > 3)); // 4, or null without a match
-println(any(numbers, (n: int) => n > 3)); // true
-println(all(numbers, (n: int) => n > 3)); // false
+print(filter(numbers, (n: int) => n > 3)); // [4,5]
+print(map(numbers, (n: int) => n * n)); // [1,4,9,16,25]
+print(reduce(numbers, 0, (sum: int, n: int) => sum + n)); // 15
+print(find(numbers, (n: int) => n > 3)); // 4, or null without a match
+print(any(numbers, (n: int) => n > 3)); // true
+print(all(numbers, (n: int) => n > 3)); // false
 
-// Every value can become JSON. Only this needs the import
-println(json.encode(["Ada": 10])); // {"Ada":10}
-println(json.pretty(numbers, json.Indent.TwoSpaces));
+// Every value can become JSON, with the import
+print(json.encode(["Ada": 10])); // {"Ada":10}
+print(json.pretty(numbers, json.Indent.TwoSpaces));

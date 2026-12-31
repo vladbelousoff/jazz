@@ -80,22 +80,6 @@ jz_files_load(const char* path, char** text, size_t* length)
   return error;
 }
 
-/* The decoder stops at a zero, so this also rejects one inside the text */
-static bool
-jz_files_is_text(const char* text, size_t length)
-{
-  size_t i = 0;
-  uint32_t c;
-  for (size_t size; i < length; i += size) {
-    size = jz_utf8_decode(text + i, &c);
-    if (!size) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
 bool
 jz_files_read(jz_vm* vm,
               const jz_value* args,
@@ -116,7 +100,7 @@ jz_files_read(jz_vm* vm,
   bool ok;
   if (error) {
     ok = jz_files_fail(vm, type, "read", path, strerror(error), result);
-  } else if (!jz_files_is_text(text, length)) {
+  } else if (!jz_utf8_is_text(text, length)) {
     ok = jz_files_fail(vm, type, "read", path, "It isn't UTF-8 text", result);
   } else {
     jz_value string;
@@ -244,7 +228,7 @@ static bool
 jz_files_add_entry(const char* name, bool is_directory, void* user)
 {
   size_t length = strlen(name);
-  if (!jz_files_is_text(name, length)) {
+  if (!jz_utf8_is_text(name, length)) {
     errno = EILSEQ;
     return false;
   }

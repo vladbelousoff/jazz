@@ -6,5 +6,5 @@ divideBy(names: [string], by: int) -> (int) -> int {
 }
 
 let names = ["Ada", "Bob"];
-println(divideBy(names, 2)(10)); // => 5
-println(divideBy(names, 0)(10));
+print(divideBy(names, 2)(10)); // => 5
+print(divideBy(names, 0)(10));

@@ -1,0 +1,24 @@
+// stdin: Ada
+// stdin:
+// stdin:   two words 
+// stdin: Привет 🎮
+// stdin: named
+// stdin: value
+// stdin: last
+print(prompt("Name? ")); // => Name? Ada
+print(input() == ""); // => true
+print("[{}]".format(input())); // => [  two words ]
+let text = input() ?? "";
+print("{} {}".format(text, length(text))); // => Привет 🎮 8
+print(prompt(text: "> ")); // => > named
+
+// They are values like other functions
+let ask = prompt;
+print(ask("? ")); // => ? value
+
+let line = input();
+while line != null {
+  print(line + "!"); // => last!
+  line = input();
+}
+print(prompt("More? ")); // => More? null

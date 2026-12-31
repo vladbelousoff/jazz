@@ -7,10 +7,10 @@ compose(f: (int) -> int, g: (int) -> int) -> (int) -> int {
 }
 
 let addFive = makeAdder(5);
-println(addFive(10)); // => 15
-println(compose(addFive, (x: int) => x * x)(1)); // => 36
-println(((a: int, b: int) => a - b)(7, 3)); // => 4
-println((() => "no parameters")()); // => no parameters
+print(addFive(10)); // => 15
+print(compose(addFive, (x: int) => x * x)(1)); // => 36
+print(((a: int, b: int) => a - b)(7, 3)); // => 4
+print((() => "no parameters")()); // => no parameters
 
 // The type of the result comes from the body
 let nameOf = (id: int) => {
@@ -19,14 +19,14 @@ let nameOf = (id: int) => {
   }
   return null;
 };
-println(nameOf(1) ?? "nobody"); // => Ada
-println(nameOf(2) ?? "nobody"); // => nobody
+print(nameOf(1) ?? "nobody"); // => Ada
+print(nameOf(2) ?? "nobody"); // => nobody
 
 let warn = (loud: bool) => {
   if !loud {
     return;
   }
-  println("Careful!");
+  print("Careful!");
 };
 warn(false);
 warn(true); // => Careful!
@@ -40,8 +40,8 @@ snapshot() {
   let read = () => "{} {}".format(count, list);
   count = 2;
   list = [..list, 1];
-  println(read()); // => 1 [0]
-  println("{} {}".format(count, list)); // => 2 [0,1]
+  print(read()); // => 1 [0]
+  print("{} {}".format(count, list)); // => 2 [0,1]
 }
 snapshot();
 
@@ -50,48 +50,48 @@ makeList() -> (int) -> [int] {
   return (n: int) => [..base, n];
 }
 let grow = makeList();
-println(grow(2)); // => [1,2]
-println(grow(3)); // => [1,3]
+print(grow(2)); // => [1,2]
+print(grow(3)); // => [1,3]
 
 // Outside of functions they copy global variables too
 let total = 10;
 let add = (n: int) => total + n;
 total = 0;
-println(add(1)); // => 11
-println(add == add); // => true
+print(add(1)); // => 11
+print(add == add); // => true
 let deeper = () => () => add(total) + total;
 total = 5;
-println(deeper()()); // => 10
+print(deeper()()); // => 10
 if true {
   let base = "block";
   let show = () => "{} {}".format(base, total);
   base = "changed";
-  println(show()); // => block 5
+  print(show()); // => block 5
 }
 
 // The value can be the only one that uses the old list
 let words = ["a" + "b"];
 words = map([1, 2], (n: int) => words[0] + n.toString());
-println(words); // => ["ab1","ab2"]
+print(words); // => ["ab1","ab2"]
 let last = () => words[1];
 words = [last(), ..words];
-println(words); // => ["ab2","ab1","ab2"]
+print(words); // => ["ab2","ab1","ab2"]
 let same = () => 0;
 same = () => same() + 1;
 same = () => (() => same() + same())();
-println(same()); // => 2
+print(same()); // => 2
 
 // Null checks around the closure count as well
 let maybe: ?int = 4;
 if maybe != null {
   let next = () => maybe + 1;
   maybe = null;
-  println(next()); // => 5
+  print(next()); // => 5
 }
 
 // Closures in closures
 let digits = (a: int) => (b: int) => (c: int) => a * 100 + b * 10 + c;
-println(digits(1)(2)(3)); // => 123
+print(digits(1)(2)(3)); // => 123
 
 hide() {
   let x = 1;
@@ -99,8 +99,8 @@ hide() {
     let x = x + y;
     return x;
   };
-  println(f(5)); // => 6
-  println(((x: int) => x * 2)(x + 3)); // => 8
+  print(f(5)); // => 6
+  print(((x: int) => x * 2)(x + 3)); // => 8
 }
 hide();
 
@@ -111,7 +111,7 @@ loops() {
     made = [..made, () => name + name];
   }
   for f in made {
-    println(f());
+    print(f());
   }
   // => aa
   // => bb
@@ -120,7 +120,7 @@ loops() {
   for i in [1, 2, 3] {
     chain = (x: int) => chain(x) + i;
   }
-  println(chain(10)); // => 16
+  print(chain(10)); // => 16
 
   let countUntilNegative = (items: [int]) => {
     let n = 0;
@@ -132,7 +132,7 @@ loops() {
     }
     return n;
   };
-  println(countUntilNegative([1, 2, -1, 3])); // => 2
+  print(countUntilNegative([1, 2, -1, 3])); // => 2
 }
 loops();
 
@@ -149,17 +149,17 @@ struct Player impl {
 }
 
 let player = Player {};
-println((player.onHit)(4)); // => 8
-println(player.healer(5)().hp); // => 105
+print((player.onHit)(4)); // => 8
+print(player.healer(5)().hp); // => 105
 let table = ["double": (x: int) => x * 2];
-println((table["double"] ?? addFive)(4)); // => 8
-println((table["none"] ?? addFive)(4)); // => 9
+print((table["double"] ?? addFive)(4)); // => 8
+print((table["none"] ?? addFive)(4)); // => 9
 
 // Equal when they have the same code and copied equal values
-println(makeAdder(1) == makeAdder(1)); // => true
-println(makeAdder(1) == makeAdder(2)); // => false
-println(nameOf == nameOf); // => true
-println(addFive); // => <function closure>
+print(makeAdder(1) == makeAdder(1)); // => true
+print(makeAdder(1) == makeAdder(2)); // => false
+print(nameOf == nameOf); // => true
+print(addFive); // => <function closure>
 
 // Calls in tail position don't use the stack
 countdown(n: int, done: (int) -> string) -> string {
@@ -171,11 +171,11 @@ countdown(n: int, done: (int) -> string) -> string {
   }
   return countdown(n - 1, (x: int) => done(x) + "!");
 }
-println(countdown(100000, (x: int) => "done")); // => done!!!
+print(countdown(100000, (x: int) => "done")); // => done!!!
 
 manyArguments(prefix: string) -> string {
   let join = (a: string, b: string, c: string, d: string) => prefix + a + b + c + d;
   let x = "x" + prefix;
   return join(x, "2", x, "4");
 }
-println(manyArguments(">")); // => >x>2x>4
+print(manyArguments(">")); // => >x>2x>4

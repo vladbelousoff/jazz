@@ -3,6 +3,6 @@ half(n: int) -> int {
   return n / (n - n); // runtime error in `half`: Division by zero
 }
 
-println("before"); // => before
-println(half(4));
-println("after");
+print("before"); // => before
+print(half(4));
+print("after");

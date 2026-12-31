@@ -25,27 +25,27 @@ struct Player impl {
 }
 
 let ada = Player { name: "Ada" };
-println(ada); // => {"name":"Ada","hp":100,"position":{"x":0.0,"y":-1.5},"tag":null}
-println(ada.damage(10).damage(5).move(2.0).rename("Eve"));
+print(ada); // => {"name":"Ada","hp":100,"position":{"x":0.0,"y":-1.5},"tag":null}
+print(ada.damage(10).damage(5).move(2.0).rename("Eve"));
 // => {"name":"Eve","hp":85,"position":{"x":2.0,"y":-1.5},"tag":"Ada"}
-println(ada); // => {"name":"Ada","hp":100,"position":{"x":0.0,"y":-1.5},"tag":null}
+print(ada); // => {"name":"Ada","hp":100,"position":{"x":0.0,"y":-1.5},"tag":null}
 
-println(ada == Player { name: "Ada" }); // => true
-println(ada == ada.damage(1)); // => false
+print(ada == Player { name: "Ada" }); // => true
+print(ada == ada.damage(1)); // => false
 
 // Fields of fields, also when the outer one has a default
-println(Player { ..ada, position.x: 1.0, position.y: 2.0 }.position); // => {"x":1.0,"y":2.0}
-println(Player { name: "Bob", position.x: 7.0 }.position); // => {"x":7.0,"y":-1.5}
+print(Player { ..ada, position.x: 1.0, position.y: 2.0 }.position); // => {"x":1.0,"y":2.0}
+print(Player { name: "Bob", position.x: 7.0 }.position); // => {"x":7.0,"y":-1.5}
 
 // A struct can be empty, or contain itself when that is optional
 struct Marker {}
-println(Marker {}); // => {}
+print(Marker {}); // => {}
 struct Node { value: int, next: ?Node = null }
-println(Node { value: 1, next: Node { value: 2 } });
+print(Node { value: 1, next: Node { value: 2 } });
 // => {"value":1,"next":{"value":2,"next":null}}
 
 // A field with a function can be called like a method
 struct Handler { run: (int) -> int }
 twice(n: int) -> int { return n * 2; }
-println(Handler { run: twice }.run(21)); // => 42
-println(Handler { run: twice }); // => {"run":"<function twice>"}
+print(Handler { run: twice }.run(21)); // => 42
+print(Handler { run: twice }); // => {"run":"<function twice>"}

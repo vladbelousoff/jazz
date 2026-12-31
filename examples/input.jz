@@ -1,0 +1,16 @@
+// Asking questions. The answer comes without the end of its line
+let answer = prompt("What's your name? ");
+
+// It is null when there is no more input, like after Ctrl+D, or Ctrl+Z on Windows
+let name = answer ?? "nobody";
+print("Hello, {}!".format(name));
+
+// Reading all lines without a question, also from a file: `jazz input.jz < names.txt`
+print("Who else is there?");
+let names: [string] = [];
+let line = input();
+while line != null && line != "" {
+  names = [..names, line];
+  line = input();
+}
+print("{} more: {}".format(length(names), names));

@@ -1,2 +1,2 @@
 // Just a hello World
-println("Hello World!");
+print("Hello World!");

@@ -56,7 +56,10 @@ foreach(example IN LISTS examples)
     COMMAND jazz --bytecode ${example})
   if(NOT example STREQUAL "expressions.jz") # It needs a host
     add_test(NAME examples/${example} WORKING_DIRECTORY ${source}
-      COMMAND jazz ${example})
+      COMMAND ${CMAKE_COMMAND}
+        -DJAZZ=$<TARGET_FILE:jazz>
+        -DEXAMPLE=${example}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/run_example.cmake)
   endif()
 endforeach()
 

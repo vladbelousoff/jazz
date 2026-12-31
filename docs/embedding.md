@@ -24,8 +24,13 @@ If your program holds on to values from a script, release them in time. Structs,
 handles, enums, functions, and anything that contains one of these must be released before
 the script ends.
 
-You can replace `print` and `println` with your own functions, for example to show the
-output in a window. The other builtins can't be replaced.
+You can replace `print`, `input` and `prompt` with your own functions, for example to use a
+window instead of the terminal. `print` gets one value for each line. `input` gets nothing
+and `prompt` gets the text to show, and both return a string, or null when there is no more
+input. The other builtins can't be replaced.
+
+Unless you replace both `input` and `prompt`, scripts can read from the `stdin` of your
+program, and wait there until a line comes.
 
 ## Names
 
@@ -54,8 +59,8 @@ In C++, the compiler can compute the ids of constants, so they cost nothing at r
 
 `import game.math;` asks for the file `game/math.jz`. By default, Jazz looks for it in the
 working directory. The same goes for the library, so if your scripts use
-[json.jz](../lib/json.jz), [process.jz](../lib/process.jz) or [syntax.jz](../lib/syntax.jz),
-copy those files there.
+[console.jz](../lib/console.jz), [json.jz](../lib/json.jz),
+[process.jz](../lib/process.jz) or [syntax.jz](../lib/syntax.jz), copy those files there.
 
 To load files from somewhere else, like an archive, set a loader. In C++:
 
@@ -98,12 +103,16 @@ copy.
 You can also limit what scripts can reach by replacing the functions, like `"files.read"`,
 with your own that check the path. Make sure to replace all of them.
 
-### Arguments and stderr
+### Arguments
 
-[process.jz](../lib/process.jz) lets scripts print to `stderr` and read their arguments. An
-embedded script has no arguments, so `args` returns an empty array unless you replace
-`"process.args"` with your own function. You can replace `"process.eprint"` and
-`"process.eprintln"` too, for example to write to a log.
+An embedded script has no arguments, so `args` of [process.jz](../lib/process.jz) returns an
+empty array unless you replace `"process.args"` with your own function.
+
+### Other output
+
+[console.jz](../lib/console.jz) lets scripts print to `stderr`, and to `stdout` without a new
+line. If you replace `print`, replace `"console.write"` and `"console.error"` too, because
+they don't use your function.
 
 ## The C++20 API
 
@@ -129,7 +138,7 @@ main()
 
   return !vm.exec(R"(
     external addScore(points: int) -> int;
-    println(addScore(10)); // 10
+    print(addScore(10)); // 10
   )");
 }
 ```
@@ -412,7 +421,7 @@ main(void)
   bool ok = vm
          && jz_vm_register(vm, "addScore", add_score, &score)
          && jz_vm_exec(vm, "external addScore(points: int) -> int;\n"
-                           "println(addScore(10)); // 10\n");
+                           "print(addScore(10)); // 10\n");
   jz_vm_free(vm);
   jz_shutdown();
   return !ok;

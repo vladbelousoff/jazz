@@ -119,6 +119,21 @@ jz_utf8_decode(const char* text, uint32_t* out)
   return size;
 }
 
+bool
+jz_utf8_is_text(const char* text, size_t length)
+{
+  size_t i = 0;
+  uint32_t c;
+  for (size_t size; i < length; i += size) {
+    size = jz_utf8_decode(text + i, &c);
+    if (!size) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 size_t
 jz_utf8_encode(uint32_t c, char* out)
 {

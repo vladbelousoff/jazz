@@ -27,26 +27,26 @@ struct Crate impl Damageable {
 }
 
 let ada = Player { label: "Ada" };
-println(ada.damage(10).isAlive()); // => true
-println(ada.damage(amount: 100).isAlive()); // => false
+print(ada.damage(10).isAlive()); // => true
+print(ada.damage(amount: 100).isAlive()); // => false
 
 // A function with a bound returns the same type that it gets
 hit<T: Damageable>(target: T) -> T { return target.damage(10); }
-println(hit(ada).hp); // => 90
-println(hit(Crate { parts: ["lid"] }).parts); // => []
+print(hit(ada).hp); // => 90
+print(hit(Crate { parts: ["lid"] }).parts); // => []
 
 survivors<T: Damageable>(targets: [T]) -> [T] {
   return filter(map(targets, (target: T) => hit(target)), (target: T) => target.isAlive());
 }
-println(survivors([ada, Player { label: "Bob", hp: 5 }])); // => [{"label":"Ada","hp":90}]
-println(survivors<Crate>([])); // => []
+print(survivors([ada, Player { label: "Bob", hp: 5 }])); // => [{"label":"Ada","hp":90}]
+print(survivors<Crate>([])); // => []
 
 // Several bounds
 report<T: Damageable + Named, U: Damageable>(a: T, b: U) -> string {
   return "{} {} {}".format(a.name(), a.isAlive(), b.damage(1).isAlive());
 }
-println(report(ada, Crate { parts: ["lid"] })); // => Ada true false
-println(report<Player, Player>(ada, ada)); // => Ada true true
+print(report(ada, Crate { parts: ["lid"] })); // => Ada true false
+print(report<Player, Player>(ada, ada)); // => Ada true true
 
 // `Self` as a parameter
 trait Ordered {
@@ -65,13 +65,13 @@ smallest<T: Ordered>(items: [T]) -> ?T {
   }
   return best;
 }
-println(smallest([Score { value: 3 }, Score { value: 1 }, Score { value: 2 }])); // => {"value":1}
+print(smallest([Score { value: 3 }, Score { value: 1 }, Score { value: 2 }])); // => {"value":1}
 
 // A method can have bounds of its own
 struct Score impl {
   versus<T: Named>(other: T) -> string { return "{} {}".format(other.name(), self.value); }
 }
-println(Score { value: 7 }.versus(ada)); // => Ada 7
+print(Score { value: 7 }.versus(ada)); // => Ada 7
 
 // The trait decides whether a generic function sees `toString` of a struct
 trait Text {
@@ -83,8 +83,8 @@ struct Label impl Text {
 }
 plain<T>(value: T) -> string { return value.toString(); }
 custom<T: Text>(value: T) -> string { return value.toString(); }
-println(plain(Label { text: "a" })); // => {"text":"a"}
-println(custom(Label { text: "a" })); // => <a>
+print(plain(Label { text: "a" })); // => {"text":"a"}
+print(custom(Label { text: "a" })); // => <a>
 
 // Types of the host can have traits, and a trait can be empty
 external struct Texture;
@@ -96,4 +96,4 @@ useTexture(texture: Texture) -> string { return Score { value: 1 }.versus(textur
 trait Marker {}
 struct Score impl Marker {}
 marked<T: Marker>(value: T) -> T { return value; }
-println(marked(Score { value: 1 })); // => {"value":1}
+print(marked(Score { value: 1 })); // => {"value":1}

@@ -11,16 +11,16 @@ enum State { Idle, Running }
 
 // Members with values print like JSON
 let hit = Event.Hit(10, true);
-println(hit); // => {"Hit":{"amount":10,"critical":true}}
-println(Event.Hit(critical: false, amount: 1 + 2)); // => {"Hit":{"amount":3,"critical":false}}
-println(Event.Died); // => Event.Died
-println([Event.Say("a"), Event.Died]); // => [{"Say":{"text":"a"}},"Died"]
+print(hit); // => {"Hit":{"amount":10,"critical":true}}
+print(Event.Hit(critical: false, amount: 1 + 2)); // => {"Hit":{"amount":3,"critical":false}}
+print(Event.Died); // => Event.Died
+print([Event.Say("a"), Event.Died]); // => [{"Say":{"text":"a"}},"Died"]
 
-println(hit == Event.Hit(10, true)); // => true
-println(hit == Event.Hit(10, false)); // => false
-println(hit != Event.Heal(10)); // => true
-println(Event.Died == hit); // => false
-println(Event.Say("ab") == Event.Say("a" + "b")); // => true
+print(hit == Event.Hit(10, true)); // => true
+print(hit == Event.Hit(10, false)); // => false
+print(hit != Event.Heal(10)); // => true
+print(Event.Died == hit); // => false
+print(Event.Say("ab") == Event.Say("a" + "b")); // => true
 
 // As a statement
 apply(hp: int, event: Event) -> int {
@@ -36,11 +36,11 @@ apply(hp: int, event: Event) -> int {
     Died => { return 0; },
   }
 }
-println(apply(100, hit)); // => 80
-println(apply(100, Event.Hit(10, false))); // => 90
-println(apply(100, Event.Heal(5))); // => 105
-println(apply(100, Event.Say("hi"))); // => 100
-println(apply(100, Event.Died)); // => 0
+print(apply(100, hit)); // => 80
+print(apply(100, Event.Hit(10, false))); // => 90
+print(apply(100, Event.Heal(5))); // => 105
+print(apply(100, Event.Say("hi"))); // => 100
+print(apply(100, Event.Died)); // => 0
 
 // As an expression, where `_` stands for the rest
 describe(event: Event) -> string {
@@ -50,18 +50,18 @@ describe(event: Event) -> string {
     _ => "other",
   };
 }
-println(describe(Event.Say("hey"))); // => hey!
-println(describe(hit)); // => hit 10
-println(describe(Event.Died)); // => other
+print(describe(Event.Say("hey"))); // => hey!
+print(describe(hit)); // => hit 10
+print(describe(Event.Died)); // => other
 
-println(1 + match hit { Hit(amount, _) => amount, _ => 0 } * 2); // => 21
+print(1 + match hit { Hit(amount, _) => amount, _ => 0 } * 2); // => 21
 if match hit { Hit(_, critical) => critical, _ => false } {
-  println("critical"); // => critical
+  print("critical"); // => critical
 }
 
 // The arms can have different types when they fit together
-println(match hit { Hit(amount, _) => amount, _ => null } ?? -1); // => 10
-println(match hit { Died => [], _ => [1, 2] }); // => [1,2]
+print(match hit { Hit(amount, _) => amount, _ => null } ?? -1); // => 10
+print(match hit { Died => [], _ => [1, 2] }); // => [1,2]
 
 // Optionals
 let events = ["a": Event.Heal(3), "b": Event.Died];
@@ -72,13 +72,13 @@ lookup(events: [string: Event], name: string) -> int {
     _ => 0,
   };
 }
-println(lookup(events, "a")); // => 3
-println(lookup(events, "b")); // => 0
-println(lookup(events, "c")); // => -1
+print(lookup(events, "a")); // => 3
+print(lookup(events, "b")); // => 0
+print(lookup(events, "c")); // => -1
 let nothing: ?State = null;
 match nothing {
-  Idle => { println("idle"); },
-  _ => { println("running or nothing"); }, // => running or nothing
+  Idle => { print("idle"); },
+  _ => { print("running or nothing"); }, // => running or nothing
 }
 
 // In a loop, `break` and `continue` belong to the loop
@@ -100,7 +100,7 @@ steps(events: [Event]) -> string {
   }
   return log;
 }
-println(steps([Event.Say("a"), Event.Say("skip"), hit, Event.Heal(2), Event.Died, Event.Say("b")]));
+print(steps([Event.Say("a"), Event.Say("skip"), hit, Event.Heal(2), Event.Died, Event.Say("b")]));
 // => a..2.
 
 forever() -> int {
@@ -112,17 +112,17 @@ forever() -> int {
     }
   }
 }
-println(forever()); // => 7
+print(forever()); // => 7
 
 // The new value of a variable can come from the old one
 let step = Event.Heal(4);
 step = match step { Heal(amount) => Event.Heal(amount + 1), _ => step };
-println(step); // => {"Heal":{"amount":5}}
+print(step); // => {"Heal":{"amount":5}}
 square(step: Event, n: int) -> int {
   n = match step { Heal(amount) => amount + n * n, _ => n };
   return n;
 }
-println(square(step, 3)); // => 14
+print(square(step, 3)); // => 14
 
 // A match in a match, and closures that keep the values
 join(first: ?Event, second: Event) -> string {
@@ -132,10 +132,10 @@ join(first: ?Event, second: Event) -> string {
     _ => match second { Say(text) => text, _ => "?" },
   };
 }
-println(join(null, hit)); // => none
-println(join(Event.Say("a"), Event.Say("b"))); // => ab
-println(join(Event.Say("a"), hit)); // => a
-println(join(hit, Event.Say("c"))); // => c
+print(join(null, hit)); // => none
+print(join(Event.Say("a"), Event.Say("b"))); // => ab
+print(join(Event.Say("a"), hit)); // => a
+print(join(hit, Event.Say("c"))); // => c
 
 adder(event: Event) -> (int) -> int {
   return match event {
@@ -143,8 +143,8 @@ adder(event: Event) -> (int) -> int {
     _ => (n: int) => n,
   };
 }
-println(adder(Event.Heal(5))(1)); // => 6
-println(adder(hit)(1)); // => 1
+print(adder(Event.Heal(5))(1)); // => 6
+print(adder(hit)(1)); // => 1
 
 // An enum can contain itself. The calls in the arms are tail calls
 enum List { Item(value: int, rest: List), End }
@@ -161,8 +161,8 @@ sum(list: List, total: int) -> int {
     End => total,
   };
 }
-println(build(2, List.End)); // => {"Item":{"value":1,"rest":{"Item":{"value":2,"rest":"End"}}}}
-println(sum(build(10000, List.End), 0)); // => 50005000
+print(build(2, List.End)); // => {"Item":{"value":1,"rest":{"Item":{"value":2,"rest":"End"}}}}
+print(sum(build(10000, List.End), 0)); // => 50005000
 
 // The types of the values can be declared later
 enum Shape {
@@ -180,10 +180,10 @@ area(shape: Shape) -> float {
   };
 }
 let circle = Shape.Circle(Point { x: 0.0, y: 0.0 }, 2.0);
-println(area(Shape.Lazy(() => circle))); // => 12.0
-println(area(Shape.Path([], circle))); // => 1.0
-println(area(Shape.Path([Point { x: 1.0, y: 2.0 }], null))); // => 0.0
-println(json.pretty(circle, Indent.TwoSpaces));
+print(area(Shape.Lazy(() => circle))); // => 12.0
+print(area(Shape.Path([], circle))); // => 1.0
+print(area(Shape.Path([Point { x: 1.0, y: 2.0 }], null))); // => 0.0
+print(json.pretty(circle, Indent.TwoSpaces));
 // => {
 // =>   "Circle": {
 // =>     "at": {

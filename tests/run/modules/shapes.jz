@@ -1,6 +1,6 @@
 import modules.nested.area;
 
-println("shapes loads");
+print("shapes loads");
 
 export trait Shape {
   area() -> int;

@@ -6,20 +6,20 @@ import packages.more_shapes;
 // The names of this file hide the imported ones, but not with their package
 struct Vec2 { z: int }
 origin() -> string { return "mine"; }
-println(origin()); // => mine
-println(main.origin()); // => mine
-println(shapes.origin()); // => 1
-println(Vec2 { z: 1 }); // => {"z":1}
-println(shapes.Vec2 {}); // => {"x":1,"y":2}
+print(origin()); // => mine
+print(main.origin()); // => mine
+print(shapes.origin()); // => 1
+print(Vec2 { z: 1 }); // => {"z":1}
+print(shapes.Vec2 {}); // => {"x":1,"y":2}
 
 // Other names work with and without the package
 let side: shapes.Vec2 = square(3);
-println(side.area()); // => 9
-println(shapes.total([side, shapes.square(2)])); // => 15
-println(shapes.total<shapes.Vec2>([])); // => 0
-println(match shapes.State.Hit(4) { Idle => 0, Hit(amount) => amount }); // => 4
-println(State.Hit(1) == shapes.State.Hit(1)); // => true
-println(shapes.State.Idle); // => shapes.State.Idle
+print(side.area()); // => 9
+print(shapes.total([side, shapes.square(2)])); // => 15
+print(shapes.total<shapes.Vec2>([])); // => 0
+print(match shapes.State.Hit(4) { Idle => 0, Hit(amount) => amount }); // => 4
+print(State.Hit(1) == shapes.State.Hit(1)); // => true
+print(shapes.State.Idle); // => shapes.State.Idle
 
 // Traits of other packages
 struct Box { size: shapes.Vec2 }
@@ -28,26 +28,26 @@ struct Box impl shapes.Shape {
   grow(by: shapes.Vec2) -> Box { return Box { size: self.size.grow(by) }; }
 }
 grown<T: shapes.Shape>(item: T) -> int { return item.grow(shapes.Vec2 {}).area(); }
-println(grown(Box { size: side })); // => 20
+print(grown(Box { size: side })); // => 20
 
 // Every file has its own variables, also within a package
 let speed = "mine";
 speed += "!";
-println(speed); // => mine!
+print(speed); // => mine!
 main.speed = "changed";
-println(main.speed); // => changed
+print(main.speed); // => changed
 if true {
   let speed = 1;
   let both = () => "{} {} {}".format(main.speed, speed, main.speed);
-  println(both()); // => changed 1 changed
+  print(both()); // => changed 1 changed
 }
 
 // A local variable hides a package
 area(shapes: Box) -> int { return shapes.size.x; }
-println(area(Box { size: side })); // => 3
+print(area(Box { size: side })); // => 3
 
 // Every file has its own private names, but others can use their values
 extra() -> string { return "mine"; }
-println(extra()); // => mine
-println(shapes.describe()); // => more
-println(shapes.hide(3).value); // => 3
+print(extra()); // => mine
+print(shapes.describe()); // => more
+print(shapes.hide(3).value); // => 3

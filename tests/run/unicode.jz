@@ -8,15 +8,15 @@ struct Игрок impl {
 enum Größe { Klein, Groß }
 
 let игрок = Игрок { имя: "Ада" };
-println(игрок.приветствие()); // => Привет, Ада!
-println(игрок); // => {"имя":"Ада"}
-println(Größe.Groß); // => Größe.Groß
-println(площадь(3, 4)); // => 12
+print(игрок.приветствие()); // => Привет, Ада!
+print(игрок); // => {"имя":"Ада"}
+print(Größe.Groß); // => Größe.Groß
+print(площадь(3, 4)); // => 12
 
 // These two look the same, but the second has a combining accent
 let é = "one";
 let é = "two";
-println(é + é); // => onetwo
+print(é + é); // => onetwo
 
-println(["ключ": "значение", "🎮": "👩‍👩‍👧"]); // => {"ключ":"значение","🎮":"👩‍👩‍👧"}
-println(["ключ": 1]["кл" + "юч"]); // => 1
+print(["ключ": "значение", "🎮": "👩‍👩‍👧"]); // => {"ключ":"значение","🎮":"👩‍👩‍👧"}
+print(["ключ": 1]["кл" + "юч"]); // => 1

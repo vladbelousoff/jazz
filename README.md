@@ -28,8 +28,8 @@ apply(player: Player, event: Event) -> Player {
 let hero = Player { name: "Ada" };
 let hurt = apply(hero, Event.Hit(30));
 
-println(json.encode(hurt)); // {"name":"Ada","hp":70}
-println(hero.hp); // 100, the original didn't change
+print(json.encode(hurt)); // {"name":"Ada","hp":70}
+print(hero.hp); // 100, the original didn't change
 ```
 
 Types are checked before a script runs. If you forget to handle `Died` in the script above,
@@ -71,13 +71,15 @@ Two options help when you want to see what Jazz makes of your code: `jazz --ast 
 prints the syntax tree as JSON, and `jazz --bytecode file.jz` prints the compiled
 instructions.
 
-Common functions like `println`, `filter` and `map` are always available. The rest of the
+Common functions like `print`, `input` and `map` are always available. The rest of the
 library has to be imported:
 
+- [`console`](lib/console.jz) prints to `stderr`, or without a new line at the end
+  ([example](examples/builtins.jz)).
 - [`files`](lib/files.jz) reads and writes text files, and works with directories
   ([example](examples/files.jz)).
 - [`json`](lib/json.jz) turns any value into JSON.
-- [`process`](lib/process.jz) gives you the script's arguments and prints to `stderr`
+- [`process`](lib/process.jz) gives you the script's arguments
   ([example](examples/arguments.jz)).
 - [`syntax`](lib/syntax.jz) gives you the tokens and the syntax tree of Jazz code, in case
   you want to write your own tools ([example](examples/parsing.jz)).
@@ -134,9 +136,9 @@ main()
 }
 ```
 
-If your scripts import `json`, `process` or `syntax`, ship those files from [lib](lib) with
-your program. Jazz looks for them in the working directory, unless you [load them
-yourself](docs/embedding.md#imports). Think twice before you ship `files.jz`, since it lets
+If your scripts import `console`, `json`, `process` or `syntax`, ship those files from
+[lib](lib) with your program. Jazz looks for them in the working directory, unless you [load
+them yourself](docs/embedding.md#imports). Think twice before you ship `files.jz`, since it lets
 scripts [read and write anything](docs/embedding.md#access-to-files) that your program can.
 
 The [embedding guide](docs/embedding.md) covers the rest, including how to share structs,
@@ -154,7 +156,7 @@ They need a C++20 compiler, and CMake downloads [doctest](https://github.com/doc
 for them. Most tests are scripts that say in comments what they should print:
 
 ```
-println(1 + 2); // => 3
+print(1 + 2); // => 3
 ```
 
 To add one, put a file into [tests/run](tests/run). Scripts with mistakes that Jazz should

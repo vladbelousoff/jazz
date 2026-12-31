@@ -2,23 +2,23 @@ let name = "Ada";
 let hp = 70;
 
 // Joining
-println("Hello, " + name); // Hello, Ada
-println("hp: " + hp.toString()); // hp: 70
+print("Hello, " + name); // Hello, Ada
+print("hp: " + hp.toString()); // hp: 70
 
 // Each {} becomes the next value, which can have any type
-println("{} has {} of {} hp".format(name, hp, 100)); // Ada has 70 of 100 hp
-println("{} at {}".format(name, [1.5, 2.0])); // Ada at [1.5,2.0]
+print("{} has {} of {} hp".format(name, hp, 100)); // Ada has 70 of 100 hp
+print("{} at {}".format(name, [1.5, 2.0])); // Ada at [1.5,2.0]
 
 // Double the braces that should stay
-println("{{{}}}".format(name)); // {Ada}
+print("{{{}}}".format(name)); // {Ada}
 
 // Single characters. The length counts them too, not bytes
-println(length(name)); // 3
-println(name[0]); // A
+print(length(name)); // 3
+print(name[0]); // A
 
 // Special characters start with a backslash
-println("Two\nlines");
-println("A\ttab"); // \r works too
-println("Say \"hi\""); // Say "hi"
-println("C:\\games"); // C:\games
-println("\u{1F3AE}"); // 🎮, by its Unicode number
+print("Two\nlines");
+print("A\ttab"); // \r works too
+print("Say \"hi\""); // Say "hi"
+print("C:\\games"); // C:\games
+print("\u{1F3AE}"); // 🎮, by its Unicode number

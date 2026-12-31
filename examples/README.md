@@ -24,26 +24,28 @@ syntax and don't print anything.
     prints JSON.
 11. [optionals.jz](optionals.jz) explains `?T`, `null` and `??`, and what a null check does
     to a type.
+12. [input.jz](input.jz) asks questions with `prompt`, and reads lines with `input` until
+    there are no more.
 
 ## Reusing code
 
-12. [generics.jz](generics.jz) writes one function for many types.
-13. [traits.jz](traits.jz) shares behavior between types, and limits what a generic function
+13. [generics.jz](generics.jz) writes one function for many types.
+14. [traits.jz](traits.jz) shares behavior between types, and limits what a generic function
     accepts.
-14. [imports.jz](imports.jz) splits a script into several files. It uses [game.jz](game.jz)
+15. [imports.jz](imports.jz) splits a script into several files. It uses [game.jz](game.jz)
     and [game/math.jz](game/math.jz).
 
 ## Using the library
 
-15. [files.jz](files.jz) reads and writes files, and lists directories.
-16. [arguments.jz](arguments.jz) reads the command line and prints to `stderr`.
-17. [parsing.jz](parsing.jz) looks at the tokens and syntax trees of Jazz code.
+16. [files.jz](files.jz) reads and writes files, and lists directories.
+17. [arguments.jz](arguments.jz) reads the arguments of a script and prints to `stderr`.
+18. [parsing.jz](parsing.jz) looks at the tokens and syntax trees of Jazz code.
 
 ## Talking to the host program
 
-18. [externals.jz](externals.jz) declares functions and types that come from the program
+19. [externals.jz](externals.jz) declares functions and types that come from the program
     Jazz is embedded in.
-19. [expressions.jz](expressions.jz) combines most of the above in longer expressions. It
+20. [expressions.jz](expressions.jz) combines most of the above in longer expressions. It
     won't run on its own, because it needs a program that implements `loadPlayer`.
 
 ## Imports and packages

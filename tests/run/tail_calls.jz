@@ -5,7 +5,7 @@ count(n: int, total: int) -> int {
   }
   return count(n - 1, total + 1);
 }
-println(count(200000, 0)); // => 200000
+print(count(200000, 0)); // => 200000
 
 isEven(n: int) -> bool {
   if n == 0 {
@@ -19,7 +19,7 @@ isOdd(n: int) -> bool {
   }
   return isEven(n - 1);
 }
-println(isEven(200001)); // => false
+print(isEven(200001)); // => false
 
 // Methods
 struct Counter { left: int }
@@ -31,7 +31,7 @@ struct Counter impl {
     return Counter { left: self.left - 1 }.run();
   }
 }
-println(Counter { left: 200000 }.run()); // => {"left":0}
+print(Counter { left: 200000 }.run()); // => {"left":0}
 
 // The arguments trade places
 rotate(a: string, b: string, c: [string], n: int) -> [string] {
@@ -40,7 +40,7 @@ rotate(a: string, b: string, c: [string], n: int) -> [string] {
   }
   return rotate(c: [a], n: n - 1, b: a, a: b);
 }
-println(rotate("a", "b", [], 200001)); // => ["b","a","a"]
+print(rotate("a", "b", [], 200001)); // => ["b","a","a"]
 
 // Two functions that need very different amounts of registers
 small(n: int) -> string {
@@ -54,7 +54,7 @@ large(n: int, text: string, items: [int], twice: int, half: float) -> string {
   }
   return small(n - 1);
 }
-println(small(100000)); // => x[0,0,0]1.5
+print(small(100000)); // => x[0,0,0]1.5
 
 through(f: (int) -> string, n: int) -> string {
   let unused = ["released before the call"];
@@ -63,7 +63,7 @@ through(f: (int) -> string, n: int) -> string {
   }
   return through(f, n - 1);
 }
-println(through(small, 100000)); // => x[0,0,0]1.5
+print(through(small, 100000)); // => x[0,0,0]1.5
 
 // From the middle of two loops
 search(rows: [[int]], n: int) -> int {
@@ -76,4 +76,4 @@ search(rows: [[int]], n: int) -> int {
   }
   return n;
 }
-println(search([[3, 4], [5]], 5)); // => 2
+print(search([[3, 4], [5]], 5)); // => 2

@@ -12,8 +12,8 @@ write() {
   count += 1;
   // error 3: `count` is a global variable, functions and defaults can't use it
   if true {
-    println(later);
-    // error 13: `later` is a global variable, functions and defaults can't use it
+    print(later);
+    // error 11: `later` is a global variable, functions and defaults can't use it
   }
 }
 let later = 1;

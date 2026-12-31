@@ -1,15 +1,15 @@
 import syntax;
 
-println(syntax.tokenize("")); // => {"Ok":{"tokens":[{"kind":"End","line":1,"column":1}]}}
+print(syntax.tokenize("")); // => {"Ok":{"tokens":[{"kind":"End","line":1,"column":1}]}}
 
 showTokens(source: string) {
   match syntax.tokenize(source) {
     Ok(tokens) => {
       for token in tokens {
-        println("{}:{} {}".format(token.line, token.column, token.kind));
+        print("{}:{} {}".format(token.line, token.column, token.kind));
       }
     },
-    Failed(error) => { println(error); },
+    Failed(error) => { print(error); },
   }
 }
 showTokens("let é = -1 + 2.5; // Skipped\n\"a\\n\\u{42}\"");
@@ -52,8 +52,8 @@ showAll(nodes: [Node]) -> string {
 
 showResult(result: ParseResult) {
   match result {
-    Ok(root) => { println(show(root)); },
-    Failed(error) => { println("{}:{} {}".format(error.line, error.column, error.message)); },
+    Ok(root) => { print(show(root)); },
+    Failed(error) => { print("{}:{} {}".format(error.line, error.column, error.message)); },
   }
 }
 
@@ -68,7 +68,7 @@ showResult(parse("f(x: \"y\");"));
 // Files
 showResult(parseFile("packages/empty.jz")); // => program( package( package empty ; ) end )
 showResult(parseFile("missing.jz")); // => 0:0 Can't read missing.jz
-println(tokenizeFile("missing.jz"));
+print(tokenizeFile("missing.jz"));
 // => {"Failed":{"error":{"message":"Can't read missing.jz","line":0,"column":0}}}
 
 // Mistakes in the grammar
@@ -76,7 +76,11 @@ showResult(parse("let = 2;")); // => 1:5 Unexpected token `=`
 showResult(parse("let a = 2")); // => 1:10 Unexpected end
 showResult(parse("let \"a\\n\\\"\\\\é\";")); // => 1:5 Unexpected token `"a\n\"\\é"`
 showResult(parse("let a = 1.5 as int;")); // => 1:13 Unexpected token `as`
-showResult(parse("import std\nprintln(1);")); // => 2:1 Unexpected token `println`
+// Parameters have no defaults, only the fields of structs do
+showResult(parse("f(a: int = 1) {}")); // => 1:10 Unexpected token `=`
+showResult(parse("let f = (a: int = 1) => a;")); // => 1:17 Unexpected token `=`
+showResult(parse("enum E { Hit(a: int = 1) }")); // => 1:21 Unexpected token `=`
+showResult(parse("import std\nprint(1);")); // => 2:1 Unexpected token `print`
 showResult(parse("let a = 1;\npackage late;")); // => 2:1 Unexpected token `package`
 showResult(parse("f() { export let a = 1; }")); // => 1:7 Unexpected token `export`
 showResult(parse("export let a = 1;")); // => 1:8 Unexpected token `let`

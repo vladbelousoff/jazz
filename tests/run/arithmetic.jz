@@ -1,32 +1,32 @@
 // Integers round towards zero, and wrap around when they get too big
-println(1 + 2 - 3 * 4); // => -9
-println((1 + 2) * -3); // => -9
-println(-7 / 2); // => -3
-println(-7 % 3); // => -1
-println(2147483647 + 1); // => -2147483648
-println((-2147483647 - 1) / -1); // => -2147483648
-println((-2147483647 - 1) % -1); // => 0
+print(1 + 2 - 3 * 4); // => -9
+print((1 + 2) * -3); // => -9
+print(-7 / 2); // => -3
+print(-7 % 3); // => -1
+print(2147483647 + 1); // => -2147483648
+print((-2147483647 - 1) / -1); // => -2147483648
+print((-2147483647 - 1) % -1); // => 0
 
 // Floats have 32 bits, and print with as few digits as possible
-println(0.1 + 0.2); // => 0.3
-println(1.0 / 3.0); // => 0.33333334
-println(7.5 % 2.0); // => 1.5
-println(2.0 * 1.5 - 1.0); // => 2.0
-println(1.0 / 0.0); // => inf
-println(-0.0 - 0.0); // => -0.0
+print(0.1 + 0.2); // => 0.3
+print(1.0 / 3.0); // => 0.33333334
+print(7.5 % 2.0); // => 1.5
+print(2.0 * 1.5 - 1.0); // => 2.0
+print(1.0 / 0.0); // => inf
+print(-0.0 - 0.0); // => -0.0
 
 // Two variables, because constants are handled differently
 let half = 0.5;
 let third = 1.0 / 3.0;
-println(-half - third); // => -0.8333334
-println(half < third); // => false
-println(half + half == 1.0); // => true
+print(-half - third); // => -0.8333334
+print(half < third); // => false
+print(half + half == 1.0); // => true
 
 // Casts drop the fraction and stay in range
-println(cast<float>(3) / 2.0); // => 1.5
-println(cast<int>(-2.9)); // => -2
-println(cast<int>(1.0 / 0.0)); // => 2147483647
+print(cast<float>(3) / 2.0); // => 1.5
+print(cast<int>(-2.9)); // => -2
+print(cast<int>(1.0 / 0.0)); // => 2147483647
 
-println(1 < 2 && 2.0 >= 2.0); // => true
-println(1 > 2 || !(3 <= 2)); // => true
-println(1 != 2); // => true
+print(1 < 2 && 2.0 >= 2.0); // => true
+print(1 > 2 || !(3 <= 2)); // => true
+print(1 != 2); // => true

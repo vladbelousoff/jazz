@@ -24,7 +24,7 @@ printNames(names: [string], paused: bool) {
     if name == "" {
       continue;
     }
-    println(name);
+    print(name);
   }
 
   while true {

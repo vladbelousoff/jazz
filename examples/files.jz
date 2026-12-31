@@ -1,4 +1,5 @@
 // Reading and writing files
+import console;
 import files;
 
 // Paths start in the directory you run `jazz` from
@@ -6,16 +7,16 @@ let path = "scores.txt";
 
 // This replaces the file if there is one
 match files.write(path, "Ada: 10\n") {
-  Ok => { println("saved"); },
-  Failed(message) => { println(message); },
+  Ok => { print("saved"); },
+  Failed(message) => { print(message); },
 }
 
 // This keeps what is there. You can ignore the result
 files.append(path, "Bob: 7\n");
 
 match files.read(path) {
-  Ok(text) => { print(text); },
-  Failed(message) => { println(message); },
+  Ok(text) => { console.write(text); }, // Unlike `print`, adds no new line
+  Failed(message) => { print(message); },
 }
 
 // Problems don't stop the script
@@ -23,11 +24,11 @@ let settings = match files.read("missing.txt") {
   Ok(text) => text,
   Failed(_) => "volume: 5",
 };
-println(settings); // volume: 5
+print(settings); // volume: 5
 
-println(files.exists(path)); // true
+print(files.exists(path)); // true
 files.remove(path);
-println(files.exists(path)); // false
+print(files.exists(path)); // false
 
 // Directories
 files.createDirectory("saves"); // Fine if it is already there
@@ -38,11 +39,11 @@ match files.list("saves") {
   Ok(entries) => {
     for entry in entries {
       if !entry.isDirectory {
-        println(entry.name); // ada.txt and bob.txt
+        print(entry.name); // ada.txt and bob.txt
         files.remove("saves/" + entry.name);
       }
     }
   },
-  Failed(message) => { println(message); },
+  Failed(message) => { print(message); },
 }
 files.remove("saves"); // Only works when it is empty

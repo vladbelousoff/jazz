@@ -1,7 +1,7 @@
 /*
  * Runs a script and compares what it prints with the comments in it:
  *
- *   println(1 + 2); // => 3
+ *   print(1 + 2); // => 3
  *
  *   let a = 1 + "b";
  *   // error 11: `+` needs two ints, two floats or two strings, not int and string
@@ -10,7 +10,10 @@
  *
  *   let b = 2 $ 3; // fails: Unexpected character at 1:11 (offset 10)
  *
- *   eprintln("Hello"); // stderr: Hello
+ *   console.error("Hello"); // stderr: Hello
+ *
+ *   // stdin: Ada
+ *   print(input()); // => Ada
  *
  * The number after `error` is the column. Use `fails` for other errors that stop
  * the program, with their exact text. A comment on a line of its own belongs to
@@ -30,6 +33,7 @@
 
 struct expectations
 {
+  std::vector<std::string> input;
   std::vector<std::string> output;
   std::vector<std::string> errors;
   bool fails = false;
@@ -57,6 +61,7 @@ read_lines(const std::string& path)
 static expectations
 read_expectations(const std::string& script)
 {
+  static const std::regex input("// stdin:(?: (.*))?$");
   static const std::regex output("// =>(?: (.*))?$");
   static const std::regex error("// error (\\d+): (.*)$");
   static const std::regex runtime_error("// runtime error (in `.*`: .*)$");
@@ -73,7 +78,9 @@ read_expectations(const std::string& script)
     }
 
     std::smatch match;
-    if (std::regex_search(line, match, output)) {
+    if (std::regex_search(line, match, input)) {
+      expected.input.push_back(match[1]);
+    } else if (std::regex_search(line, match, output)) {
       expected.output.push_back(match[1]);
     } else if (std::regex_search(line, match, error)) {
       expected.errors.push_back("Error at " + code_line + ":" + match.str(1)
@@ -89,6 +96,15 @@ read_expectations(const std::string& script)
     }
   }
   return expected;
+}
+
+static void
+write_lines(const std::string& path, const std::vector<std::string>& lines)
+{
+  std::ofstream file(path, std::ios::binary);
+  for (const std::string& line : lines) {
+    file << line << "\n";
+  }
 }
 
 /* Debug builds start each message with the time and the place in the C code */
@@ -107,8 +123,8 @@ read_errors(const std::string& path)
 static int
 run(const std::string& program, const std::string& script, const std::string& base)
 {
-  std::string command = "\"" + program + "\" \"" + script + "\" > \"" + base
-                      + ".out\" 2> \"" + base + ".err\"";
+  std::string command = "\"" + program + "\" \"" + script + "\" < \"" + base
+                      + ".in\" > \"" + base + ".out\" 2> \"" + base + ".err\"";
 #ifdef _WIN32
   /* cmd removes the first and the last quote */
   return std::system(("\"" + command + "\"").c_str());
@@ -145,6 +161,7 @@ main(int argc, char** argv)
   }
 
   expectations expected = read_expectations(argv[2]);
+  write_lines(std::string(argv[3]) + ".in", expected.input);
   int exit_code = run(argv[1], argv[2], argv[3]);
   std::vector<std::string> output = read_lines(std::string(argv[3]) + ".out");
   std::vector<std::string> errors = read_errors(std::string(argv[3]) + ".err");

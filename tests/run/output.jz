@@ -1,16 +1,16 @@
+import console;
 import process;
 
-print("a");
-print(1);
-print([2.0]);
-print(value: null);
-println("!"); // => a1[2.0]null!
-println(""); // =>
+console.write("a");
+console.write(1);
+console.write([2.0]);
+console.write(value: null);
+print("!"); // => a1[2.0]null!
+print(""); // =>
 
-process.eprint("to ");
-process.eprintln("stderr"); // stderr: to stderr
-process.eprintln([1, 2]); // stderr: [1,2]
+console.error("to stderr"); // stderr: to stderr
+console.error([1, 2]); // stderr: [1,2]
 
 // This script gets no arguments
-println(process.args()); // => []
-print("The last line needs no newline"); // => The last line needs no newline
+print(process.args()); // => []
+console.write("The last line needs no newline"); // => The last line needs no newline

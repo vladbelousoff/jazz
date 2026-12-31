@@ -7,9 +7,9 @@ sign(n: int) -> string {
     return "positive";
   }
 }
-println(sign(-1)); // => negative
-println(sign(0)); // => zero
-println(sign(1)); // => positive
+print(sign(-1)); // => negative
+print(sign(0)); // => zero
+print(sign(1)); // => positive
 
 for n in range(0, 10) {
   if n % 2 == 0 {
@@ -18,7 +18,7 @@ for n in range(0, 10) {
   if n > 5 {
     break;
   }
-  println(n);
+  print(n);
 }
 // => 1
 // => 3
@@ -37,8 +37,8 @@ steps(goal: float, step: float) -> int {
   }
   return -1;
 }
-println(steps(1.0, 0.25)); // => 4
-println(steps(0.0, 0.25)); // => -1
+print(steps(1.0, 0.25)); // => 4
+print(steps(0.0, 0.25)); // => -1
 
 let left = 3;
 while left > 0 {
@@ -46,7 +46,7 @@ while left > 0 {
   if left == 1 {
     continue;
   }
-  println(left);
+  print(left);
 }
 // => 2
 // => 0
@@ -65,8 +65,8 @@ firstBig(rows: [[int]]) -> ?int {
   }
   return null;
 }
-println(firstBig([[1, -1, 50], [2, 20]])); // => 20
-println(firstBig([[1]])); // => null
+print(firstBig([[1, -1, 50], [2, 20]])); // => 20
+print(firstBig([[1]])); // => null
 
 // The end of this function can't be reached, so it needs no `return` there
 forever() -> string {
@@ -75,10 +75,10 @@ forever() -> string {
     return text;
   }
 }
-println(forever()); // => once
+print(forever()); // => once
 
 for unused in cast<[int]>([]) {
-  println("never");
+  print("never");
 }
 
 // Blocks can reuse a name
@@ -87,9 +87,9 @@ for item in [1, 2] {
   let outer = item * 10;
   if true {
     let outer = outer + 1;
-    println(outer);
+    print(outer);
   }
 }
 // => 11
 // => 21
-println(outer); // => 1
+print(outer); // => 1

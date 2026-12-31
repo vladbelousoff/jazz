@@ -65,9 +65,9 @@ jz_constant_print(FILE* stream, jz_value constant)
 {
   jz_value text;
   if (constant.tag != JZ_TAG_STRING) {
-    jz_value_print(stream, constant);
+    jz_value_print(stream, constant, "");
   } else if (jz_value_json_string(constant, JZ_JSON_COMPACT, &text)) {
-    jz_value_print(stream, text);
+    jz_value_print(stream, text, "");
     jz_value_clear(&text);
   }
 }

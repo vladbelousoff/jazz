@@ -45,7 +45,7 @@ typedef struct
   jz_object object;
   size_t length;
   size_t capacity;
-  uint32_t hash; /* Zero until it is needed */
+  uint32_t hash;     /* Zero until it is needed */
   size_t char_count; /* The same */
   size_t char_index; /* The character that was read last, and where it starts */
   size_t char_offset;
@@ -431,11 +431,8 @@ bool
 jz_value_format(jz_value text, const jz_array_object* values, jz_value* out);
 
 /*
- * These print the same text with a single write to the stream, so that threads
- * can't break up each other's output.
+ * Prints the value and then `end` with a single write to the stream, so that
+ * threads can't break up each other's output.
  */
 bool
-jz_value_print(FILE* stream, jz_value value);
-
-bool
-jz_value_println(FILE* stream, jz_value value);
+jz_value_print(FILE* stream, jz_value value, const char* end);

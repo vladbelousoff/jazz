@@ -5,8 +5,8 @@ external find(text: string);
 // error 10: `find` is a builtin, use another name
 cast(value: int) {}
 // error 1: `cast` is a builtin, use another name
-let println = 1;
-// error 5: `println` is a builtin, use another name
+let map = 1;
+// error 5: `map` is a builtin, use another name
 let twice = (all: int) => all * 2;
 // error 14: `all` is a builtin, use another name
 
@@ -29,6 +29,16 @@ match Event.Hit(1) { Hit(contains) => {} }
 
 print();
 // error 1: Expected 1 argument, not 0
+input(1);
+// error 1: Expected 0 arguments, not 1
+prompt();
+// error 1: Expected 1 argument, not 0
+prompt(1);
+// error 8: The argument `text` must be string, not int
+let answer: string = input();
+// error 22: The value of `answer` must be string, not ?string
+println("old");
+// error 1: Unknown name `println`
 let f = filter;
 // error 9: `filter` is generic, so it can only be called
 filter([1], (n: int) => n);

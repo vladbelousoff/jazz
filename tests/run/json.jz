@@ -3,27 +3,27 @@ import json;
 struct Vec2 { x: float, y: float }
 enum State { Idle }
 
-println(json.encode(1)); // => 1
-println(json.encode(0.5)); // => 0.5
-println(json.encode(1.0 / 0.0)); // => null
-println(json.encode(true)); // => true
-println(json.encode(null)); // => null
-println(json.encode(State.Idle)); // => "Idle"
-println(json.encode("\"\\\n\r\t\u{1}é")); // => "\"\\\n\r\t\u0001é"
-println(json.encode((n: int) => n)); // => "<function closure>"
+print(json.encode(1)); // => 1
+print(json.encode(0.5)); // => 0.5
+print(json.encode(1.0 / 0.0)); // => null
+print(json.encode(true)); // => true
+print(json.encode(null)); // => null
+print(json.encode(State.Idle)); // => "Idle"
+print(json.encode("\"\\\n\r\t\u{1}é")); // => "\"\\\n\r\t\u0001é"
+print(json.encode((n: int) => n)); // => "<function closure>"
 
 let points = [Vec2 { x: 1.0, y: 2.5 }];
-println(json.encode(points)); // => [{"x":1.0,"y":2.5}]
-println(json.encode([json.encode(points)])); // => ["[{\"x\":1.0,\"y\":2.5}]"]
+print(json.encode(points)); // => [{"x":1.0,"y":2.5}]
+print(json.encode([json.encode(points)])); // => ["[{\"x\":1.0,\"y\":2.5}]"]
 
-println(json.pretty(points, json.Indent.TwoSpaces));
+print(json.pretty(points, json.Indent.TwoSpaces));
 // => [
 // =>   {
 // =>     "x": 1.0,
 // =>     "y": 2.5
 // =>   }
 // => ]
-println(json.pretty(indent: json.Indent.FourSpaces, value: ["a": [1, 2], "b": []]));
+print(json.pretty(indent: json.Indent.FourSpaces, value: ["a": [1, 2], "b": []]));
 // => {
 // =>     "a": [
 // =>         1,
@@ -35,5 +35,5 @@ println(json.pretty(indent: json.Indent.FourSpaces, value: ["a": [1, 2], "b": []
 // A script can use the names of the library for itself
 struct Indent { size: int }
 encode(items: [Vec2]) -> string { return "mine"; }
-println(encode(points)); // => mine
-println(json.encode(Indent { size: 2 })); // => {"size":2}
+print(encode(points)); // => mine
+print(json.encode(Indent { size: 2 })); // => {"size":2}

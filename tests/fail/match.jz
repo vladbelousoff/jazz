@@ -65,9 +65,9 @@ match maybe { null(x) => {}, _(x) => {} }
 // error 30: `_` has no values
 match event { Hit(x, x) => {}, _ => {} }
 // error 22: `x` is already declared in this block
-match event { Heal(amount) => { amount = "a"; }, _ => { println(amount); } }
+match event { Heal(amount) => { amount = "a"; }, _ => { print(amount); } }
 // error 42: The new value of `amount` must be int, not string
-// error 65: Unknown name `amount`
+// error 63: Unknown name `amount`
 
 // As an expression
 let h = match event { Died => 1, _ => "a" };

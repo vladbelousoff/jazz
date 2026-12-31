@@ -1,5 +1,5 @@
 // Paths start in the working directory here too
-println("area loads");
+print("area loads");
 
 export multiply(a: int, b: int) -> int {
   return a * b;

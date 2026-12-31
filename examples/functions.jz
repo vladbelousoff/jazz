@@ -15,7 +15,7 @@ let player = Player {
 };
 
 // Functions and calls. Functions can't use `player` from above, only what they
-// get as arguments
+// get as arguments. A call has to give all of them, because there are no defaults
 move(player: Player, dx: float) -> Player {
   return Player { ..player, position.x: player.position.x + dx };
 }

@@ -9,8 +9,8 @@ let a: Hidden = 1;
 // error 8: `Hidden` is private, packages/secrets.jz doesn't `export` it
 secrets.count = 2;
 // error 9: `count` is a global variable of packages/more_secrets.jz, other files can't use it
-println(same);
-// error 9: `same` is a global variable of packages/more_secrets.jz, other files can't use it
+print(same);
+// error 7: `same` is a global variable of packages/more_secrets.jz, other files can't use it
 struct Mine {}
 struct Mine impl secrets.Shy {}
 // error 26: `Shy` is private, packages/secrets.jz doesn't `export` it
