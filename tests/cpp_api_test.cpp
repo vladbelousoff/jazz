@@ -817,10 +817,10 @@ TEST_CASE("a machine can be moved")
 {
   jz::vm old;
   old.bind("add", add);
-  old.set_loader([](std::string_view) { return "package game; export let one = 1;"s; });
+  old.set_loader([](std::string_view) { return "package game; export one() -> int { return 1; }"s; });
 
   jz::vm vm = std::move(old);
-  CHECK(vm.exec("import game; external add(a: int, b: int) -> int; add(game.one, 2);"));
+  CHECK(vm.exec("import game; external add(a: int, b: int) -> int; add(game.one(), 2);"));
 
   CHECK_FALSE(old);
   CHECK_FALSE(old.exec(""));

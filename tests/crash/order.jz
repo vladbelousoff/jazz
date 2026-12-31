@@ -1,6 +1,0 @@
-show() {
-  println(name); // runtime error in `show`: `name` is used before its `let`
-}
-
-show();
-let name = "late";

@@ -11,10 +11,14 @@ export enum Color {
   Green,
 }
 
-export let defaultSide = multiply(1, 2);
-
-export struct Square {
-  side: int = defaultSide,
+export defaultSide() -> int {
+  return multiply(1, 2);
 }
 
-export let square = Square { side: 3 };
+export struct Square {
+  side: int = defaultSide(),
+}
+
+export square() -> Square {
+  return Square { side: 3 };
+}

@@ -386,42 +386,24 @@ next:
     A = jz_value_borrow(frame->function->constants[jz_decode_bx(code)]);
     NEXT;
 
-  OP(GET_GLOBAL) {
-    jz_value value = vm->globals[jz_decode_bx(code)];
-    if (value.tag == JZ_TAG_UNSET) {
-      goto unset;
-    }
-    A = jz_value_copy(value);
+  OP(GET_GLOBAL)
+    A = jz_value_copy(vm->globals[jz_decode_bx(code)]);
     NEXT;
-  }
-  OP(BORROW_GLOBAL) {
-    jz_value value = vm->globals[jz_decode_bx(code)];
-    if (value.tag == JZ_TAG_UNSET) {
-      goto unset;
-    }
-    A = jz_value_borrow(value);
+  OP(BORROW_GLOBAL)
+    A = jz_value_borrow(vm->globals[jz_decode_bx(code)]);
     NEXT;
-  }
   OP(SET_GLOBAL)
     vm->globals[jz_decode_bx(code)] = jz_value_take(&A);
     NEXT;
   OP(ASSIGN_GLOBAL) {
     jz_value* global = &vm->globals[jz_decode_bx(code)];
-    if (global->tag == JZ_TAG_UNSET) {
-      goto unset;
-    }
     jz_value_clear(global);
     *global = jz_value_take(&A);
     NEXT;
   }
-  OP(TAKE_GLOBAL) {
-    jz_value* global = &vm->globals[jz_decode_bx(code)];
-    if (global->tag == JZ_TAG_UNSET) {
-      goto unset;
-    }
-    A = jz_value_take(global);
+  OP(TAKE_GLOBAL)
+    A = jz_value_take(&vm->globals[jz_decode_bx(code)]);
     NEXT;
-  }
 
   OP(ADD_I32)
     A = jz_vm_int(jz_vm_add(B.i32, C.i32));
@@ -850,11 +832,6 @@ next:
 #if !JZ_VM_THREADED
   }
 #endif
-
-unset:
-  jz_vm_error(vm, "`%s` is used before its `let`",
-              vm->program->global_names[jz_decode_bx(code)]);
-  goto fail;
 
 out_of_range: {
   size_t count = jz_value_array(B)->count;

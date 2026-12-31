@@ -1,0 +1,64 @@
+// Functions can't use the variables of the file
+let count = 1;
+
+read() -> int {
+  return count;
+  // error 10: `count` is a global variable, functions and defaults can't use it
+}
+
+write() {
+  count = 2;
+  // error 3: `count` is a global variable, functions and defaults can't use it
+  count += 1;
+  // error 3: `count` is a global variable, functions and defaults can't use it
+  if true {
+    println(later);
+    // error 13: `later` is a global variable, functions and defaults can't use it
+  }
+}
+let later = 1;
+
+generic<T>(value: T) -> int {
+  return count;
+  // error 10: `count` is a global variable, functions and defaults can't use it
+}
+generic(1);
+generic("a");
+
+struct Player {
+  hp: int = count,
+  // error 13: `count` is a global variable, functions and defaults can't use it
+}
+
+struct Player impl {
+  heal() -> int {
+    return self.hp + count;
+    // error 22: `count` is a global variable, functions and defaults can't use it
+  }
+}
+
+// Closures inside of them can't either
+makeCounter() -> () -> int {
+  return () => count;
+  // error 16: `count` is a global variable, functions and defaults can't use it
+}
+struct Button {
+  onClick: () -> int = () => count,
+  // error 30: `count` is a global variable, functions and defaults can't use it
+}
+
+// Others copy the variables, so they can't assign to them
+let set = (n: int) => { count = n; };
+// error 25: The closure can't assign to `count`, it only has a copy
+let add = (n: int) => () => { count += n; };
+// error 31: The closure can't assign to `count`, it only has a copy
+let early = () => tooLate;
+// error 19: Unknown name `tooLate`
+let tooLate = 1;
+
+// These have their own `count`
+hide(count: int) -> int {
+  let maybe = count;
+  return maybe;
+}
+let own = (count: int) => count;

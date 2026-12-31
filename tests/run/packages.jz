@@ -30,15 +30,17 @@ struct Box impl shapes.Shape {
 grown<T: shapes.Shape>(item: T) -> int { return item.grow(shapes.Vec2 {}).area(); }
 println(grown(Box { size: side })); // => 20
 
-// Variables of other packages can be assigned
-speed = 5;
-faster();
-shapes.speed *= 2;
-println(speed); // => 12
-if shapes.score == null {
-  shapes.score = 7;
+// Every file has its own variables, also within a package
+let speed = "mine";
+speed += "!";
+println(speed); // => mine!
+main.speed = "changed";
+println(main.speed); // => changed
+if true {
+  let speed = 1;
+  let both = () => "{} {} {}".format(main.speed, speed, main.speed);
+  println(both()); // => changed 1 changed
 }
-println(shapes.score + 1); // => 8
 
 // A local variable hides a package
 area(shapes: Box) -> int { return shapes.size.x; }

@@ -202,7 +202,7 @@ typedef struct jz_binding
 
 typedef struct jz_capture
 {
-  jz_variable* source; /* In the function around the closure */
+  jz_variable* source; /* In the code around the closure */
   jz_variable* local;
   struct jz_capture* next;
 } jz_capture;
@@ -235,7 +235,6 @@ typedef struct
 {
   const jz_variable* global;
   jz_global_read* reads; /* Of that global */
-  bool calls_script;     /* Functions that can use the global themselves */
 } jz_global_assignment;
 
 typedef struct
@@ -275,8 +274,7 @@ typedef struct
   jz_match* matches;                /* Of the function being checked */
   int loop_depth;
   jz_state state;
-  jz_state* loop_exit;              /* After the loop, joined from each `break` */
-  const jz_name_node* shared_names; /* The globals that functions assign to */
+  jz_state* loop_exit; /* After the loop, joined from each `break` */
 
   jz_generic* generic;   /* The function being checked, if it is generic */
   const jz_type** types; /* What its parameters stand for */
@@ -711,7 +709,11 @@ jz_check_unknown(jz_checker* checker, const char* what, jz_path path)
   const jz_symbol* hidden = jz_find_private(checker, path);
   if (hidden) {
     const char* file = hidden->module->file;
-    jz_check_error(checker, name, "`%.*s` is private, %s doesn't `export` it",
+    jz_check_error(checker, name,
+                   hidden->kind == JZ_SYMBOL_GLOBAL
+                     ? "`%.*s` is a global variable of %s, other files can't "
+                       "use it"
+                     : "`%.*s` is private, %s doesn't `export` it",
                    jz_ident_args(name), file ? file : "the script");
     return;
   }
@@ -824,10 +826,17 @@ jz_is_never_null(const jz_checker* checker, const jz_variable* variable)
   return fact || variable->flags & JZ_VARIABLE_NEVER_NULL;
 }
 
-/* The scope around a closure keeps the copies, so each local has only one */
+/* Each variable has only one copy in a closure */
 static jz_variable*
-jz_check_capture(jz_checker* checker, jz_scope* scope, jz_variable* source)
+jz_check_capture(jz_checker* checker, jz_closure* closure, jz_variable* source)
 {
+  jz_capture* capture = closure->captures;
+  for (; capture; capture = capture->next) {
+    if (capture->source == source) {
+      return capture->local;
+    }
+  }
+
   jz_variable* local = jz_check_new(checker, jz_variable, 1);
   *local = (jz_variable){
     .name = source->name,
@@ -835,10 +844,8 @@ jz_check_capture(jz_checker* checker, jz_scope* scope, jz_variable* source)
     .flags = JZ_VARIABLE_CAPTURED
            | (jz_is_never_null(checker, source) ? JZ_VARIABLE_NEVER_NULL : 0),
   };
-  jz_check_bind(checker, scope, local);
 
-  jz_closure* closure = scope->closure;
-  jz_capture* capture = jz_check_new(checker, jz_capture, 1);
+  capture = jz_check_new(checker, jz_capture, 1);
   *capture = (jz_capture){.source = source, .local = local};
   *closure->last_capture = capture;
   closure->last_capture = &capture->next;
@@ -857,7 +864,7 @@ jz_find_local_from(jz_checker* checker, jz_scope* scope, const jz_token* name)
 
     if (scope->closure) {
       local = jz_find_local_from(checker, scope->parent, name);
-      return local ? jz_check_capture(checker, scope, local) : NULL;
+      return local ? jz_check_capture(checker, scope->closure, local) : NULL;
     }
   }
 
@@ -912,11 +919,44 @@ jz_find_path_local(jz_checker* checker, jz_path path)
   return path.package ? NULL : jz_find_local(checker, path.name);
 }
 
+/* Also true for the defaults of fields, which are functions of their own */
+static bool
+jz_is_in_function(const jz_checker* checker)
+{
+  return checker->result != NULL;
+}
+
+/* Every closure around the current code gets a copy */
+static jz_variable*
+jz_check_capture_global(jz_checker* checker,
+                        const jz_scope* scope,
+                        jz_variable* global)
+{
+  while (scope && !scope->closure) {
+    scope = scope->parent;
+  }
+  if (!scope) {
+    return global;
+  }
+
+  jz_variable* source =
+    jz_check_capture_global(checker, scope->parent, global);
+  return jz_check_capture(checker, scope->closure, source);
+}
+
+/* Functions find the globals too, but only to report that they can't use them */
 static jz_variable*
 jz_find_variable(jz_checker* checker, jz_path path)
 {
   jz_variable* local = jz_find_path_local(checker, path);
-  return local ? local : jz_find_global(checker, path);
+  if (local) {
+    return local;
+  }
+
+  jz_variable* global = jz_find_global(checker, path);
+  return global && !jz_is_in_function(checker)
+         ? jz_check_capture_global(checker, checker->scope, global)
+         : global;
 }
 
 static jz_method*
@@ -1212,6 +1252,25 @@ jz_check_narrow(jz_checker* checker,
   return type->element;
 }
 
+static jz_expr*
+jz_expr_new_variable(jz_checker* checker,
+                     const jz_token* token,
+                     jz_variable* variable,
+                     const jz_type* type)
+{
+  bool is_global = variable->flags & JZ_VARIABLE_GLOBAL;
+  jz_expr_kind kind = is_global ? JZ_EXPR_GLOBAL : JZ_EXPR_LOCAL;
+  jz_expr* expr = jz_expr_new(checker, kind, token, type);
+  expr->variable = variable;
+  if (checker->assignment && checker->assignment->global == variable) {
+    jz_global_read* read = jz_check_new(checker, jz_global_read, 1);
+    *read = (jz_global_read){expr, checker->assignment->reads};
+    checker->assignment->reads = read;
+  }
+
+  return expr;
+}
+
 /* With `narrow`, a variable that can't be null here has a type without `?` */
 static jz_expr*
 jz_check_name_expr(jz_checker* checker, jz_path path, bool narrow)
@@ -1219,21 +1278,21 @@ jz_check_name_expr(jz_checker* checker, jz_path path, bool narrow)
   const jz_token* name = path.name;
   jz_variable* variable = jz_find_variable(checker, path);
   if (variable) {
+    bool is_global = variable->flags & JZ_VARIABLE_GLOBAL;
+    if (is_global && jz_is_in_function(checker)) {
+      jz_check_error(checker, name,
+                     "`%s` is a global variable, functions and defaults can't "
+                     "use it",
+                     variable->name.text);
+      return jz_expr_error(checker, name);
+    }
+
     const jz_type* type = variable->type;
     if (narrow) {
       type = jz_check_narrow(checker, name, type,
                              jz_is_never_null(checker, variable));
     }
-    bool is_global = variable->flags & JZ_VARIABLE_GLOBAL;
-    jz_expr_kind kind = is_global ? JZ_EXPR_GLOBAL : JZ_EXPR_LOCAL;
-    jz_expr* expr = jz_expr_new(checker, kind, name, type);
-    expr->variable = variable;
-    if (checker->assignment && checker->assignment->global == variable) {
-      jz_global_read* read = jz_check_new(checker, jz_global_read, 1);
-      *read = (jz_global_read){expr, checker->assignment->reads};
-      checker->assignment->reads = read;
-    }
-    return expr;
+    return jz_expr_new_variable(checker, name, variable, type);
   }
 
   const jz_hir_function* function = jz_find_function(checker, path);
@@ -1515,8 +1574,7 @@ jz_check_remember(jz_checker* checker,
                   jz_state* state,
                   const jz_variable* variable)
 {
-  if (variable && variable->type->kind == JZ_TYPE_OPTIONAL
-      && !(variable->flags & JZ_VARIABLE_SHARED)) {
+  if (variable && variable->type->kind == JZ_TYPE_OPTIONAL) {
     jz_fact* fact = jz_check_new(checker, jz_fact, 1);
     *fact = (jz_fact){variable, state->facts};
     state->facts = fact;
@@ -1671,14 +1729,10 @@ jz_check_enum_name(jz_checker* checker, const jz_ast_node* node)
     return NULL;
   }
 
-  /* A variable hides an enum, unless only the variable is imported */
+  /* The variables and functions of the own package hide an enum */
   const jz_symbol* symbol = jz_find_symbol(checker, JZ_SPACE_TYPES, path);
   if (!symbol || symbol->kind != JZ_SYMBOL_ENUM
       || jz_find_own_symbol(checker, JZ_SPACE_VALUES, path.name)) {
-    return NULL;
-  }
-  bool is_imported = symbol->module->package != checker->module->package;
-  if (is_imported && jz_find_global(checker, path)) {
     return NULL;
   }
 
@@ -1736,12 +1790,6 @@ jz_check_maybe_null(jz_checker* checker,
   if (!variable) {
     jz_check_error(checker, token,
                    "The value is %s and may be null, use `??` first", text);
-  } else if (variable->flags & JZ_VARIABLE_SHARED) {
-    jz_check_error(checker, token,
-                   "`%s` is %s and may be null, use `??` first. A comparison "
-                   "with null only helps for a copy, because functions assign "
-                   "to `%s`",
-                   variable->name.text, text, variable->name.text);
   } else {
     jz_check_error(checker, token,
                    "`%s` is %s and may be null, compare it with null or use "
@@ -2404,23 +2452,6 @@ jz_find_any_method(const jz_checker* checker,
   return name->ident.id == jz_id_of("toString") ? checker->to_string : NULL;
 }
 
-/* External functions can only call what they get as an argument */
-static bool
-jz_calls_script(const jz_hir_function* function)
-{
-  if (!function || !function->external) {
-    return true;
-  }
-
-  for (size_t i = 0; i < function->param_count; ++i) {
-    if (function->type->function.params[i]->kind == JZ_TYPE_FUNCTION) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 static jz_expr*
 jz_expr_new_call(jz_checker* checker,
                  const jz_token* token,
@@ -2429,10 +2460,6 @@ jz_expr_new_call(jz_checker* checker,
 {
   jz_expr* expr = jz_expr_new(checker, JZ_EXPR_CALL, token, result);
   expr->call.function = function;
-  if (checker->assignment && jz_calls_script(function)) {
-    checker->assignment->calls_script = true;
-  }
-
   return expr;
 }
 
@@ -3096,23 +3123,6 @@ jz_check_closure_body(jz_checker* checker,
 }
 
 /* It becomes a function whose captured values follow its parameters */
-/* They can change before a closure runs, but it has copies of the locals */
-static jz_state
-jz_check_forget_globals(jz_checker* checker, jz_state state)
-{
-  jz_state kept = {0};
-  for (const jz_fact* fact = state.facts; fact; fact = fact->next) {
-    if (!(fact->variable->flags & JZ_VARIABLE_GLOBAL)) {
-      jz_fact* copy = jz_check_new(checker, jz_fact, 1);
-      *copy = *fact;
-      copy->next = kept.facts;
-      kept.facts = copy;
-    }
-  }
-
-  return kept;
-}
-
 static jz_expr*
 jz_check_closure(jz_checker* checker, const jz_ast_node* node)
 {
@@ -3134,16 +3144,17 @@ jz_check_closure(jz_checker* checker, const jz_ast_node* node)
     jz_check_bind(checker, &scope, &params[i]);
   }
 
-  /* The body runs later, so the code around it doesn't matter there */
+  /*
+   * The body runs later, so the code around it doesn't matter there. Only the
+   * facts do, because the closure has copies of the variables.
+   */
   jz_closure* parent = checker->closure;
-  jz_global_assignment* assignment = checker->assignment;
   jz_match* matches = checker->matches;
   int loop_depth = checker->loop_depth;
   jz_state state = checker->state;
   jz_state* loop_exit = checker->loop_exit;
-  checker->state = jz_check_forget_globals(checker, state);
+  checker->state.is_dead = false;
   checker->closure = &closure;
-  checker->assignment = NULL;
   checker->matches = NULL;
   checker->loop_depth = 0;
   checker->scope = &scope;
@@ -3154,7 +3165,6 @@ jz_check_closure(jz_checker* checker, const jz_ast_node* node)
   checker->loop_exit = loop_exit;
   checker->state = state;
   checker->matches = matches;
-  checker->assignment = assignment;
   checker->closure = parent;
 
   function->type = jz_check_require(
@@ -3179,10 +3189,8 @@ jz_check_closure(jz_checker* checker, const jz_ast_node* node)
     jz_check_new(checker, jz_variable*, closure.capture_count);
   const jz_capture* capture = closure.captures;
   for (; capture; capture = capture->next) {
-    jz_expr* value =
-      jz_expr_new(checker, JZ_EXPR_LOCAL, token, capture->source->type);
-    value->variable = capture->source;
-    expr->closure.captures[function->capture_count] = value;
+    expr->closure.captures[function->capture_count] = jz_expr_new_variable(
+      checker, token, capture->source, capture->source->type);
     function->captures[function->capture_count++] = capture->local;
   }
   return expr;
@@ -3297,12 +3305,6 @@ jz_check_declare_global(jz_checker* checker,
     .index = checker->global_count++,
     .flags = JZ_VARIABLE_GLOBAL,
   };
-  const jz_name_node* shared = checker->shared_names;
-  for (; shared; shared = shared->next) {
-    if (shared->token->ident.id == global->name.id) {
-      global->flags |= JZ_VARIABLE_SHARED;
-    }
-  }
   jz_check_add_symbol(checker, JZ_SYMBOL_GLOBAL, name)->global = global;
   return global;
 }
@@ -3429,7 +3431,7 @@ jz_check_assign_global(jz_checker* checker,
   stmt->global = global;
   jz_check_assigned(checker, path.name, global, stmt->value);
 
-  if (assignment.reads && !assignment.calls_script) {
+  if (assignment.reads) {
     stmt->local = jz_check_new(checker, jz_variable, 1);
     stmt->local->name = global->name;
     stmt->local->type = global->type;
@@ -3466,12 +3468,13 @@ jz_check_assignment(jz_checker* checker, const jz_ast_node* node)
 
   const jz_token* name = path.name;
   jz_variable* local = jz_find_variable(checker, path);
-  if (local && local->flags & JZ_VARIABLE_GLOBAL) {
+  bool is_global = local && local->flags & JZ_VARIABLE_GLOBAL;
+  if (is_global && !jz_is_in_function(checker)) {
     return jz_check_assign_global(checker, node, path, local);
   }
 
   jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_ASSIGN_LOCAL, name);
-  if (local) {
+  if (local && !is_global) {
     if (local->flags & JZ_VARIABLE_CAPTURED) {
       jz_check_error(checker, name,
                      "The closure can't assign to `%s`, it only has a copy",
@@ -3589,19 +3592,17 @@ static void
 jz_check_find_assigned(jz_checker* checker,
                        const jz_ast_node* node,
                        const jz_name_node* locals,
-                       bool in_function,
                        const jz_name_node** out);
 
 static void
 jz_check_find_all_assigned(jz_checker* checker,
                            const jz_ast_nodes* nodes,
                            const jz_name_node* locals,
-                           bool in_function,
                            const jz_name_node** out)
 {
   const jz_ast_node* child = nodes->first;
   for (; child; child = child->next) {
-    jz_check_find_assigned(checker, child, locals, in_function, out);
+    jz_check_find_assigned(checker, child, locals, out);
   }
 }
 
@@ -3615,45 +3616,34 @@ jz_check_add_name(jz_checker* checker,
   return name;
 }
 
-/*
- * Finds the variables that are assigned in functions and closures, or anywhere
- * if the node is in one. Skips the locals that are declared inside the node.
- */
+/* Skips the locals that are declared inside the node */
 static void
 jz_check_find_assigned(jz_checker* checker,
                        const jz_ast_node* node,
                        const jz_name_node* locals,
-                       bool in_function,
                        const jz_name_node** out)
 {
   switch (node->kind) {
     case JZ_AST_NODE_TOKEN:
       return;
     case JZ_AST_NODE_BINARY:
-      jz_check_find_assigned(checker, node->binary.lhs, locals, in_function,
-                             out);
-      jz_check_find_assigned(checker, node->binary.rhs, locals, in_function,
-                             out);
+      jz_check_find_assigned(checker, node->binary.lhs, locals, out);
+      jz_check_find_assigned(checker, node->binary.rhs, locals, out);
       return;
     case JZ_AST_NODE_UNARY:
-      jz_check_find_assigned(checker, node->unary.operand, locals, in_function,
-                             out);
+      jz_check_find_assigned(checker, node->unary.operand, locals, out);
       return;
     case JZ_AST_NODE_MEMBER:
-      jz_check_find_assigned(checker, node->member.object, locals, in_function,
-                             out);
+      jz_check_find_assigned(checker, node->member.object, locals, out);
       return;
     case JZ_AST_NODE_INDEX:
-      jz_check_find_assigned(checker, node->index.object, locals, in_function,
-                             out);
-      jz_check_find_assigned(checker, node->index.index, locals, in_function,
-                             out);
+      jz_check_find_assigned(checker, node->index.object, locals, out);
+      jz_check_find_assigned(checker, node->index.index, locals, out);
       return;
     case JZ_AST_NODE_CALL:
-      jz_check_find_assigned(checker, node->call.callee, locals, in_function,
-                             out);
+      jz_check_find_assigned(checker, node->call.callee, locals, out);
       jz_check_find_all_assigned(checker, &node->call.args, locals,
-                                 in_function, out);
+                                 out);
       return;
     case JZ_AST_NODE_RULE:
       break;
@@ -3663,7 +3653,7 @@ jz_check_find_assigned(jz_checker* checker,
     case JZ_RULE_BLOCK: {
       const jz_ast_node* child = node->children.first;
       for (; child; child = child->next) {
-        jz_check_find_assigned(checker, child, locals, in_function, out);
+        jz_check_find_assigned(checker, child, locals, out);
         if (!jz_node_is(child, JZ_RULE_STATEMENT)) {
           continue;
         }
@@ -3682,31 +3672,19 @@ jz_check_find_assigned(jz_checker* checker,
       while (local && name->ident.id != local->token->ident.id) {
         local = local->next;
       }
-      if (in_function && !local) {
+      if (!local) {
         *out = jz_check_add_name(checker, name, *out);
       }
       break;
     }
-    case JZ_RULE_FUNCTION:
-    case JZ_RULE_CLOSURE: {
-      const jz_ast_node* params = node->rule == JZ_RULE_FUNCTION
-                                  ? jz_node_child(node, JZ_RULE_SIGNATURE)
-                                  : node;
-      const jz_ast_node* child = params->children.first;
-      for (; child; child = child->next) {
-        if (jz_node_is(child, JZ_RULE_PARAM)) {
-          locals = jz_check_add_name(checker, jz_node_ident(child), locals);
-        }
-      }
-      in_function = true;
-      break;
-    }
+    case JZ_RULE_CLOSURE:
+      return; /* It can only assign to its own locals */
     case JZ_RULE_FOR:
       jz_check_find_assigned(checker, jz_node_condition(node), locals,
-                             in_function, out);
+                             out);
       locals = jz_check_add_name(checker, jz_node_ident(node), locals);
       jz_check_find_assigned(checker, jz_node_child(node, JZ_RULE_BLOCK),
-                             locals, in_function, out);
+                             locals, out);
       return;
     case JZ_RULE_BLOCK_ARM:
     case JZ_RULE_VALUE_ARM: {
@@ -3726,8 +3704,7 @@ jz_check_find_assigned(jz_checker* checker,
       break;
   }
 
-  jz_check_find_all_assigned(checker, &node->children, locals, in_function,
-                             out);
+  jz_check_find_all_assigned(checker, &node->children, locals, out);
 }
 
 /* The body of a loop can run before any other part of it */
@@ -3739,7 +3716,7 @@ jz_check_forget_assigned(jz_checker* checker, const jz_ast_node* loop)
   }
 
   const jz_name_node* names = NULL;
-  jz_check_find_assigned(checker, loop, NULL, true, &names);
+  jz_check_find_assigned(checker, loop, NULL, &names);
   for (; names; names = names->next) {
     jz_check_forget(checker, names->token);
   }
@@ -4127,19 +4104,11 @@ jz_check_statements(jz_checker* checker, const jz_ast_node* node)
   jz_stmt* first = NULL;
   jz_stmt** last = &first;
 
-  const jz_ast_node* item = node->children.first;
-  for (; item; item = item->next) {
-    const jz_ast_node* child = item;
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (jz_node_is(child, JZ_RULE_STATEMENT)) {
       *last = jz_check_statement(checker, jz_node_first(child));
       last = &(*last)->next;
-    } else if (jz_node_is(child, JZ_RULE_DECLARATION)) {
-      child = jz_check_open_declaration(checker, child);
-      if (child->rule == JZ_RULE_LET) {
-        *last = jz_check_statement(checker, child);
-        last = &(*last)->next;
-      }
-      checker->is_exported = false;
     }
   }
 
@@ -5193,8 +5162,6 @@ jz_check_program(jz_checker* checker,
   const jz_module* module = modules;
   for (; module; module = module->next) {
     jz_check_declare_types(checker, module);
-    jz_check_find_assigned(checker, module->root, NULL, false,
-                           &checker->shared_names);
   }
 
   const jz_token* start = jz_node_token(script->root);
@@ -5222,7 +5189,6 @@ jz_check_program(jz_checker* checker,
     jz_check_declare_functions(checker, module);
   }
 
-  /* Functions can use the globals, so the types of those come first */
   jz_stmt* calls = NULL;
   jz_stmt** last_call = &calls;
   for (module = modules; module != script; module = module->next) {

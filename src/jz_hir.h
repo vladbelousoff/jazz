@@ -18,11 +18,10 @@ typedef struct jz_hir_function jz_hir_function;
 
 enum
 {
-  JZ_VARIABLE_GLOBAL = 1 << 0,
+  JZ_VARIABLE_GLOBAL = 1 << 0,     /* Functions can't use it */
   JZ_VARIABLE_ASSIGNED = 1 << 1,   /* After its declaration */
-  JZ_VARIABLE_SHARED = 1 << 2,     /* A global that a function assigns to */
-  JZ_VARIABLE_CAPTURED = 1 << 3,   /* A copy that belongs to a closure */
-  JZ_VARIABLE_NEVER_NULL = 1 << 4, /* Despite its type, only for such a copy */
+  JZ_VARIABLE_CAPTURED = 1 << 2,   /* A copy that belongs to a closure */
+  JZ_VARIABLE_NEVER_NULL = 1 << 3, /* Despite its type, only for such a copy */
 };
 
 typedef struct
@@ -145,7 +144,7 @@ struct jz_expr
     struct
     {
       const jz_hir_function* function;
-      jz_expr** captures; /* Locals, as many as the function captures */
+      jz_expr** captures; /* Variables, as many as the function captures */
     } closure;
     struct
     {

@@ -1,4 +1,4 @@
 package c;
 
-export let one = 1;
+export one() -> int { return 1; }
 export onlyInC() {}

@@ -4,11 +4,14 @@ package game;
 // Every file imports what it uses
 import game.math;
 
-export let maxHp = 100;
+// Variables can't be exported, but a function can return the value
+export maxHp() -> int {
+  return 100;
+}
 
 export struct Player {
   position: Vec2,
-  hp: int = maxHp,
+  hp: int = maxHp(),
 }
 
 export isAlive(player: Player) -> bool {

@@ -79,6 +79,7 @@ showResult(parse("let a = 1.5 as int;")); // => 1:13 Unexpected token `as`
 showResult(parse("import std\nprintln(1);")); // => 2:1 Unexpected token `println`
 showResult(parse("let a = 1;\npackage late;")); // => 2:1 Unexpected token `package`
 showResult(parse("f() { export let a = 1; }")); // => 1:7 Unexpected token `export`
+showResult(parse("export let a = 1;")); // => 1:8 Unexpected token `let`
 showResult(parse("export struct A impl {}")); // => 1:17 Unexpected token `impl`
 showResult(parse("match a { A => {} B => {} }")); // => 1:19 Unexpected token `B`
 showResult(parse("let a = match b { A => 1, else => 2 };")); // => 1:27 Unexpected token `else`

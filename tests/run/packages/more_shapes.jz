@@ -1,13 +1,11 @@
 package shapes;
 
 // The same package, so nothing has to be imported
-export faster() {
-  speed += 1;
-}
-
 export square(side: int) -> Vec2 {
   return Vec2 { x: side, y: side };
 }
+
+let speed = "fast";
 
 extra() -> string {
   return "more";

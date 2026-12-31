@@ -36,8 +36,7 @@ static const jz_grammar_item jz_grammar[][11] = {
     {.rule = JZ_RULE_TRAIT, .flags = JZ_OR},
     {.rule = JZ_RULE_EXTERNAL_STRUCT, .flags = JZ_OR},
     {.rule = JZ_RULE_EXTERNAL_FUNCTION, .flags = JZ_OR},
-    {.rule = JZ_RULE_FUNCTION, .flags = JZ_OR},
-    {.rule = JZ_RULE_LET},
+    {.rule = JZ_RULE_FUNCTION},
   },
   [JZ_RULE_STRUCT] = {
     {.keyword = JZ_TOKEN_KEYWORD_STRUCT},

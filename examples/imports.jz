@@ -10,7 +10,7 @@ println(hero.position.lengthSquared()); // 25.0
 
 // Or with the package, which helps when two of them have the same name
 let origin = math.Vec2 { x: 0.0, y: 0.0 };
-println(game.maxHp); // 100
+println(game.maxHp()); // 100
 
 // The names of this file come first, so this doesn't break anything
 isAlive(name: string) -> bool {

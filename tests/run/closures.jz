@@ -53,13 +53,41 @@ let grow = makeList();
 println(grow(2)); // => [1,2]
 println(grow(3)); // => [1,3]
 
-// Variables of the script are shared instead
-let total = 0;
-let add = (n: int) => { total += n; };
-add(2);
-total *= 10;
-add(1);
-println(total); // => 21
+// Outside of functions they copy global variables too
+let total = 10;
+let add = (n: int) => total + n;
+total = 0;
+println(add(1)); // => 11
+println(add == add); // => true
+let deeper = () => () => add(total) + total;
+total = 5;
+println(deeper()()); // => 10
+if true {
+  let base = "block";
+  let show = () => "{} {}".format(base, total);
+  base = "changed";
+  println(show()); // => block 5
+}
+
+// The value can be the only one that uses the old list
+let words = ["a" + "b"];
+words = map([1, 2], (n: int) => words[0] + n.toString());
+println(words); // => ["ab1","ab2"]
+let last = () => words[1];
+words = [last(), ..words];
+println(words); // => ["ab2","ab1","ab2"]
+let same = () => 0;
+same = () => same() + 1;
+same = () => (() => same() + same())();
+println(same()); // => 2
+
+// Null checks around the closure count as well
+let maybe: ?int = 4;
+if maybe != null {
+  let next = () => maybe + 1;
+  maybe = null;
+  println(next()); // => 5
+}
 
 // Closures in closures
 let digits = (a: int) => (b: int) => (c: int) => a * 100 + b * 10 + c;

@@ -65,16 +65,16 @@ println(match hit { Died => [], _ => [1, 2] }); // => [1,2]
 
 // Optionals
 let events = ["a": Event.Heal(3), "b": Event.Died];
-lookup(name: string) -> int {
+lookup(events: [string: Event], name: string) -> int {
   return match events[name] {
     null => -1,
     Heal(amount) => amount,
     _ => 0,
   };
 }
-println(lookup("a")); // => 3
-println(lookup("b")); // => 0
-println(lookup("c")); // => -1
+println(lookup(events, "a")); // => 3
+println(lookup(events, "b")); // => 0
+println(lookup(events, "c")); // => -1
 let nothing: ?State = null;
 match nothing {
   Idle => { println("idle"); },
@@ -118,11 +118,11 @@ println(forever()); // => 7
 let step = Event.Heal(4);
 step = match step { Heal(amount) => Event.Heal(amount + 1), _ => step };
 println(step); // => {"Heal":{"amount":5}}
-square(n: int) -> int {
+square(step: Event, n: int) -> int {
   n = match step { Heal(amount) => amount + n * n, _ => n };
   return n;
 }
-println(square(3)); // => 14
+println(square(step, 3)); // => 14
 
 // A match in a match, and closures that keep the values
 join(first: ?Event, second: Event) -> string {

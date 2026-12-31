@@ -60,24 +60,43 @@ println(hide());
 // => inner!
 // => 2
 
-// The left side is read before the call changes the variable
-let name = "x";
-rename() -> string {
-  name += "+";
-  return name;
+// Calls can use the old value too
+let name = "x" + "y";
+rename(old: string) -> string {
+  old += "+";
+  return old;
 }
-println(name + rename() + name); // => xx+x+
-println([name, rename(), name]); // => ["x+","x++","x++"]
-name += rename();
-println(name); // => x++x+++
+name += rename(name) + name;
+println(name); // => xyxy+xy
+let names = [name];
+names = map(names, (old: string) => rename(old) + "!");
+names = [..names, name, names[0]];
+println(names); // => ["xyxy+xy+!","xyxy+xy","xyxy+xy+!"]
 
 let count = 1;
-bump() -> int {
-  count += 1;
-  return count;
-}
-count += bump() * 10;
+bump(n: int) -> int { return n + 1; }
+count += bump(count) * 10;
 println(count); // => 21
+
+// Blocks outside of functions share the variables of the file
+for i in [1, 2] {
+  if i == 2 {
+    count += i;
+  }
+  let count = "inner";
+}
+while count > 20 {
+  count -= 1;
+}
+println(count); // => 20
+
+// The loop and the comparison keep the values they started with
+let letters = ["a" + "1", "b" + "2"];
+for letter in letters {
+  letters = [..letters, letter];
+}
+println(letters); // => ["a1","b2","a1","b2"]
+println(letters == [..letters]); // => true
 
 // The new value can use the old one in all kinds of ways
 second(a: int, b: int) -> int { return b; }

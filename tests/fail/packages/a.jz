@@ -2,8 +2,8 @@ package a;
 
 import packages.c;
 
-export let number = 1;
-export both() -> int { return one; }
+let number = 1;
+export both() -> int { return one(); }
 export struct Both {}
 export struct Point { x: int }
-export let point = Point { x: 1 };
+let point = Point { x: 1 };

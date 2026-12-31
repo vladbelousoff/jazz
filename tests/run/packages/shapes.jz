@@ -30,8 +30,8 @@ export enum State {
   Hit(amount: int),
 }
 
-export let speed = 1;
-export let score: ?int = null;
+let speed = 1;
+speed += 1;
 
 export total<T: Shape>(items: [T]) -> int {
   return reduce(items, 0, (sum: int, item: T) => sum + item.area() + extra());

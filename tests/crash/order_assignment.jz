@@ -1,6 +1,0 @@
-rename() {
-  name = "early"; // runtime error in `rename`: `name` is used before its `let`
-}
-
-rename();
-let name = "late";

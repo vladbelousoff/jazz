@@ -65,7 +65,6 @@ Other files can only use what you mark with `export`. Everything else is private
 file, so two files can each have their own `helper`.
 
 ```
-export let maxHp = 100;
 export struct Player { hp: int }
 export isAlive(player: Player) -> bool { return check(player.hp); }
 
@@ -76,6 +75,16 @@ After importing this, you can write `Player` or `game.Player`. The short form lo
 own file and package first, and then in the packages you import. If two of the imported
 packages have a `Player`, Jazz asks you to write the package. The long form always means the
 one in `game`.
+
+Variables can't be exported. The ones outside of functions are global variables, and only
+the code of the same file that is outside of functions too can use them. That includes
+blocks like `if` and `for`, and closures, which get a copy. Functions and the defaults of
+fields can't use them. Pass the value as an argument instead, or write a function that
+returns it:
+
+```
+export maxHp() -> int { return 100; }
+```
 
 Every file has to import what it uses, including library packages like `json`. It doesn't
 get the imports of the files it imports. Builtins like `map` need no import, but that also

@@ -36,7 +36,12 @@ pick(first: bool) -> (int, int) -> int {
 println(pick(true)(5, 3)); // => 2
 println(pick(false)(5, 3)); // => 8
 
-// They can use variables that are declared later, but before the call
-greet() { println(greeting); }
+// The variables of the file don't matter to them, so the names are free
 let greeting = "hi";
-greet(); // => hi
+greet(greeting: string) { println(greeting + "!"); }
+greet(greeting); // => hi!
+part() -> string {
+  let greeting = "bye";
+  return greeting;
+}
+println(part()); // => bye

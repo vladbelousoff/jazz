@@ -155,18 +155,15 @@ println(damage(null, 1)); // => 0
 println(damage(Event.Hit(5), 1)); // => 11
 println(damage(Event.Died, null)); // => 1001
 
-// Variables of the script work as long as no function assigns to them
+// Variables outside of functions work the same, and calls can't change them
 let other: ?Player = null;
 if other == null {
   other = ada;
 }
 println(other.name); // => Ada
 assignLocal(other: ?Player) { other = null; }
-useOther() -> string {
-  if other == null { return "none"; }
-  return other.name;
-}
-println(useOther()); // => Ada
+assignLocal(other);
+println(other.name); // => Ada
 
 // In generic functions, where T can be optional itself
 last<T>(items: [T], fallback: ?T) -> T {

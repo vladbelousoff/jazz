@@ -283,7 +283,7 @@ TEST_CASE_FIXTURE(machine, "a loader provides the text of imports")
     ++*static_cast<int*>(user);
     const std::string name = path;
     if (name == "game/text.jz") {
-      const char text[] = "package game; export let one = 1; not a part of it";
+      const char text[] = "package game; export one() -> int { return 1; } not a part of it";
       return jz_source_set(source, text, std::strlen(text) - 17);
     }
     if (name == "copy.jz") {
@@ -294,7 +294,7 @@ TEST_CASE_FIXTURE(machine, "a loader provides the text of imports")
   };
   jz_vm_set_loader(vm, load, &calls);
 
-  CHECK(exec("import game.text; import game.text; expect(game.one == 1);"));
+  CHECK(exec("import game.text; import game.text; expect(game.one() == 1);"));
   CHECK(calls == 1);
   CHECK_FALSE(exec("import json;"));
   CHECK_FALSE(exec("import empty;"));

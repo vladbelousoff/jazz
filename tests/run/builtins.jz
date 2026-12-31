@@ -22,9 +22,16 @@ println(contains(["a"], "b")); // => false
 println(contains([1, null], null)); // => true
 
 // `any` and `find` stop as soon as they know the result
-let calls = 0;
-println(find(["x" + "y", "z"], (text: string) => { calls += 1; return text == "xy"; })); // => xy
-println(calls); // => 1
+let isFound = (text: string) => {
+  println("looks at " + text);
+  return text == "xy";
+};
+println(find(["x" + "y", "z"], isFound));
+// => looks at xy
+// => xy
+println(any(["xy", "z"], isFound));
+// => looks at xy
+// => true
 
 // They are values like other functions
 let from = range;
@@ -32,15 +39,12 @@ println(from(1, 3)); // => [1,2]
 println(map([range, (a: int, b: int) => [b, a]], (f: (int, int) -> [int]) => f(1, 3)));
 // => [[1,2],[3,1]]
 
-// The callback can call builtins, and replace the array that is being used
+// The callback can call builtins, and the result can replace the array
 println(map([1, 2, 3], (n: int) => reduce(range(0, n), 0, (a: int, b: int) => a + b)));
 // => [0,1,3]
 let list = ["a" + "b", "c" + "d"];
-list = map(list, (text: string) => {
-  list = [..list, text];
-  return text + length(list).toString();
-});
-println(list); // => ["ab3","cd4"]
+list = map(list, (text: string) => text + length([..list, text]).toString());
+println(list); // => ["ab3","cd3"]
 
 sumTo(n: int) -> int {
   if n == 0 {

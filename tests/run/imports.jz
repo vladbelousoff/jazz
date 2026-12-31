@@ -13,7 +13,7 @@ import modules.ping;
 struct Square impl Shape {
   area() -> int { return multiply(self.side, self.side); }
 }
-println(square.area()); // => 9
+println(square().area()); // => 9
 println(Square {}); // => {"side":2}
 println(Color.Red); // => Color.Red
 

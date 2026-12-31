@@ -2,20 +2,13 @@ struct Player { hp: int, target: ?int = null }
 
 findPlayer() -> ?Player { return null; }
 
-// Any call could change this one, because `lose` assigns to it
-let shared: ?Player = findPlayer();
-lose() { shared = null; }
-if shared != null {
-  shared.hp;
-  // error 10: `shared` is ?Player and may be null, use `??` first. A comparison with null only helps for a copy, because functions assign to `shared`
-}
-
 let mine: ?Player = findPlayer();
 if mine != null {
   mine.hp;
-  let later = () => mine.hp;
-  // error 26: `mine` is ?Player and may be null, compare it with null or use `??` first
+  let copied = () => mine.hp;
 }
+let late = () => mine.hp;
+// error 23: `mine` is ?Player and may be null, compare it with null or use `??` first
 mine.hp;
 // error 6: `mine` is ?Player and may be null, compare it with null or use `??` first
 

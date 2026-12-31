@@ -14,7 +14,8 @@ let player = Player {
   position: Vec2 { x: 2.0, y: 3.0 },
 };
 
-// Functions and calls
+// Functions and calls. Functions can't use `player` from above, only what they
+// get as arguments
 move(player: Player, dx: float) -> Player {
   return Player { ..player, position.x: player.position.x + dx };
 }
@@ -54,7 +55,9 @@ let clamped = apply(10, (value: int) => {
   return value;
 });
 
-// They keep a copy of the local variables they use, and can't assign to them
+// They keep a copy of the variables they use, and can't assign to them. Outside of
+// functions, that includes variables like `doubled`
+let addDoubled = (value: int) => value + doubled;
 makeAdder(bonus: int) -> (int) -> int {
   return (value: int) => value + bonus;
 }

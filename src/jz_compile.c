@@ -411,8 +411,8 @@ jz_finish_operand(jz_compiler* compiler, uint32_t line, jz_operand operand)
 /*
  * The same for instructions that know the type of the operand. They can read
  * what belongs to a local or a global without counting the reference: a local
- * can't move while something is borrowed from it, and neither can a global that
- * is never assigned. Others can change in a function that the expression calls.
+ * can't move while something is borrowed from it, and a global never changes
+ * while an expression runs, because functions can't assign to it.
  */
 static jz_operand
 jz_compile_borrowed(jz_compiler* compiler, const jz_expr* expr)
@@ -428,8 +428,7 @@ jz_compile_borrowed(jz_compiler* compiler, const jz_expr* expr)
     return (jz_operand){reg, false, NULL, expr->type};
   }
 
-  if (expr->kind == JZ_EXPR_GLOBAL
-      && !(expr->variable->flags & JZ_VARIABLE_ASSIGNED)) {
+  if (expr->kind == JZ_EXPR_GLOBAL) {
     int reg = jz_alloc_register(compiler);
     jz_emit_abx(compiler, expr->line, JZ_OP_BORROW_GLOBAL, reg,
                 expr->variable->index);
