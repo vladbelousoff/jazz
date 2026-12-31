@@ -12,9 +12,9 @@ showTokens(source: string) {
     Failed(error) => { print(error); },
   }
 }
-showTokens("let é = -1 + 2.5; // Skipped\n\"a\\n\\u{42}\"");
+showTokens("let a = -1 + 2.5; // Skipped\n\"a\\n\\u{42}\"");
 // => 1:1 {"Keyword":{"text":"let"}}
-// => 1:5 {"Ident":{"name":"é"}}
+// => 1:5 {"Ident":{"name":"a"}}
 // => 1:7 {"Punct":{"text":"="}}
 // => 1:9 {"Punct":{"text":"-"}}
 // => 1:10 {"Int":{"value":1}}
@@ -88,9 +88,16 @@ showResult(parse("export struct A impl {}")); // => 1:17 Unexpected token `impl`
 showResult(parse("match a { A => {} B => {} }")); // => 1:19 Unexpected token `B`
 showResult(parse("let a = match b { A => 1, else => 2 };")); // => 1:27 Unexpected token `else`
 
+// Names can only have ASCII letters, also those of packages and imported files
+showResult(parse("let имя = 1;")); // => 1:5 Unexpected character `и`, names can only have ASCII letters
+showResult(parse("let größe = 1;")); // => 1:7 Unexpected character `ö`, names can only have ASCII letters
+showResult(parse("package größe;")); // => 1:11 Unexpected character `ö`, names can only have ASCII letters
+showResult(parse("import modules.größe;"));
+// => 1:18 Unexpected character `ö`, names can only have ASCII letters
+
 // Mistakes in the tokens
 showResult(parse("let #")); // => 1:5 Unexpected character
-showResult(parse("1 € 2;")); // => 1:3 Unexpected character
+showResult(parse("1 € 2;")); // => 1:3 Unexpected character `€`, names can only have ASCII letters
 showResult(parse("99999999999;")); // => 1:12 Invalid number literal
 showResult(parse("\"first\nsecond\";")); // => 1:7 Unterminated string
 showResult(parse("\"text\\\";")); // => 1:9 Unterminated string

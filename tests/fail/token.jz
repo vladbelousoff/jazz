@@ -1,2 +1,2 @@
 let price = "é" + 1 € 2;
-// fails: Unexpected character at 1:21 (offset 21)
+// fails: Unexpected character `€`, names can only have ASCII letters at 1:21 (offset 21)

@@ -1,3 +1,3 @@
 // Columns count characters, not bytes
-let s = "ééé 🎮"; пропажа;
-// error 18: Unknown name `пропажа`
+let s = "ééé 🎮"; missing;
+// error 18: Unknown name `missing`

@@ -17,8 +17,8 @@ still works after a script fails.
 Every thread needs its own machine, and threads can't share values. While a machine is
 running a script, it can't start another one, and you can't register functions on it.
 
-You pass the source code of a script to the machine, not a path. The code has to be UTF-8.
-Errors are printed to `stderr`.
+You pass the source code of a script to the machine, not a path. The code has to be UTF-8,
+but names in it can only have ASCII letters, digits and `_`. Errors are printed to `stderr`.
 
 If your program holds on to values from a script, release them in time. Structs,
 handles, enums, functions, and anything that contains one of these must be released before

@@ -1,22 +1,12 @@
-import modules.фигуры;
+// Strings and comments can have any character: Комментарий, 注释, 🎮
+struct Player { name: string }
 
-// Names can have letters of any language: Комментарий, 注释, 🎮
-struct Игрок { имя: string }
-struct Игрок impl {
-  приветствие() -> string { return "Привет, " + self.имя + "!"; }
-}
-enum Größe { Klein, Groß }
-
-let игрок = Игрок { имя: "Ада" };
-print(игрок.приветствие()); // => Привет, Ада!
-print(игрок); // => {"имя":"Ада"}
-print(Größe.Groß); // => Größe.Groß
-print(площадь(3, 4)); // => 12
+let player = Player { name: "Ада" };
+print("Привет, " + player.name + "!"); // => Привет, Ада!
+print(player); // => {"name":"Ада"}
 
 // These two look the same, but the second has a combining accent
-let é = "one";
-let é = "two";
-print(é + é); // => onetwo
+print("é" == "é"); // => false
 
 print(["ключ": "значение", "🎮": "👩‍👩‍👧"]); // => {"ключ":"значение","🎮":"👩‍👩‍👧"}
 print(["ключ": 1]["кл" + "юч"]); // => 1

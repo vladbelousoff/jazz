@@ -30,14 +30,6 @@ jz_utf8_is_continuation(char c)
   return ((unsigned char)c & 0xC0) == 0x80;
 }
 
-/* Whether a name can start with the character, which must not be ASCII */
-bool
-jz_utf8_is_letter(uint32_t c);
-
-/* Accents and digits, which can only follow a letter */
-bool
-jz_utf8_is_mark(uint32_t c);
-
 /* Like snprintf, but never cuts a character in half. Returns the new length */
 size_t
 jz_utf8_format(char* buffer, size_t size, const char* fmt, ...);

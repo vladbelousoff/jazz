@@ -63,6 +63,9 @@ A file runs only once, no matter how many other files import it.
 To put the names of a file into a namespace, start it with a `package` line. Several files
 can share a package, and files without that line all share one that has no name.
 
+Names can only have ASCII letters, digits and `_`. That goes for packages too, and for the
+files and directories in an import.
+
 Other files can only use what you mark with `export`. Everything else is private to its
 file, so two files can each have their own `helper`.
 

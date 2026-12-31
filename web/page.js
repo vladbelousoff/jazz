@@ -167,11 +167,11 @@ $("discard").onclick = () => {
 const SYNTAX = new RegExp([
   /(?<comment>\/\/.*)/,
   /(?<string>"(?:\\.|[^"\\\n])*"?)/,
-  /(?<number>(?<![\p{L}\p{M}\w])\d*\.?\d+)/,
-  /(?<keyword>(?<![\p{L}\p{M}\w])(?:let|struct|impl|return|package|import|export|enum|trait|external|if|else|match|for|in|while|break|continue|true|false|null|self)(?![\p{L}\p{M}\w]))/,
-  /(?<type>(?<![\p{L}\p{M}\w])(?:int|float|bool|string|\p{Lu}[\p{L}\p{M}\w]*)(?![\p{L}\p{M}\w]))/,
-  /(?<call>[\p{L}_][\p{L}\p{M}\w]*(?=\(|<[^<>()\n]*>\())/,
-  /[\p{L}_][\p{L}\p{M}\w]*/,
+  /(?<number>(?<!\w)\d*\.?\d+)/,
+  /(?<keyword>\b(?:let|struct|impl|return|package|import|export|enum|trait|external|if|else|match|for|in|while|break|continue|true|false|null|self)\b)/,
+  /(?<type>\b(?:int|float|bool|string|[A-Z]\w*)\b)/,
+  /(?<call>[A-Za-z_]\w*(?=\(|<[^<>()\n]*>\())/,
+  /[A-Za-z_]\w*/,
 ].map((part) => part.source).join("|"), "gu");
 
 const escapeHtml = (text) => text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);

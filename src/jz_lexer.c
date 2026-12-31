@@ -53,18 +53,6 @@ jz_is_ident_char(char c)
   return jz_is_ident_start(c) || jz_is_digit(c);
 }
 
-/* The size of the first character if a name can contain it, otherwise 0 */
-static inline size_t
-jz_match_ident_char(const char* s, bool first)
-{
-  uint32_t c;
-  size_t size = jz_utf8_decode(s, &c);
-  bool ok = size > 1 ? jz_utf8_is_letter(c) || (!first && jz_utf8_is_mark(c))
-          : first    ? jz_is_ident_start(*s)
-                     : jz_is_ident_char(*s);
-  return ok ? size : 0;
-}
-
 static inline jz_token
 jz_token_make(jz_token_kind kind)
 {
@@ -191,18 +179,6 @@ jz_lexer_skip(jz_lexer* lexer, bool (*pred)(char c))
       break;
     }
     jz_lexer_advance(lexer);
-  }
-}
-
-static inline void
-jz_lexer_skip_ident(jz_lexer* lexer)
-{
-  size_t size = jz_match_ident_char(jz_lexer_cursor(lexer), true);
-  while (size) {
-    for (size_t i = 0; i < size; ++i) {
-      jz_lexer_advance(lexer);
-    }
-    size = jz_match_ident_char(jz_lexer_cursor(lexer), false);
   }
 }
 
@@ -375,8 +351,8 @@ jz_lexer_scan(jz_lexer* lexer)
     return jz_token_make(JZ_TOKEN_EOF);
   }
 
-  if (jz_match_ident_char(cur, true)) {
-    jz_lexer_skip_ident(lexer);
+  if (jz_is_ident_start(*cur)) {
+    jz_lexer_skip(lexer, jz_is_ident_char);
     size_t length = jz_lexer_cursor(lexer) - cur;
     jz_token_keyword keyword = jz_match_keyword(cur, length);
     if (keyword != JZ_TOKEN_KEYWORD_INVALID) {
@@ -415,7 +391,16 @@ jz_lexer_scan(jz_lexer* lexer)
     return jz_lexer_string(lexer);
   }
 
-  jz_lexer_error(lexer, "Unexpected character");
+  /* Only strings and comments can have characters that aren't ASCII */
+  char message[96] = "Unexpected character";
+  uint32_t c;
+  size_t size = jz_utf8_decode(cur, &c);
+  if (size > 1) {
+    snprintf(message, sizeof(message),
+             "Unexpected character `%.*s`, names can only have ASCII letters",
+             (int)size, cur);
+  }
+  jz_lexer_error(lexer, message);
   return jz_token_make(JZ_TOKEN_INVALID);
 }
 
