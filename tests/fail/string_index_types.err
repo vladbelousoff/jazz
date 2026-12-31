@@ -1,0 +1,6 @@
+Error at 2:14: A string index must be int, not string
+Error at 3:14: The value of `b` must be int, not string
+Error at 4:9: The type `T` of `length` is not known here, add it like in `length<...>(...)`
+Error at 5:24: The argument `items` must be [string], not string
+Error at 6:9: Expected 1 argument, not 2
+Error at 7:11: int can't be indexed

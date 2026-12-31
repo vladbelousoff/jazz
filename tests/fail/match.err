@@ -16,20 +16,21 @@ Error at 30:1: `match` doesn't handle `Heal`, `Died`
 Error at 31:1: `match` doesn't handle `null`
 Error at 32:1: `match` doesn't handle `Heal`, `Died`, `null`
 Error at 33:15: `Hit` has 2 values, not 1
-Error at 33:28: `Heal` has 1 value, not 0
-Error at 33:39: `Died` has no values, remove the `()`
-Error at 34:26: `Died` is already handled
-Error at 35:26: Nothing can come after `else`
-Error at 36:56: `else` is never reached
+Error at 33:29: `Heal` has 1 value, not 0
+Error at 33:41: `Died` has no values, remove the `()`
+Error at 34:27: `Died` is already handled
+Error at 35:24: Nothing can come after `_`
+Error at 36:59: `_` is never reached
 Error at 37:15: The enum `Event` has no member `Gone`
-Error at 37:29: Event is never null
-Error at 37:40: `else` has no values
+Error at 37:30: Event is never null
+Error at 37:42: `_` has no values
 Error at 38:22: `x` is already declared in this block
 Error at 39:42: The new value of `amount` must be int, not string
-Error at 40:52: Unknown name `amount`
-Error at 42:42: Arms must have the same type, not int and string
+Error at 40:50: Unknown name `amount`
+Error at 42:39: Arms must have the same type, not int and string
 Error at 43:31: The expression has no value
 Error at 44:9: `match` doesn't handle `Hit`, `Heal`, `Died`
 Error at 45:9: The type of null is not known here, add one like in `let l: ?int`
 Error at 52:1: `missing` must return a value on every path
 Error at 61:1: `stuck` must return a value on every path
+Error at 63:15: `null` has no values

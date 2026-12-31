@@ -4,7 +4,8 @@ execute_process(
   COMMAND ${JAZZ} ${OPTION} ${SCRIPT}
   OUTPUT_VARIABLE output
   ERROR_VARIABLE errors
-  RESULT_VARIABLE result)
+  RESULT_VARIABLE result
+  ENCODING UTF8)
 
 string(REGEX REPLACE "\\.jz$" "" base "${SCRIPT}")
 

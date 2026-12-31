@@ -9,9 +9,11 @@ jazz_embedded_library(const char* path)
 {
   static const char files[] = {@files_bytes@0};
   static const char json[] = {@json_bytes@0};
+  static const char process[] = {@process_bytes@0};
   static const char syntax[] = {@syntax_bytes@0};
-  return strcmp(path, "files.jz") == 0  ? files
-       : strcmp(path, "json.jz") == 0   ? json
-       : strcmp(path, "syntax.jz") == 0 ? syntax
-                                        : NULL;
+  return strcmp(path, "files.jz") == 0   ? files
+       : strcmp(path, "json.jz") == 0    ? json
+       : strcmp(path, "process.jz") == 0 ? process
+       : strcmp(path, "syntax.jz") == 0  ? syntax
+                                         : NULL;
 }

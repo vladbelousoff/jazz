@@ -662,6 +662,18 @@ next:
     A = jz_value_borrow(array->items[index]);
     NEXT;
   }
+  OP(GET_CHAR) {
+    int32_t index = C.i32;
+    if (index < 0 || (size_t)index >= jz_string_count(B)) {
+      goto out_of_string;
+    }
+    jz_value character;
+    if (!jz_string_char(B, (size_t)index, &character)) {
+      OUT_OF_MEMORY;
+    }
+    A = character;
+    NEXT;
+  }
   OP(GET_KEY) {
     const jz_value* value = jz_dict_get(B, C);
     A = value ? jz_value_copy(*value) : (jz_value){.tag = JZ_TAG_NULL};
@@ -857,6 +869,14 @@ unset:
 out_of_range: {
   size_t count = jz_value_array(B)->count;
   jz_vm_error(vm, "The index %d is out of range, the array has %zu item%s",
+              C.i32, count, count == 1 ? "" : "s");
+  goto fail;
+}
+
+out_of_string: {
+  size_t count = jz_string_count(B);
+  jz_vm_error(vm,
+              "The index %d is out of range, the string has %zu character%s",
               C.i32, count, count == 1 ? "" : "s");
 }
 

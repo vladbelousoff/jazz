@@ -3,6 +3,7 @@
 #endif
 
 #include "jz.h"
+#include "src/jz_system.h"
 #include "src/jz_util.h"
 
 #include <stdio.h>
@@ -11,6 +12,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+
+#include <shellapi.h>
 #elif defined(__APPLE__)
 #include <mach-o/dyld.h>
 #elif defined(__linux__)
@@ -27,7 +30,7 @@ jazz_embedded_library(const char* path);
 static char*
 jazz_read_file(const char* path)
 {
-  FILE* f = fopen(path, "rb");
+  FILE* f = jz_system_open(path, "rb");
   if (!f) {
     perror(path);
     return NULL;
@@ -70,8 +73,8 @@ jazz_find_directory(const char* arg, char* buffer, size_t size)
 {
   bool ok = false;
 #ifdef _WIN32
-  DWORD length = GetModuleFileNameA(NULL, buffer, (DWORD)size);
-  ok = length > 0 && length < size;
+  DWORD written = GetModuleFileNameA(NULL, buffer, (DWORD)size);
+  ok = written > 0 && written < size;
 #elif defined(__APPLE__)
   uint32_t capacity = (uint32_t)size;
   ok = _NSGetExecutablePath(buffer, &capacity) == 0;
@@ -122,9 +125,38 @@ jazz_load(jz_source* source, const char* path, void* user)
   return jz_source_read(source, path);
 }
 
+/* What follows the script on the command line */
+typedef struct
+{
+  char** items;
+  int count;
+} jazz_args;
+
+static bool
+jazz_get_args(jz_vm* vm,
+              const jz_value* args,
+              size_t arg_count,
+              jz_value* result,
+              void* user)
+{
+  (void)vm;
+  (void)args;
+  (void)arg_count;
+  const jazz_args* script_args = user;
+  bool ok = jz_new_array(result);
+  for (int i = 0; ok && i < script_args->count; ++i) {
+    const char* text = script_args->items[i];
+    jz_value arg;
+    ok = jz_new_string(text, strlen(text), &arg)
+      && jz_array_push(result, arg);
+  }
+  return ok;
+}
+
 static bool
 jazz_run(const char* input,
          char* directory,
+         jazz_args* args,
          bool (*run)(jz_vm* vm, const char* input))
 {
   jz_vm* vm = jz_vm_new();
@@ -134,55 +166,112 @@ jazz_run(const char* input,
   }
 
   jz_vm_set_loader(vm, jazz_load, directory);
-  bool ok = run(vm, input);
+  bool ok = jz_vm_register(vm, "process.args", jazz_get_args, args)
+         && run(vm, input);
   jz_vm_free(vm);
+  return ok;
+}
+
+#ifdef _WIN32
+/*
+ * The arguments of main use the code page of the system, which can't have all
+ * characters. Returns UTF-8 in a single block of memory, or NULL.
+ */
+static char**
+jazz_read_args(int* count)
+{
+  wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), count);
+  if (!wide) {
+    return NULL;
+  }
+
+  /* One unit of UTF-16 needs up to three bytes */
+  size_t size = (size_t)*count * sizeof(char*);
+  for (int i = 0; i < *count; ++i) {
+    size += wcslen(wide[i]) * 3 + 1;
+  }
+
+  char** args = malloc(size);
+  if (args) {
+    char* text = (char*)(args + *count);
+    char* end = (char*)args + size;
+    for (int i = 0; i < *count; ++i) {
+      args[i] = text;
+      text += WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, text,
+                                  (int)(end - text), NULL, NULL);
+    }
+  }
+  LocalFree(wide);
+  return args;
+}
+#endif
+
+static bool
+jazz_main(int argc, char* argv[])
+{
+  bool (*run)(jz_vm*, const char*) = jz_vm_exec;
+  bool dump_ast = false;
+  const char* path = NULL;
+  bool valid = true;
+  jazz_args args = {0};
+
+  /* The script gets everything after its path, also options */
+  for (int i = 1; i < argc && !path; ++i) {
+    if (strcmp(argv[i], "--ast") == 0) {
+      dump_ast = true;
+    } else if (strcmp(argv[i], "--bytecode") == 0) {
+      run = jz_vm_dump_bytecode;
+    } else if (argv[i][0] == '-') {
+      valid = false;
+    } else {
+      path = argv[i];
+      args = (jazz_args){argv + i + 1, argc - i - 1};
+    }
+  }
+
+  if (!valid || !path) {
+    fprintf(stderr, "Usage: %s [--ast | --bytecode] <file> [<argument>...]\n",
+            jz_path_basename(argv[0]));
+    return false;
+  }
+
+  char directory[JAZZ_PATH_MAX];
+  if (!jazz_find_directory(argv[0], directory, sizeof(directory))) {
+    fprintf(stderr, "The path of %s is too long\n", argv[0]);
+    return false;
+  }
+
+  char* input = jazz_read_file(path);
+  if (!input) {
+    return false;
+  }
+
+  bool ok = jz_init();
+  if (ok) {
+    ok = dump_ast ? jz_dump_ast(input) : jazz_run(input, directory, &args, run);
+    jz_shutdown();
+  }
+
+  free(input);
+
   return ok;
 }
 
 int
 main(int argc, char* argv[])
 {
-  bool (*run)(jz_vm*, const char*) = jz_vm_exec;
-  bool dump_ast = false;
-  const char* path = NULL;
-  bool valid = true;
-
-  for (int i = 1; i < argc; ++i) {
-    if (strcmp(argv[i], "--ast") == 0) {
-      dump_ast = true;
-    } else if (strcmp(argv[i], "--bytecode") == 0) {
-      run = jz_vm_dump_bytecode;
-    } else if (argv[i][0] == '-' || path) {
-      valid = false;
-    } else {
-      path = argv[i];
-    }
-  }
-
-  if (!valid || !path) {
-    fprintf(stderr, "Usage: %s [--ast | --bytecode] <file>\n",
-            jz_path_basename(argv[0]));
+#ifdef _WIN32
+  argv = jazz_read_args(&argc);
+  if (!argv) {
+    fprintf(stderr, "Can't read the arguments\n");
     return 1;
   }
+#endif
 
-  char directory[JAZZ_PATH_MAX];
-  if (!jazz_find_directory(argv[0], directory, sizeof(directory))) {
-    fprintf(stderr, "The path of %s is too long\n", argv[0]);
-    return 1;
-  }
+  bool ok = jazz_main(argc, argv);
 
-  char* input = jazz_read_file(path);
-  if (!input) {
-    return 1;
-  }
-
-  bool ok = jz_init();
-  if (ok) {
-    ok = dump_ast ? jz_dump_ast(input) : jazz_run(input, directory, run);
-    jz_shutdown();
-  }
-
-  free(input);
-
+#ifdef _WIN32
+  free(argv);
+#endif
   return !ok;
 }

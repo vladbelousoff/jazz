@@ -1,0 +1,9 @@
+package process;
+
+// What follows the script: `jazz script.jz one two` gives ["one", "two"].
+// In a game this is empty, unless the game provides some
+export external args() -> [string];
+
+// Like `print` and `println`, but for errors, which go to stderr
+export external eprint<T>(value: T);
+export external eprintln<T>(value: T);

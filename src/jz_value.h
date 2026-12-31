@@ -46,6 +46,9 @@ typedef struct
   size_t length;
   size_t capacity;
   uint32_t hash; /* Zero until it is needed */
+  size_t char_count; /* The same */
+  size_t char_index; /* The character that was read last, and where it starts */
+  size_t char_offset;
   char data[];
 } jz_string_object;
 
@@ -325,6 +328,17 @@ jz_string_concat(jz_value a, jz_value b, jz_value* out);
  */
 bool
 jz_string_append(jz_value* string, jz_value other);
+
+/* In characters, not in bytes */
+size_t
+jz_string_count(jz_value string);
+
+/*
+ * Makes a string with one character. The index must be in range. This is fast
+ * for ASCII, and for characters that are close to the last one.
+ */
+bool
+jz_string_char(jz_value string, size_t index, jz_value* out);
 
 bool
 jz_array_new(size_t capacity, jz_value* out);

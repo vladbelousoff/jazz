@@ -1,0 +1,7 @@
+// `else` was replaced by `_`
+enum State {
+  Alive,
+  Dead,
+}
+
+let label = match State.Dead { Alive => "alive", else => "dead" };

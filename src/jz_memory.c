@@ -19,7 +19,7 @@ typedef union
     size_t line;
     size_t size;
   };
-  max_align_t align;
+  jz_max_align align;
 } jz_memory_header;
 
 /* Shared by all threads */

@@ -1,6 +1,7 @@
 #include "jz_arena.h"
 
 #include "jz_memory.h"
+#include "jz_util.h"
 
 #include <stdint.h>
 
@@ -11,13 +12,13 @@ struct jz_arena_chunk
   jz_arena_chunk* prev;
   size_t used;
   size_t capacity;
-  max_align_t data[];
+  jz_max_align data[];
 };
 
 void*
 jz_arena_alloc(jz_arena* arena, size_t size)
 {
-  const size_t align = _Alignof(max_align_t);
+  const size_t align = _Alignof(jz_max_align);
   if (size > SIZE_MAX - sizeof(jz_arena_chunk) - align) {
     return NULL;
   }

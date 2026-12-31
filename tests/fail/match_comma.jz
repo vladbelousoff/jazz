@@ -1,0 +1,10 @@
+// Commas separate the arms, also when they are blocks
+enum State {
+  Alive,
+  Dead,
+}
+
+match State.Dead {
+  Alive => {}
+  Dead => {}
+}

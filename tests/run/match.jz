@@ -45,16 +45,16 @@ apply(player: Player, event: Event) -> Player {
         return Player { ..player, hp: player.hp - amount * 2, last: event };
       }
       return Player { ..player, hp: player.hp - amount };
-    }
+    },
     Heal(amount) => {
       return Player { ..player, hp: player.hp + amount };
-    }
+    },
     Say(_) => {
       return player;
-    }
+    },
     Died => {
       return Player { ..player, hp: 0 };
-    }
+    },
   }
 }
 
@@ -71,7 +71,7 @@ describe(event: Event) -> string {
   let text = match event {
     Say(text) => text + "!",
     Hit(amount, _) => "hit " + amount.toString(),
-    else => "other",
+    _ => "other",
   };
   return text;
 }
@@ -83,16 +83,16 @@ println(describe(Event.Died));
 
 let running = match State.Running { Idle => false, Running => true };
 println(running);
-println(1 + match hit { Hit(amount, _) => amount, else => 0 } * 2);
+println(1 + match hit { Hit(amount, _) => amount, _ => 0 } * 2);
 println(json.encode(match State.Idle { Idle => "idle", Running => "running" }));
-if match hit { Hit(_, critical) => critical, else => false } {
+if match hit { Hit(_, critical) => critical, _ => false } {
   println("critical");
 }
 
 // The types of the arms are joined
-let maybe = match hit { Hit(amount, _) => amount, else => null };
+let maybe = match hit { Hit(amount, _) => amount, _ => null };
 println(maybe ?? -1);
-let many = match hit { Died => [], else => [1, 2] };
+let many = match hit { Died => [], _ => [1, 2] };
 println(many);
 
 // Optionals
@@ -101,7 +101,7 @@ lookup(name: string) -> int {
   return match events[name] {
     null => -1,
     Heal(amount) => amount,
-    else => 0,
+    _ => 0,
   };
 }
 
@@ -110,8 +110,8 @@ println(lookup("b"));
 println(lookup("c"));
 let nothing: ?State = null;
 match nothing {
-  Idle => { println("idle"); }
-  else => { println("nothing or running"); }
+  Idle => { println("idle"); },
+  _ => { println("nothing or running"); },
 }
 
 // Recursive values, where the calls in the arms are tail calls
@@ -142,13 +142,13 @@ steps(events: [Event]) -> string {
           continue;
         }
         log += text;
-      }
+      },
       Heal(amount) => {
         let twice = amount * 2;
         log += twice.toString();
-      }
-      Hit(_, _) => {}
-      Died => { break; }
+      },
+      Hit(_, _) => {},
+      Died => { break; },
     }
     log += ".";
   }
@@ -168,8 +168,8 @@ forever() -> int {
   let state = State.Idle;
   while true {
     match state {
-      Idle => { state = State.Running; }
-      Running => { return 7; }
+      Idle => { state = State.Running; },
+      Running => { return 7; },
     }
   }
 }
@@ -179,14 +179,14 @@ println(forever());
 // The new value of a variable can use the old one
 let total = 1;
 let step = Event.Heal(4);
-total = match step { Heal(amount) => total + amount, else => total };
+total = match step { Heal(amount) => total + amount, _ => total };
 println(total);
 grow(n: int) -> int {
-  n = match step { Heal(amount) => amount + n * n, else => n };
+  n = match step { Heal(amount) => amount + n * n, _ => n };
   return n;
 }
 println(grow(3));
-step = match step { Heal(amount) => Event.Heal(amount + 1), else => step };
+step = match step { Heal(amount) => Event.Heal(amount + 1), _ => step };
 println(step);
 
 // Matches inside each other, and closures that use the values
@@ -195,9 +195,9 @@ nested(first: ?Event, second: Event) -> string {
     null => "none",
     Say(text) => match second {
       Say(other) => text + other,
-      else => text,
+      _ => text,
     },
-    else => match second { Say(text) => text, else => "?" },
+    _ => match second { Say(text) => text, _ => "?" },
   };
 }
 
@@ -209,13 +209,13 @@ println(nested(hit, Event.Say("c")));
 adder(event: Event) -> (int) -> int {
   return match event {
     Heal(amount) => (n: int) => n + amount,
-    else => (n: int) => n,
+    _ => (n: int) => n,
   };
 }
 
 println(adder(Event.Heal(5))(1));
 println(adder(hit)(1));
-let pick = (event: Event) => match event { Say(text) => text, else => "" };
+let pick = (event: Event) => match event { Say(text) => text, _ => "" };
 println(pick(Event.Say("closure")));
 
 // An enum can refer to types that are declared later
@@ -230,7 +230,7 @@ struct Point { x: float, y: float }
 area(shape: Shape) -> float {
   return match shape {
     Circle(_, radius) => 3.0 * radius * radius,
-    Path(_, next) => match next { null => 0.0, else => 1.0 },
+    Path(_, next) => match next { null => 0.0, _ => 1.0 },
     Lazy(make) => area(make()),
   };
 }

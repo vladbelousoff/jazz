@@ -18,7 +18,7 @@ failed
 files.Result.Ok
 files.Result.Ok
 {"Ok":{"entries":[]}}
-{"Ok":{"entries":[{"name":"B","isDirectory":false},{"name":"a","isDirectory":true},{"name":"b","isDirectory":false},{"name":"é","isDirectory":false}]}}
+{"Ok":{"entries":[{"name":"C","isDirectory":false},{"name":"a","isDirectory":true},{"name":"b","isDirectory":false},{"name":"é","isDirectory":false}]}}
 {"Failed":{"message":"Can't create files_tmp/b: File exists"}}
 not empty
 files.Result.Ok

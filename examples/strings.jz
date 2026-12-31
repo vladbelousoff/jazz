@@ -12,6 +12,10 @@ println("{} at {}".format(name, [1.5, 2.0])); // Ada at [1.5,2.0]
 // Double the braces that should stay
 println("{{{}}}".format(name)); // {Ada}
 
+// Single characters. The length counts them too, not bytes
+println(length(name)); // 3
+println(name[0]); // A
+
 // Special characters start with a backslash
 println("Two\nlines");
 println("A\ttab"); // \r works too

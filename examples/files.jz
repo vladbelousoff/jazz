@@ -6,16 +6,16 @@ let path = "scores.txt";
 
 // This replaces the file if there is one
 match files.write(path, "Ada: 10\n") {
-  Ok => { println("saved"); }
-  Failed(message) => { println(message); }
+  Ok => { println("saved"); },
+  Failed(message) => { println(message); },
 }
 
 // This keeps what is there. You can ignore the result
 files.append(path, "Bob: 7\n");
 
 match files.read(path) {
-  Ok(text) => { print(text); }
-  Failed(message) => { println(message); }
+  Ok(text) => { print(text); },
+  Failed(message) => { println(message); },
 }
 
 // Problems don't stop the script
@@ -42,7 +42,7 @@ match files.list("saves") {
         files.remove("saves/" + entry.name);
       }
     }
-  }
-  Failed(message) => { println(message); }
+  },
+  Failed(message) => { println(message); },
 }
 files.remove("saves"); // Only works when it is empty

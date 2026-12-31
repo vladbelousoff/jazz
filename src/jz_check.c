@@ -259,6 +259,8 @@ typedef struct
   jz_symbol* builtins;
   const jz_hir_function* to_string;
   const jz_hir_function* format;
+  const jz_hir_function* array_length;
+  const jz_hir_function* string_length;
   jz_pending_body* bodies;
   jz_pending_body** last_body;
   jz_struct_decl** last_struct;
@@ -1829,6 +1831,12 @@ jz_check_index(jz_checker* checker, const jz_ast_node* node)
       return jz_expr_error(checker, token);
     }
     type = object->type->element;
+  } else if (object->type->kind == JZ_TYPE_STRING) {
+    if (!jz_check_assignable(checker, token, index->type, &jz_type_int,
+                             "A string index")) {
+      return jz_expr_error(checker, token);
+    }
+    type = &jz_type_string;
   } else if (object->type->kind == JZ_TYPE_DICT) {
     if (!jz_check_assignable(checker, token, index->type,
                              object->type->dict.key, "The key")) {
@@ -2656,6 +2664,13 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
 
   bool ok = jz_check_args(checker, node, token, function, count, args,
                           self ? 1 : 0);
+  if (ok && function && function == checker->array_length
+      && !node->call.type_args
+      && args[0].value->type->kind == JZ_TYPE_STRING) {
+    function = checker->string_length;
+    type = function->type;
+    generic = NULL;
+  }
   if (generic) {
     function = ok ? jz_check_generic_call(checker, node, token, generic, args)
                   : NULL;
@@ -3818,7 +3833,7 @@ typedef struct
 {
   const jz_enum_info* info; /* NULL when the subject has an error */
   bool is_optional;
-  bool has_else;
+  bool has_wildcard;
   bool has_null;
   bool* has_member;
 } jz_handled;
@@ -3840,7 +3855,7 @@ jz_check_all_handled(jz_checker* checker,
                      const jz_token* token,
                      const jz_handled* handled)
 {
-  if (!handled->info || handled->has_else || jz_is_all_handled(handled)) {
+  if (!handled->info || handled->has_wildcard || jz_is_all_handled(handled)) {
     return;
   }
 
@@ -3867,26 +3882,25 @@ jz_check_pattern(jz_checker* checker,
                  jz_handled* handled,
                  jz_match_arm* arm)
 {
-  bool is_else = token->kind == JZ_TOKEN_KEYWORD
-              && token->keyword == JZ_TOKEN_KEYWORD_ELSE;
-  bool is_null = token->kind == JZ_TOKEN_KEYWORD && !is_else;
-  arm->kind = is_else ? JZ_PATTERN_ELSE
-            : is_null ? JZ_PATTERN_NULL
-                      : JZ_PATTERN_MEMBER;
+  bool is_null = token->kind == JZ_TOKEN_KEYWORD;
+  bool is_wildcard = !is_null && token->ident.id == jz_id_of("_");
+  arm->kind = is_wildcard ? JZ_PATTERN_WILDCARD
+            : is_null     ? JZ_PATTERN_NULL
+                          : JZ_PATTERN_MEMBER;
   if (!handled->info) {
     return NULL;
   }
 
-  if (handled->has_else) {
-    jz_check_error(checker, token, "Nothing can come after `else`");
+  if (handled->has_wildcard) {
+    jz_check_error(checker, token, "Nothing can come after `_`");
     return NULL;
   }
 
-  if (is_else) {
+  if (is_wildcard) {
     if (jz_is_all_handled(handled)) {
-      jz_check_error(checker, token, "`else` is never reached");
+      jz_check_error(checker, token, "`_` is never reached");
     }
-    handled->has_else = true;
+    handled->has_wildcard = true;
     return NULL;
   }
 
@@ -3949,10 +3963,10 @@ jz_check_pattern_values(jz_checker* checker,
     }
   }
 
-  if (token->kind == JZ_TOKEN_KEYWORD) {
+  if (arm->kind != JZ_PATTERN_MEMBER) {
     if (values) {
       jz_check_error(checker, token, "`%s` has no values",
-                     jz_token_keyword_spelling(token->keyword));
+                     arm->kind == JZ_PATTERN_NULL ? "null" : "_");
     }
   } else if (member) {
     if (expected == 0 && values) {
@@ -4013,7 +4027,7 @@ jz_check_match(jz_checker* checker, const jz_ast_node* node)
     jz_check_pattern_values(checker, pattern, member, arm);
     checker->state = state;
     if (arm->kind == JZ_PATTERN_MEMBER
-        || (arm->kind == JZ_PATTERN_ELSE && handled.has_null)) {
+        || (arm->kind == JZ_PATTERN_WILDCARD && handled.has_null)) {
       jz_check_remember(checker, &checker->state, match->subject);
     }
     if (is_statement) {
@@ -4026,7 +4040,7 @@ jz_check_match(jz_checker* checker, const jz_ast_node* node)
   }
 
   bool misses_null =
-    handled.is_optional && !handled.has_null && !handled.has_else;
+    handled.is_optional && !handled.has_null && !handled.has_wildcard;
   checker->state = match->arm_count > 0 && !misses_null ? after : state;
   jz_check_all_handled(checker, jz_node_token(node), &handled);
   match->next = checker->matches;
@@ -4985,8 +4999,20 @@ jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
       jz_check_declare_builtin(checker, token, &builtins[i], params);
     symbols[i].name = jz_id_of(symbols[i].function->name);
     symbols[i].next = i + 1 < count ? &symbols[i + 1] : NULL;
+    if (symbols[i].name == jz_id_of("length")) {
+      checker->array_length = symbols[i].function;
+    }
   }
   checker->builtins = symbols;
+
+  /* `length` takes strings too, which no type parameter can express */
+  const jz_builtin string_length = {
+    .host_name = ".length",
+    .params = {{"items", &jz_type_string}},
+    .result = &jz_type_int,
+  };
+  checker->string_length =
+    jz_check_declare_builtin(checker, token, &string_length, params);
 
   const jz_builtin to_string = {
     .host_name = ".toString",

@@ -798,9 +798,11 @@ jz_compile_access(jz_compiler* compiler, const jz_expr* expr, int dest)
         return;
       }
     }
+    jz_opcode op = is_dict                             ? JZ_OP_GET_KEY
+                 : object.type->kind == JZ_TYPE_STRING ? JZ_OP_GET_CHAR
+                                                       : JZ_OP_GET_ITEM;
     jz_operand index = jz_compile_operand(compiler, expr->index.index);
-    jz_emit_abc(compiler, expr->line, is_dict ? JZ_OP_GET_KEY : JZ_OP_GET_ITEM,
-                dest, object.reg, index.reg);
+    jz_emit_abc(compiler, expr->line, op, dest, object.reg, index.reg);
     jz_finish_operand(compiler, expr->line, index);
     jz_finish_operand(compiler, expr->line, object);
   }
@@ -1165,7 +1167,7 @@ jz_compile_arm(jz_compiler* compiler,
   jz_region parent;
   compiler->region = jz_enter_region(compiler, &parent);
 
-  if (arm->kind == JZ_PATTERN_ELSE) {
+  if (arm->kind == JZ_PATTERN_WILDCARD) {
     jz_emit_clear(compiler, arm->line, match->subject->type, top - 1);
   } else if (arm->member && arm->member->value_count > 0) {
     jz_emit_abc(compiler, arm->line, JZ_OP_UNPACK, top - 1, 0, 0);
@@ -1200,11 +1202,11 @@ jz_pattern_index(const jz_enum_info* info, const jz_match_arm* arm)
 }
 
 static bool
-jz_needs_else(const jz_match* match, const jz_enum_info* info, size_t index)
+jz_needs_wildcard(const jz_match* match, const jz_enum_info* info, size_t index)
 {
   for (size_t i = 0; i < match->arm_count; ++i) {
     const jz_match_arm* arm = &match->arms[i];
-    if (arm->kind != JZ_PATTERN_ELSE
+    if (arm->kind != JZ_PATTERN_WILDCARD
         && jz_pattern_index(info, arm) == index) {
       return false;
     }
@@ -1236,11 +1238,11 @@ jz_compile_match(jz_compiler* compiler, const jz_match* match, int dest)
   jz_jumps end = {0};
   for (size_t i = 0; i < match->arm_count; ++i) {
     const jz_match_arm* arm = &match->arms[i];
-    if (arm->kind != JZ_PATTERN_ELSE) {
+    if (arm->kind != JZ_PATTERN_WILDCARD) {
       jz_patch_jump(compiler, table + jz_pattern_index(info, arm));
     }
-    for (size_t j = 0; arm->kind == JZ_PATTERN_ELSE && j < count; ++j) {
-      if (jz_needs_else(match, info, j)) {
+    for (size_t j = 0; arm->kind == JZ_PATTERN_WILDCARD && j < count; ++j) {
+      if (jz_needs_wildcard(match, info, j)) {
         jz_patch_jump(compiler, table + j);
       }
     }

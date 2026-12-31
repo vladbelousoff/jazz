@@ -65,6 +65,7 @@ there** if you move `jazz` somewhere else.
 | --- | --- |
 | [`import files;`](lib/files.jz) | [Text files and directories](examples/files.jz) |
 | [`import json;`](lib/json.jz) | Any value as JSON |
+| [`import process;`](lib/process.jz) | [The arguments of the script, and printing to stderr](examples/arguments.jz) |
 | [`import syntax;`](lib/syntax.jz) | The tokens and the syntax tree of Jazz code, [for your own tools](examples/parsing.jz) |
 
 Visual Studio puts the program in `build/Debug` instead.
@@ -72,6 +73,7 @@ Visual Studio puts the program in `build/Debug` instead.
 | Command | What it does |
 | --- | --- |
 | `jazz file.jz` | Runs a script |
+| `jazz file.jz one two` | Runs it with arguments. Everything after the script belongs to it |
 | `jazz --ast file.jz` | Prints the syntax tree as JSON |
 | `jazz --bytecode file.jz` | Prints the compiled instructions |
 
@@ -109,7 +111,7 @@ main()
 }
 ```
 
-**3. Ship `json.jz` and `syntax.jz`** if your scripts import them. Copy them from
+**3. Ship `json.jz`, `process.jz` and `syntax.jz`** if your scripts import them. Copy them from
 [lib](lib) to the working directory of your game, or
 [load them](docs/embedding.md#imports) from anywhere else. Add `files.jz` only if
 [scripts may use the disk](docs/embedding.md#files).

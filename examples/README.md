@@ -10,7 +10,7 @@ bottom.** Most only show syntax and print nothing, so open them in an editor.
 | [hello.jz](hello.jz) | Printing text |
 | [variables.jz](variables.jz) | `let`, and changing a variable |
 | [operators.jz](operators.jz) | Math, comparisons and `cast` |
-| [strings.jz](strings.jz) | Joining, `format`, and special characters like `\n` |
+| [strings.jz](strings.jz) | Joining, `format`, single characters, and special ones like `\n` |
 | [control_flow.jz](control_flow.jz) | `if`, `for` and `while` |
 | [functions.jz](functions.jz) | Functions, named arguments and closures |
 
@@ -37,6 +37,7 @@ bottom.** Most only show syntax and print nothing, so open them in an editor.
 | Example | What you learn |
 | --- | --- |
 | [files.jz](files.jz) | Reading and writing files, and listing directories, with `import files;` |
+| [arguments.jz](arguments.jz) | What follows the script on the command line, and `stderr`, with `import process;` |
 | [parsing.jz](parsing.jz) | Tokens and syntax trees of Jazz code, with `import syntax;` |
 
 ## 5. Working with the game

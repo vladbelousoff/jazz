@@ -1,0 +1,3 @@
+let text = "é!";
+println(text[1]);
+println(text[2]);

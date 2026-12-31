@@ -91,6 +91,7 @@
   X(TAKE_FIELD, GET_FIELD) /* R[A] = R[B].fields[C], moves */                  \
   X(GET_ITEM, ABC)                                                             \
   X(BORROW_ITEM, ABC)                                                          \
+  X(GET_CHAR, ABC) /* For strings */                                           \
   X(GET_KEY, ABC) /* R[A] = R[B][R[C]] or null, for dictionaries */            \
   X(GET_CONST_KEY, ABK)                                                        \
   X(NEW_STRUCT, STRUCT)  /* R[A] = a struct of type Bx without its fields */   \

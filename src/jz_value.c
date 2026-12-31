@@ -2,6 +2,7 @@
 
 #include "jz_bytecode.h"
 #include "jz_memory.h"
+#include "jz_utf8.h"
 #include "jz_value_json.h"
 
 #include <stdarg.h>
@@ -207,6 +208,9 @@ jz_string_new(size_t length, jz_value* out)
     string->length = length;
     string->capacity = length;
     string->hash = 0;
+    string->char_count = 0;
+    string->char_index = 0;
+    string->char_offset = 0;
     string->data[length] = 0;
   }
 
@@ -270,6 +274,7 @@ jz_string_extend(jz_value* value, const char* text, size_t text_length)
   memcpy(string->data + string->length, text, text_length);
   string->length = length;
   string->hash = 0;
+  string->char_count = 0;
   string->data[length] = 0;
   return true;
 }
@@ -289,6 +294,60 @@ jz_string_append(jz_value* value, jz_value other)
 
   const jz_string_object* tail = jz_value_string(other);
   return jz_string_extend(value, tail->data, tail->length);
+}
+
+/* Where the next character starts. Also stops at the end of invalid UTF-8 */
+static size_t
+jz_string_next(const jz_string_object* string, size_t offset)
+{
+  do {
+    ++offset;
+  } while (offset < string->length
+           && jz_utf8_is_continuation(string->data[offset]));
+  return offset;
+}
+
+size_t
+jz_string_count(jz_value value)
+{
+  jz_string_object* string = jz_value_string(value);
+  if (string->char_count == 0) {
+    for (size_t i = 0; i < string->length; ++i) {
+      string->char_count +=
+        i == 0 || !jz_utf8_is_continuation(string->data[i]);
+    }
+  }
+
+  return string->char_count;
+}
+
+bool
+jz_string_char(jz_value value, size_t index, jz_value* out)
+{
+  jz_string_object* string = jz_value_string(value);
+  if (jz_string_count(value) == string->length) {
+    return jz_new_string(string->data + index, 1, out);
+  }
+
+  size_t at = string->char_index;
+  size_t offset = string->char_offset;
+  if (index < at / 2) {
+    at = 0;
+    offset = 0;
+  }
+  for (; at < index; ++at) {
+    offset = jz_string_next(string, offset);
+  }
+  for (; at > index; --at) {
+    do {
+      --offset;
+    } while (offset > 0 && jz_utf8_is_continuation(string->data[offset]));
+  }
+
+  string->char_index = at;
+  string->char_offset = offset;
+  return jz_new_string(string->data + offset,
+                       jz_string_next(string, offset) - offset, out);
 }
 
 static bool

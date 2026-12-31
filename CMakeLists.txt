@@ -23,6 +23,11 @@ FetchContent_Declare(yyjson
   URL_HASH SHA256=34e0f62a2bc11ab20d601e8ca1cc2b2079503aa45119a19133d89d19b94a0fae)
 FetchContent_MakeAvailable(yyjson)
 
+# The sources are UTF-8, which only MSVC has to be told
+if(MSVC)
+  add_compile_options($<$<COMPILE_LANGUAGE:C>:/utf-8>)
+endif()
+
 add_library(jz STATIC
   src/jz.c
   src/jz_arena.c

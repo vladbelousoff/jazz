@@ -1,0 +1,8 @@
+import process;
+
+println("to stdout");
+eprint("to ");
+eprintln("stderr");
+process.eprintln([1, 2]);
+let items: [int] = [];
+items[0];

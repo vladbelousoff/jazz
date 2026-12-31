@@ -11,7 +11,8 @@
 
 /*
  * The checker declares the builtin functions, so their arguments are right. The
- * ones of json.jz don't trust them, because the host can load another file.
+ * ones of json.jz and process.jz don't trust them, because the host can load
+ * another file.
  */
 
 static bool
@@ -40,6 +41,47 @@ jz_library_println(jz_vm* vm,
   (void)arg_count;
   (void)user;
   return jz_value_println(stdout, args[0]);
+}
+
+static bool
+jz_library_eprint(jz_vm* vm,
+                  const jz_value* args,
+                  size_t arg_count,
+                  jz_value* result,
+                  void* user)
+{
+  (void)vm;
+  (void)result;
+  (void)user;
+  return arg_count == 1 && jz_value_print(stderr, args[0]);
+}
+
+static bool
+jz_library_eprintln(jz_vm* vm,
+                    const jz_value* args,
+                    size_t arg_count,
+                    jz_value* result,
+                    void* user)
+{
+  (void)vm;
+  (void)result;
+  (void)user;
+  return arg_count == 1 && jz_value_println(stderr, args[0]);
+}
+
+/* Only the host knows the arguments, so it replaces this if it has some */
+static bool
+jz_library_args(jz_vm* vm,
+                const jz_value* args,
+                size_t arg_count,
+                jz_value* result,
+                void* user)
+{
+  (void)vm;
+  (void)args;
+  (void)arg_count;
+  (void)user;
+  return jz_new_array(result);
 }
 
 static bool
@@ -76,6 +118,7 @@ jz_library_format(jz_vm* vm,
   return jz_value_format(args[0], values, result);
 }
 
+/* For arrays and strings */
 static bool
 jz_library_length(jz_vm* vm,
                   const jz_value* args,
@@ -83,10 +126,17 @@ jz_library_length(jz_vm* vm,
                   jz_value* result,
                   void* user)
 {
-  (void)vm;
   (void)arg_count;
   (void)user;
-  *result = jz_int((int32_t)jz_value_array(args[0])->count);
+  size_t length = args[0].tag == JZ_TAG_STRING
+                  ? jz_string_count(args[0])
+                  : jz_value_array(args[0])->count;
+  if (length > INT32_MAX) {
+    jz_vm_error(vm, "The string is too long to count its characters");
+    return false;
+  }
+
+  *result = jz_int((int32_t)length);
   return true;
 }
 
@@ -383,6 +433,9 @@ jz_library_register(jz_vm* vm)
     {"files.createDirectory", jz_files_create_directory},
     {"json.encode", jz_library_encode},
     {"json.pretty", jz_library_pretty},
+    {"process.args", jz_library_args},
+    {"process.eprint", jz_library_eprint},
+    {"process.eprintln", jz_library_eprintln},
     {"syntax.tokenize", jz_syntax_tokenize},
     {"syntax.tokenizeFile", jz_syntax_tokenize_file},
     {"syntax.parse", jz_syntax_parse},

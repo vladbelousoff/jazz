@@ -43,7 +43,7 @@ println(files.createDirectory(directory));
 println(files.list(directory));
 files.write("files_tmp/b", "");
 files.write("files_tmp/é", "");
-files.write("files_tmp/B", "");
+files.write("files_tmp/C", "");
 files.createDirectory("files_tmp/a");
 println(files.list("files_tmp/"));
 println(files.createDirectory("files_tmp/b"));
@@ -52,7 +52,7 @@ println(match files.remove(directory) {
   Failed(_) => "not empty",
 });
 
-for name in ["a", "b", "B", "é"] {
+for name in ["a", "b", "C", "é"] {
   println(files.remove("files_tmp/" + name));
 }
 println(files.remove(directory));

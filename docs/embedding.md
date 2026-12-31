@@ -60,8 +60,9 @@ In C++, the compiler can compute ids of constants, so they cost nothing at runti
 ## Imports
 
 `import game.math;` asks for `game/math.jz`. By default, Jazz reads these files
-**from the working directory**. So copy [json.jz](../lib/json.jz) and
-[syntax.jz](../lib/syntax.jz) there if your scripts use them.
+**from the working directory**. So copy [json.jz](../lib/json.jz),
+[process.jz](../lib/process.jz) and [syntax.jz](../lib/syntax.jz) there if your scripts
+use them.
 
 **To load them from somewhere else**, like the archive of your game, set a loader:
 
@@ -99,6 +100,12 @@ game can. It works on the disk, and **doesn't use the loader**.
   make it refuse `files.jz`, because a mod could bring its own copy.
 - **To limit it,** replace **all** of its functions, for example `"files.read"`, with
   your own that check the path.
+
+### Arguments and errors
+
+With [process.jz](../lib/process.jz), scripts can print to `stderr`. Its `args` is **empty
+in a game**, unless you replace `"process.args"` with your own function. You can replace
+`"process.eprint"` and `"process.eprintln"` the same way, for example to write to a log.
 
 ## C++20
 

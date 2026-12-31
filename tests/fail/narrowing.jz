@@ -93,13 +93,13 @@ closures(player: ?Player) -> () -> int {
 
 matches(value: ?json.Indent) {
   match value {
-    null => {}
-    else => {
+    null => {},
+    _ => {
       match value {
-        null => {}
-        else => {}
+        null => {},
+        _ => {},
       }
-    }
+    },
   }
 }
 

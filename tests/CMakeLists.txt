@@ -37,7 +37,7 @@ if(CMAKE_CXX_COMPILER)
 endif()
 
 # The scripts run without files of the library, these are in the program
-foreach(name files json syntax)
+foreach(name files json process syntax)
   set(file ${PROJECT_SOURCE_DIR}/lib/${name}.jz)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
   file(READ ${file} hex HEX)

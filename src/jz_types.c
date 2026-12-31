@@ -198,7 +198,7 @@ jz_type_join(jz_type_table* table,
     const jz_type* other = a->kind == JZ_TYPE_NULL ? b : a;
     if (other->kind != JZ_TYPE_VOID) {
       *out = jz_type_optional(table, other);
-      return *out;
+      return *out != NULL;
     }
     return true;
   }
@@ -213,7 +213,7 @@ jz_type_join(jz_type_table* table,
     }
     if (element) {
       *out = jz_type_optional(table, element);
-      return *out;
+      return *out != NULL;
     }
     return true;
   }
@@ -225,7 +225,7 @@ jz_type_join(jz_type_table* table,
     }
     if (element) {
       *out = jz_type_array(table, element);
-      return *out;
+      return *out != NULL;
     }
     return true;
   }
@@ -238,7 +238,7 @@ jz_type_join(jz_type_table* table,
     }
     if (value) {
       *out = jz_type_dict(table, a->dict.key, value);
-      return *out;
+      return *out != NULL;
     }
   }
 

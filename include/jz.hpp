@@ -929,26 +929,29 @@ template <class R, class... Args>
 struct signature
 {};
 
-/* These are never defined, only their return types matter */
-template <class R, bool N, class... Args>
+/*
+ * These are never defined, only their return types matter. They also take
+ * functions that are noexcept.
+ */
+template <class R, class... Args>
 signature<R, Args...>
-signature_of(R (*)(Args...) noexcept(N));
+signature_of(R (*)(Args...));
 
-template <class C, class R, bool N, class... Args>
+template <class C, class R, class... Args>
 signature<R, C&, Args...>
-signature_of(R (C::*)(Args...) noexcept(N));
+signature_of(R (C::*)(Args...));
 
-template <class C, class R, bool N, class... Args>
+template <class C, class R, class... Args>
 signature<R, C&, Args...>
-signature_of(R (C::*)(Args...) & noexcept(N));
+signature_of(R (C::*)(Args...) &);
 
-template <class C, class R, bool N, class... Args>
+template <class C, class R, class... Args>
 signature<R, const C&, Args...>
-signature_of(R (C::*)(Args...) const noexcept(N));
+signature_of(R (C::*)(Args...) const);
 
-template <class C, class R, bool N, class... Args>
+template <class C, class R, class... Args>
 signature<R, const C&, Args...>
-signature_of(R (C::*)(Args...) const& noexcept(N));
+signature_of(R (C::*)(Args...) const&);
 
 template <class C, class M>
   requires std::is_object_v<M>

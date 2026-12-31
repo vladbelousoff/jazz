@@ -26,36 +26,38 @@ let f = Event.Gone(unknown);
 let g = [event: 1];
 let h = cast<[Event: int]>([:]);
 
-match 1 { else => {} }
+match 1 { _ => {} }
 match event { Hit(_, _) => {} }
-match maybe { Hit(_, _) => {} Heal(_) => {} Died => {} }
+match maybe { Hit(_, _) => {}, Heal(_) => {}, Died => {} }
 match maybe { Hit(_, _) => {} }
-match event { Hit(_) => {} Heal => {} Died() => {} }
-match event { Died => {} Died => {} else => {} }
-match event { else => {} Died => {} }
-match event { Hit(_, _) => {} Heal(_) => {} Died => {} else => {} }
-match event { Gone(x) => {} null => {} else(x) => {} }
-match event { Hit(x, x) => {} else => {} }
-match event { Heal(amount) => { amount = "a"; } else => {} }
-match event { Heal(amount) => {} else => { println(amount); } }
+match event { Hit(_) => {}, Heal => {}, Died() => {} }
+match event { Died => {}, Died => {}, _ => {} }
+match event { _ => {}, Died => {} }
+match event { Hit(_, _) => {}, Heal(_) => {}, Died => {}, _ => {} }
+match event { Gone(x) => {}, null => {}, _(x) => {} }
+match event { Hit(x, x) => {}, _ => {} }
+match event { Heal(amount) => { amount = "a"; }, _ => {} }
+match event { Heal(amount) => {}, _ => { println(amount); } }
 
-let i = match event { Died => 1, else => "a" };
-let j = match event { Died => nothing(), else => 1 };
+let i = match event { Died => 1, _ => "a" };
+let j = match event { Died => nothing(), _ => 1 };
 let k = match event {};
-let l = match event { else => null };
+let l = match event { _ => null };
 
 missing(event: Event) -> int {
   match event {
-    Died => { return 1; }
-    else => {}
+    Died => { return 1; },
+    _ => {},
   }
 }
 
 stuck(event: Event) -> int {
   while true {
     match event {
-      Died => { break; }
-      else => {}
+      Died => { break; },
+      _ => {},
     }
   }
 }
+
+match maybe { null(x) => {}, _ => {} }

@@ -1,0 +1,5 @@
+import process;
+
+println(process.args());
+println(length(args()));
+eprint("");

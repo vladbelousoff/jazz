@@ -3,6 +3,7 @@
 #include "jz_lexer.h"
 #include "jz_list.h"
 #include "jz_log.h"
+#include "jz_system.h"
 #include "jz_util.h"
 
 #include <stdio.h>
@@ -46,7 +47,7 @@ jz_source_set(jz_source* source, const char* text, size_t length)
 bool
 jz_source_read(jz_source* source, const char* path)
 {
-  FILE* file = fopen(path, "rb");
+  FILE* file = jz_system_open(path, "rb");
   if (!file) {
     return false;
   }
@@ -129,7 +130,8 @@ jz_module_find(jz_module* module, jz_id name)
 const char*
 jz_module_library_name(jz_id name)
 {
-  static const char* const names[] = {"files", "json", "syntax"};
+  static const char* const names[] = {"files", "json", "process",
+                                      "syntax"};
   for (size_t i = 0; i < jz_countof(names); ++i) {
     if (name == jz_id_of(names[i])) {
       return names[i];

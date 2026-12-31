@@ -1118,7 +1118,8 @@ static const jz_grammar_rule jz_grammar[] = {
       {
         .item_kind = JZ_GRAMMAR_ITEM_RULE,
         .rule = JZ_RULE_BLOCK_ARM,
-        .repeat = JZ_GRAMMAR_REPEAT_0_OR_MORE,
+        .repeat = JZ_GRAMMAR_REPEAT_SEPARATED,
+        .separator = JZ_TOKEN_PUNCT_COMMA,
       },
       {
         .item_kind = JZ_GRAMMAR_ITEM_TOKEN,
@@ -1409,10 +1410,6 @@ static const jz_grammar_rule jz_grammar[] = {
           {
             .token_kind = JZ_TOKEN_KEYWORD,
             .keyword = JZ_TOKEN_KEYWORD_NULL,
-          },
-          {
-            .token_kind = JZ_TOKEN_KEYWORD,
-            .keyword = JZ_TOKEN_KEYWORD_ELSE,
           },
           {JZ_TOKEN_INVALID},
         },

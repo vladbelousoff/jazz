@@ -177,9 +177,9 @@ println(greet(null)());
 // Matching
 damage(event: ?Event, bonus: ?int) -> int {
   match event {
-    null => { return 0; }
-    Hit(amount) => { bonus = amount + (bonus ?? 0); }
-    Died => { bonus = 1000; }
+    null => { return 0; },
+    Hit(amount) => { bonus = amount + (bonus ?? 0); },
+    Died => { bonus = 1000; },
   }
   return bonus + match event { Hit(amount) => amount, Died => 1 };
 }
@@ -190,7 +190,7 @@ println(damage(Event.Died, null));
 describe(event: ?Event) -> string {
   return match event {
     null => "null",
-    else => json.encode(event),
+    _ => json.encode(event),
   };
 }
 println(describe(Event.Hit(1)));

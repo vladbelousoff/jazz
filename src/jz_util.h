@@ -9,6 +9,13 @@
 #define JZ_THREAD_LOCAL _Thread_local
 #endif
 
+/* Everything that malloc returns is aligned for this type */
+#if defined(_MSC_VER) && !defined(__cplusplus)
+typedef double jz_max_align; /* There is no max_align_t in C */
+#else
+typedef max_align_t jz_max_align;
+#endif
+
 #define jz_container_of(ptr, type, member)         \
   ((type*)((char*)(ptr) - offsetof(type, member)))
 

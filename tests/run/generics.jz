@@ -140,8 +140,8 @@ println(transform([constant(1), constant(2)], (f: () -> int) => f()));
 handle<T>(event: Event, hit: T, died: T) -> T {
   let result = died;
   match event {
-    Hit(amount) => { if amount > 1 { result = hit; } }
-    Died => {}
+    Hit(amount) => { if amount > 1 { result = hit; } },
+    Died => {},
   }
   return match event { Hit(amount) => result, Died => died };
 }

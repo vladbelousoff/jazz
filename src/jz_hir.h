@@ -109,7 +109,7 @@ typedef enum
 {
   JZ_PATTERN_MEMBER,
   JZ_PATTERN_NULL,
-  JZ_PATTERN_ELSE,
+  JZ_PATTERN_WILDCARD,
 } jz_pattern_kind;
 
 typedef struct
@@ -122,7 +122,7 @@ typedef struct
   jz_stmt* body;
 } jz_match_arm;
 
-/* The arms handle everything that the subject can be, and `else` comes last */
+/* The arms handle everything that the subject can be, and `_` comes last */
 typedef struct jz_match
 {
   jz_expr* subject;
