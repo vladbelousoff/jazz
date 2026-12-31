@@ -42,9 +42,3 @@ jz_log_printf(jz_log_level level,
       jz_log_printf((level), __VA_ARGS__);              \
   } while (0)
 #endif
-
-#define jz_log_if(cond, level, ...) \
-  do {                              \
-    if (cond)                       \
-      jz_log((level), __VA_ARGS__); \
-  } while (0)

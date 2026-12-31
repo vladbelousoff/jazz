@@ -16,28 +16,26 @@ typedef struct jz_expr jz_expr;
 typedef struct jz_stmt jz_stmt;
 typedef struct jz_hir_function jz_hir_function;
 
-typedef struct
+enum
 {
-  jz_name name;
-  const jz_type* type;
-  bool is_assigned;   /* After its declaration */
-  bool is_captured;   /* A copy that belongs to a closure */
-  bool is_never_null; /* Despite its type, only for captured ones */
-  /* The rest belongs to the compiler */
-  uint32_t index;
-  uint32_t borrow_count;
-  uint8_t reg;
-  uint32_t moved_in; /* The region that moved it, or zero */
-} jz_local;
+  JZ_VARIABLE_GLOBAL = 1 << 0,
+  JZ_VARIABLE_ASSIGNED = 1 << 1,   /* After its declaration */
+  JZ_VARIABLE_SHARED = 1 << 2,     /* A global that a function assigns to */
+  JZ_VARIABLE_CAPTURED = 1 << 3,   /* A copy that belongs to a closure */
+  JZ_VARIABLE_NEVER_NULL = 1 << 4, /* Despite its type, only for such a copy */
+};
 
 typedef struct
 {
   jz_name name;
   const jz_type* type;
-  size_t index;
-  bool is_assigned; /* After its declaration */
-  bool is_shared;   /* A function assigns to it */
-} jz_global;
+  uint32_t index;
+  uint8_t flags;
+  /* The rest belongs to the compiler, and only locals use it */
+  uint8_t reg;
+  uint32_t borrow_count;
+  uint32_t moved_in; /* The region that moved it, or zero */
+} jz_variable;
 
 typedef enum
 {
@@ -117,7 +115,7 @@ typedef struct
   jz_pattern_kind kind;
   uint32_t line;
   const jz_enum_member* member; /* Only for JZ_PATTERN_MEMBER */
-  jz_local** locals;            /* One for each value, NULL for `_` */
+  jz_variable** locals;         /* One for each value, NULL for `_` */
   jz_expr* value;               /* NULL when the match is a statement */
   jz_stmt* body;
 } jz_match_arm;
@@ -151,10 +149,9 @@ struct jz_expr
     } closure;
     struct
     {
-      jz_local* local;
+      jz_variable* variable;
       bool is_last_use; /* Found by the compiler */
     };
-    const jz_global* global;
     jz_expr* operand;
     struct
     {
@@ -236,8 +233,8 @@ struct jz_stmt
    * The value of an assignment to a global can use the old value through a
    * local. The old value moves there first, so updates can happen in place.
    */
-  jz_local* local;
-  const jz_global* global;
+  jz_variable* local;
+  jz_variable* global;
   jz_stmt* body;
   jz_stmt* otherwise;
   jz_match* match;
@@ -255,9 +252,9 @@ struct jz_hir_function
   uint32_t line;
   bool external;
   const jz_type* type;
-  jz_local* params;
+  jz_variable* params;
   size_t param_count;
-  jz_local** captures; /* Only closures have them */
+  jz_variable** captures; /* Only closures have them */
   size_t capture_count;
   jz_stmt* body;
   jz_match* matches; /* All of them, also the ones inside expressions */

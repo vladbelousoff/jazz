@@ -1,9 +1,10 @@
 #include "jz_memory.h"
 
+#include <stdint.h>
+
 #if JZ_DEBUG
 
 #include <stddef.h>
-#include <stdint.h>
 
 #include "jz_list.h"
 #include "jz_log.h"
@@ -149,11 +150,10 @@ jz_realloc_at(const char* file, size_t line, void* ptr, size_t size)
 void*
 jz_free_at(const char* file, size_t line, void* ptr)
 {
+  (void)file;
+  (void)line;
   if (!ptr) {
-    jz_log(JZ_LOG_ERR,
-           "Attempted to free a null pointer at %s:%zu",
-           jz_path_basename(file), line);
-    return ptr;
+    return NULL;
   }
 
   jz_memory_header* header = jz_memory_header_of(ptr);
@@ -164,6 +164,29 @@ jz_free_at(const char* file, size_t line, void* ptr)
 }
 
 #endif
+
+void*
+jz_grow_at(const char* file,
+           size_t line,
+           void* items,
+           size_t* capacity,
+           size_t needed,
+           size_t size)
+{
+  if (needed <= *capacity) {
+    return items;
+  }
+
+  size_t count = *capacity ? *capacity * 2 : 4;
+  count = count < needed ? needed : count;
+  if (count > SIZE_MAX / size) {
+    return NULL;
+  }
+
+  items = jz_realloc_at(file, line, items, count * size);
+  *capacity = items ? count : *capacity;
+  return items;
+}
 
 bool
 jz_memory_init(void)

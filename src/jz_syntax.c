@@ -2,7 +2,6 @@
 
 #include "jz_arena.h"
 #include "jz_lexer.h"
-#include "jz_list.h"
 #include "jz_module.h"
 #include "jz_parser.h"
 #include "jz_token.h"
@@ -139,17 +138,16 @@ static bool
 jz_syntax_set_nodes(jz_vm* vm,
                     jz_value* target,
                     const char* field,
-                    const jz_list_head* nodes)
+                    const jz_ast_nodes* nodes)
 {
   jz_value array = jz_null();
   bool ok = jz_new_array(&array);
-  const jz_list_entry* entry;
-  jz_list_for_each(entry, nodes) {
+  for (const jz_ast_node* child = nodes->first; child; child = child->next) {
     if (!ok) {
       break;
     }
     jz_value item = jz_null();
-    ok = jz_syntax_node(vm, jz_container_of(entry, jz_ast_node, link), &item);
+    ok = jz_syntax_node(vm, child, &item);
     ok = jz_array_push(&array, item) && ok;
   }
   return jz_set_field(target, jz_id_of(field), array) && ok;
@@ -214,12 +212,17 @@ jz_syntax_set_error(jz_vm* vm,
   return jz_set_field(target, jz_id_of(field), value) && ok;
 }
 
+enum
+{
+  JZ_SYNTAX_FILE = 1 << 0, /* The argument is a path, not the text */
+  JZ_SYNTAX_TREE = 1 << 1, /* Parses the tokens too */
+};
+
 static bool
 jz_syntax_run(jz_vm* vm,
               const jz_value* args,
               size_t arg_count,
-              bool is_file,
-              bool is_tree,
+              unsigned flags,
               jz_value* result)
 {
   const char* text;
@@ -230,7 +233,7 @@ jz_syntax_run(jz_vm* vm,
   jz_arena arena = {0};
   jz_token_array tokens = {0};
   jz_syntax_error error = {0};
-  if (is_file) {
+  if (flags & JZ_SYNTAX_FILE) {
     const char* path = text;
     text = jz_loader_read(jz_vm_loader(vm), &arena, path);
     if (!text) {
@@ -241,16 +244,17 @@ jz_syntax_run(jz_vm* vm,
 
   const jz_ast_node* root = NULL;
   bool ok = text && jz_tokenize(&tokens, text, NULL, &error);
-  if (ok && is_tree) {
+  if (ok && flags & JZ_SYNTAX_TREE) {
     root = jz_parse(&arena, &tokens, &error);
     ok = root != NULL;
   }
 
-  const char* name = is_tree ? "syntax.ParseResult" : "syntax.TokenizeResult";
+  const char* name =
+    flags & JZ_SYNTAX_TREE ? "syntax.ParseResult" : "syntax.TokenizeResult";
   if (ok) {
     ok = jz_syntax_new_enum(vm, name, "Ok", result)
-      && (is_tree ? jz_syntax_set_node(vm, result, "root", root)
-                  : jz_syntax_set_tokens(vm, result, "tokens", &tokens));
+      && (root ? jz_syntax_set_node(vm, result, "root", root)
+               : jz_syntax_set_tokens(vm, result, "tokens", &tokens));
   } else if (error.message[0]) {
     ok = jz_syntax_new_enum(vm, name, "Failed", result)
       && jz_syntax_set_error(vm, result, "error", &error);
@@ -271,7 +275,7 @@ jz_syntax_tokenize(jz_vm* vm,
                    void* user)
 {
   (void)user;
-  return jz_syntax_run(vm, args, arg_count, false, false, result);
+  return jz_syntax_run(vm, args, arg_count, 0, result);
 }
 
 bool
@@ -282,7 +286,7 @@ jz_syntax_tokenize_file(jz_vm* vm,
                         void* user)
 {
   (void)user;
-  return jz_syntax_run(vm, args, arg_count, true, false, result);
+  return jz_syntax_run(vm, args, arg_count, JZ_SYNTAX_FILE, result);
 }
 
 bool
@@ -293,7 +297,7 @@ jz_syntax_parse(jz_vm* vm,
                 void* user)
 {
   (void)user;
-  return jz_syntax_run(vm, args, arg_count, false, true, result);
+  return jz_syntax_run(vm, args, arg_count, JZ_SYNTAX_TREE, result);
 }
 
 bool
@@ -304,5 +308,6 @@ jz_syntax_parse_file(jz_vm* vm,
                      void* user)
 {
   (void)user;
-  return jz_syntax_run(vm, args, arg_count, true, true, result);
+  return jz_syntax_run(vm, args, arg_count,
+                       JZ_SYNTAX_FILE | JZ_SYNTAX_TREE, result);
 }

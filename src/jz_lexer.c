@@ -478,18 +478,13 @@ jz_lexer_validate(jz_lexer lexer)
 static inline bool
 jz_token_array_reserve_one(jz_token_array* tokens)
 {
-  if (tokens->count < tokens->capacity) {
-    return true;
-  }
-
-  size_t capacity = tokens->capacity ? tokens->capacity * 2 : 64;
-  jz_token* items = jz_realloc(tokens->items, capacity * sizeof(jz_token));
+  jz_token* items = jz_grow(tokens->items, &tokens->capacity,
+                            tokens->count + 1, sizeof(*items));
   if (!items) {
     return false;
   }
 
   tokens->items = items;
-  tokens->capacity = capacity;
   return true;
 }
 

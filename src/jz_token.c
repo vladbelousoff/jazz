@@ -190,8 +190,6 @@ jz_token_array_clear(jz_token_array* tokens)
     }
   }
 
-  if (tokens->items) {
-    jz_free(tokens->items);
-  }
+  jz_free(tokens->items);
   *tokens = (jz_token_array){0};
 }

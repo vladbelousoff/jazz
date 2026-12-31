@@ -1,7 +1,6 @@
 #pragma once
 
 #include "jz_arena.h"
-#include "jz_list.h"
 #include "jz_token.h"
 
 typedef enum
@@ -77,72 +76,13 @@ typedef enum
 const char*
 jz_rule_spelling(jz_rule_name name);
 
-typedef enum
-{
-  JZ_GRAMMAR_ITEM_NULL,
-  JZ_GRAMMAR_ITEM_TOKEN,
-  JZ_GRAMMAR_ITEM_RULE,
-  JZ_GRAMMAR_ITEM_ONE_OF,
-  JZ_GRAMMAR_ITEM_ONE_OF_TOKENS,
-} jz_grammar_item_kind;
-
-typedef enum
-{
-  JZ_GRAMMAR_REPEAT_NULL,
-  JZ_GRAMMAR_REPEAT_ONCE,
-  JZ_GRAMMAR_REPEAT_OPTIONAL,
-  JZ_GRAMMAR_REPEAT_0_OR_MORE,
-  JZ_GRAMMAR_REPEAT_1_OR_MORE,
-  JZ_GRAMMAR_REPEAT_SEPARATED,
-} jz_grammar_repeat;
-
-typedef struct
-{
-  jz_token_kind token_kind;
-  union
-  {
-    jz_token_punct punct;
-    jz_token_keyword keyword;
-  };
-} jz_grammar_token;
-
-typedef struct
-{
-  jz_grammar_item_kind item_kind;
-  jz_grammar_repeat repeat;
-  jz_token_punct separator;
-  union
-  {
-    jz_grammar_token token;
-    jz_rule_name rule;
-    const jz_rule_name* one_of;
-    const jz_grammar_token* one_of_tokens;
-  };
-} jz_grammar_item;
-
-typedef struct jz_parser jz_parser;
 typedef struct jz_ast_node jz_ast_node;
 
-typedef jz_ast_node* (*jz_parse_callback)(jz_parser* parser);
-
-typedef enum
+typedef struct
 {
-  JZ_GRAMMAR_RULE_ITEMS,
-  JZ_GRAMMAR_RULE_CALLBACK,
-} jz_grammar_rule_kind;
-
-typedef struct jz_grammar_rule
-{
-  jz_grammar_rule_kind rule_kind;
-  union
-  {
-    const jz_grammar_item* items;
-    jz_parse_callback callback;
-  };
-} jz_grammar_rule;
-
-const jz_grammar_rule*
-jz_grammar_lookup(jz_rule_name name);
+  jz_ast_node* first;
+  jz_ast_node* last;
+} jz_ast_nodes;
 
 typedef enum
 {
@@ -157,7 +97,7 @@ typedef enum
 
 struct jz_ast_node
 {
-  jz_list_entry link;
+  jz_ast_node* next; /* Of the same parent */
   jz_ast_node_kind kind;
   union
   {
@@ -165,7 +105,7 @@ struct jz_ast_node
     struct
     {
       jz_rule_name rule;
-      jz_list_head children;
+      jz_ast_nodes children;
     };
     struct
     {
@@ -192,7 +132,7 @@ struct jz_ast_node
     {
       jz_ast_node* callee;
       jz_ast_node* type_args; /* NULL without `<...>` */
-      jz_list_head args;      /* Expressions, or named_arg rules */
+      jz_ast_nodes args;      /* Expressions, or named_arg rules */
     } call;
   };
 };
@@ -205,12 +145,3 @@ jz_ast_node*
 jz_parse(jz_arena* arena,
          const jz_token_array* tokens,
          jz_syntax_error* error);
-
-jz_ast_node*
-jz_parse_rule(jz_parser* parser, jz_rule_name name);
-
-jz_ast_node*
-jz_parse_expression(jz_parser* parser);
-
-jz_ast_node*
-jz_parse_head_expression(jz_parser* parser);

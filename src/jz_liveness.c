@@ -60,7 +60,7 @@ jz_live_save(jz_liveness* liveness)
 }
 
 static void
-jz_live_end(jz_liveness* liveness, const jz_local* local)
+jz_live_end(jz_liveness* liveness, const jz_variable* local)
 {
   liveness->live[local->index / 64] &= ~((uint64_t)1 << local->index % 64);
 }
@@ -68,8 +68,8 @@ jz_live_end(jz_liveness* liveness, const jz_local* local)
 static void
 jz_live_use(jz_liveness* liveness, jz_expr* expr)
 {
-  uint64_t* word = &liveness->live[expr->local->index / 64];
-  uint64_t bit = (uint64_t)1 << expr->local->index % 64;
+  uint64_t* word = &liveness->live[expr->variable->index / 64];
+  uint64_t bit = (uint64_t)1 << expr->variable->index % 64;
   if (liveness->marking) {
     expr->is_last_use = !(*word & bit);
   }
@@ -95,7 +95,7 @@ jz_live_field(jz_liveness* liveness, jz_expr* expr)
   for (jz_live_update* update = liveness->update; update;
        update = update->parent) {
     const jz_expr* target = update->expr;
-    if (target->structure.base->local != object->local) {
+    if (target->structure.base->variable != object->variable) {
       continue;
     }
 
@@ -177,7 +177,7 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
       for (jz_live_update* update = liveness->update; update;
            update = update->parent) {
         update->is_used |=
-          update->expr->structure.base->local == expr->local;
+          update->expr->structure.base->variable == expr->variable;
       }
       jz_live_use(liveness, expr);
       break;

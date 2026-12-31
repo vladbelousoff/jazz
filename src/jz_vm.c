@@ -85,15 +85,9 @@ jz_vm_free(jz_vm* vm)
     return;
   }
 
-  if (vm->externals) {
-    jz_free(vm->externals);
-  }
-  if (vm->stack) {
-    jz_free(vm->stack);
-  }
-  if (vm->frames) {
-    jz_free(vm->frames);
-  }
+  jz_free(vm->externals);
+  jz_free(vm->stack);
+  jz_free(vm->frames);
   jz_free(vm);
 }
 
@@ -125,17 +119,13 @@ jz_vm_register(jz_vm* vm, const char* name, jz_external_fn fn, void* user)
     return true;
   }
 
-  if (vm->external_count == vm->external_capacity) {
-    size_t capacity = vm->external_capacity ? vm->external_capacity * 2 : 8;
-    jz_external* externals =
-      jz_realloc(vm->externals, capacity * sizeof(*externals));
-    if (!externals) {
-      return false;
-    }
-    vm->externals = externals;
-    vm->external_capacity = capacity;
+  jz_external* externals = jz_grow(vm->externals, &vm->external_capacity,
+                                   vm->external_count + 1, sizeof(*externals));
+  if (!externals) {
+    return false;
   }
 
+  vm->externals = externals;
   vm->externals[vm->external_count++] = (jz_external){id, fn, user};
   return true;
 }
@@ -996,13 +986,9 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
     vm->program = NULL;
   }
 
-  if (vm->globals) {
-    jz_free(vm->globals);
-    vm->globals = NULL;
-  }
-  if (vm->bindings) {
-    jz_free(vm->bindings);
-    vm->bindings = NULL;
-  }
+  jz_free(vm->globals);
+  vm->globals = NULL;
+  jz_free(vm->bindings);
+  vm->bindings = NULL;
   return ok;
 }

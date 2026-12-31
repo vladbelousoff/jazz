@@ -2,7 +2,6 @@
 
 #include <yyjson.h>
 
-#include "jz_list.h"
 #include "jz_log.h"
 #include "jz_token.h"
 #include "jz_util.h"
@@ -65,12 +64,10 @@ static yyjson_mut_val*
 jz_ast_json_node(yyjson_mut_doc* doc, const jz_ast_node* node);
 
 static yyjson_mut_val*
-jz_ast_json_list(yyjson_mut_doc* doc, const jz_list_head* head)
+jz_ast_json_list(yyjson_mut_doc* doc, const jz_ast_nodes* nodes)
 {
   yyjson_mut_val* array = yyjson_mut_arr(doc);
-  const jz_list_entry* entry;
-  jz_list_for_each(entry, head) {
-    const jz_ast_node* node = jz_container_of(entry, jz_ast_node, link);
+  for (const jz_ast_node* node = nodes->first; node; node = node->next) {
     if (!yyjson_mut_arr_add_val(array, jz_ast_json_node(doc, node))) {
       return NULL;
     }

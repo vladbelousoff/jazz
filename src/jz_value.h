@@ -128,8 +128,8 @@ typedef struct
 typedef struct
 {
   jz_struct_slot* slots;
+  size_t capacity;
   uint32_t count;
-  uint32_t capacity;
   uint32_t first_free;
   uint32_t live_count;
 } jz_struct_table;

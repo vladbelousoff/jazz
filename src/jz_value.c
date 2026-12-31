@@ -33,19 +33,17 @@ jz_structs_reserve(jz_struct_table* table)
     return true;
   }
 
-  size_t capacity = table->capacity ? (size_t)table->capacity * 2 : 64;
-  if (capacity > UINT32_MAX || capacity > SIZE_MAX / sizeof(jz_struct_slot)) {
+  if (table->count == UINT32_MAX) {
     return false;
   }
 
-  jz_struct_slot* slots =
-    jz_realloc(table->slots, capacity * sizeof(*slots));
+  jz_struct_slot* slots = jz_grow(table->slots, &table->capacity,
+                                  (size_t)table->count + 1, sizeof(*slots));
   if (!slots) {
     return false;
   }
 
   table->slots = slots;
-  table->capacity = (uint32_t)capacity;
   return true;
 }
 
@@ -137,9 +135,7 @@ jz_object_destroy(jz_object* object)
         for (size_t i = 0; i < array->count; ++i) {
           jz_object_drop(&pending, array->items[i]);
         }
-        if (array->items) {
-          jz_free(array->items);
-        }
+        jz_free(array->items);
         break;
       }
       case JZ_TAG_DICT: {
@@ -148,12 +144,8 @@ jz_object_destroy(jz_object* object)
           jz_object_drop(&pending, dict->entries[i].key);
           jz_object_drop(&pending, dict->entries[i].value);
         }
-        if (dict->entries) {
-          jz_free(dict->entries);
-        }
-        if (dict->slots) {
-          jz_free(dict->slots);
-        }
+        jz_free(dict->entries);
+        jz_free(dict->slots);
         break;
       }
       case JZ_TAG_CLOSURE: {
@@ -362,22 +354,13 @@ jz_array_reserve(jz_array_object* array, size_t extra)
     return true;
   }
 
-  size_t capacity = array->capacity ? array->capacity * 2 : 4;
-  if (capacity < needed) {
-    capacity = needed;
-  }
-
-  if (capacity > SIZE_MAX / sizeof(jz_value)) {
-    return false;
-  }
-
-  jz_value* items = jz_realloc(array->items, capacity * sizeof(jz_value));
+  jz_value* items =
+    jz_grow(array->items, &array->capacity, needed, sizeof(*items));
   if (!items) {
     return false;
   }
 
   array->items = items;
-  array->capacity = capacity;
   return true;
 }
 
@@ -538,10 +521,7 @@ jz_dict_reserve(jz_dict_object* dict, size_t needed)
     return false;
   }
 
-  if (dict->slots) {
-    jz_free(dict->slots);
-  }
-
+  jz_free(dict->slots);
   dict->entries = entries;
   dict->capacity = capacity;
   dict->slots = slots;

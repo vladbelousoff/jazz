@@ -1,7 +1,7 @@
 #include "jz_parser.h"
 
 #include "jz_arena.h"
-#include "jz_list.h"
+#include "jz_grammar.h"
 #include "jz_log.h"
 #include "jz_token.h"
 #include "jz_utf8.h"
@@ -9,13 +9,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-struct jz_parser
+typedef struct
 {
   jz_arena* arena;
   const jz_token* current;
   const jz_token* end;
   const jz_token* furthest;
-};
+} jz_parser;
 
 typedef struct
 {
@@ -45,7 +45,7 @@ jz_ast_node_new(jz_parser* parser, jz_ast_node_kind kind)
 {
   jz_ast_node* node = jz_arena_alloc(parser->arena, sizeof(jz_ast_node));
   if (node) {
-    node->kind = kind;
+    *node = (jz_ast_node){.kind = kind};
   }
 
   return node;
@@ -68,7 +68,6 @@ jz_ast_node_new_rule(jz_parser* parser, jz_rule_name rule)
   jz_ast_node* node = jz_ast_node_new(parser, JZ_AST_NODE_RULE);
   if (node) {
     node->rule = rule;
-    jz_list_init(&node->children);
   }
 
   return node;
@@ -138,21 +137,24 @@ jz_ast_node_new_call(jz_parser* parser, jz_ast_node* callee)
   jz_ast_node* node = jz_ast_node_new(parser, JZ_AST_NODE_CALL);
   if (node) {
     node->call.callee = callee;
-    node->call.type_args = NULL;
-    jz_list_init(&node->call.args);
   }
 
   return node;
 }
 
-static inline bool
-jz_ast_node_add(jz_ast_node* parent, jz_ast_node* child)
+static bool
+jz_ast_nodes_add(jz_ast_nodes* nodes, jz_ast_node* node)
 {
-  if (!child) {
+  if (!node) {
     return false;
   }
 
-  jz_list_add_tail(&parent->children, &child->link);
+  if (nodes->last) {
+    nodes->last->next = node;
+  } else {
+    nodes->first = node;
+  }
+  nodes->last = node;
   return true;
 }
 
@@ -176,136 +178,90 @@ jz_parser_advance(jz_parser* parser)
 }
 
 static inline bool
-jz_token_matches(const jz_token* token, const jz_grammar_token* expected)
+jz_token_matches(const jz_token* token, jz_grammar_item item)
 {
-  if (!token || token->kind != expected->token_kind) {
-    return false;
-  }
-
-  switch (token->kind) {
-    case JZ_TOKEN_PUNCT:
-      return token->punct == expected->punct;
-    case JZ_TOKEN_KEYWORD:
-      return token->keyword == expected->keyword;
-    default:
-      return true;
-  }
+  return item.punct
+         ? token->kind == JZ_TOKEN_PUNCT && token->punct == item.punct
+       : item.keyword
+         ? token->kind == JZ_TOKEN_KEYWORD && token->keyword == item.keyword
+         : token->kind == item.token;
 }
 
 static const jz_token*
-jz_parser_accept(jz_parser* parser, const jz_grammar_token* expected)
+jz_parser_accept(jz_parser* parser, jz_grammar_item item)
 {
-  if (!jz_token_matches(jz_parser_peek(parser), expected)) {
-    return NULL;
-  }
-
-  return jz_parser_advance(parser);
+  const jz_token* token = jz_parser_peek(parser);
+  return token && jz_token_matches(token, item) ? jz_parser_advance(parser)
+                                                : NULL;
 }
 
 static inline const jz_token*
 jz_parser_accept_punct(jz_parser* parser, jz_token_punct punct)
 {
-  const jz_grammar_token expected = {
-    .token_kind = JZ_TOKEN_PUNCT,
-    .punct = punct,
-  };
-  return jz_parser_accept(parser, &expected);
+  return jz_parser_accept(parser, (jz_grammar_item){.punct = punct});
 }
 
 static jz_ast_node*
-jz_parse_token(jz_parser* parser, const jz_grammar_token* expected)
+jz_parse_rule(jz_parser* parser, jz_rule_name name);
+
+static jz_ast_node*
+jz_parse_step(jz_parser* parser, jz_grammar_item item)
 {
-  const jz_token* token = jz_parser_accept(parser, expected);
+  if (item.rule) {
+    return jz_parse_rule(parser, item.rule);
+  }
+
+  const jz_token* token = jz_parser_accept(parser, item);
   return token ? jz_ast_node_new_token(parser, token) : NULL;
 }
 
 static jz_ast_node*
-jz_parse_one_of(jz_parser* parser, const jz_rule_name* rules)
+jz_parse_one_of(jz_parser* parser, const jz_grammar_item* choices)
 {
-  for (; *rules != JZ_RULE_NULL; ++rules) {
-    jz_ast_node* node = jz_parse_rule(parser, *rules);
-    if (node) {
-      return node;
-    }
+  jz_ast_node* node;
+  while (!(node = jz_parse_step(parser, *choices)) && choices->flags & JZ_OR) {
+    ++choices;
   }
 
-  return NULL;
+  return node;
 }
 
-static jz_ast_node*
-jz_parse_item_once(jz_parser* parser, const jz_grammar_item* item)
-{
-  switch (item->item_kind) {
-    case JZ_GRAMMAR_ITEM_TOKEN:
-      return jz_parse_token(parser, &item->token);
-    case JZ_GRAMMAR_ITEM_RULE:
-      return jz_parse_rule(parser, item->rule);
-    case JZ_GRAMMAR_ITEM_ONE_OF:
-      return jz_parse_one_of(parser, item->one_of);
-    case JZ_GRAMMAR_ITEM_ONE_OF_TOKENS:
-      for (const jz_grammar_token* token = item->one_of_tokens;
-           token->token_kind != JZ_TOKEN_INVALID; ++token) {
-        jz_ast_node* node = jz_parse_token(parser, token);
-        if (node) {
-          return node;
-        }
-      }
-      return NULL;
-    case JZ_GRAMMAR_ITEM_NULL:
-    default:
-      return NULL;
-  }
-}
-
+/* The last choice says how often they come */
 static bool
-jz_parse_item(jz_parser* parser,
-              const jz_grammar_item* item,
-              jz_ast_node* parent)
+jz_parse_choices(jz_parser* parser,
+                 const jz_grammar_item* choices,
+                 const jz_grammar_item* last,
+                 jz_ast_nodes* nodes)
 {
-  switch (item->repeat) {
-    case JZ_GRAMMAR_REPEAT_ONCE:
-      return jz_ast_node_add(parent, jz_parse_item_once(parser, item));
-    case JZ_GRAMMAR_REPEAT_OPTIONAL:
-      jz_ast_node_add(parent, jz_parse_item_once(parser, item));
-      return true;
-    case JZ_GRAMMAR_REPEAT_0_OR_MORE:
-    case JZ_GRAMMAR_REPEAT_1_OR_MORE: {
-      bool matched = false;
-      while (jz_ast_node_add(parent, jz_parse_item_once(parser, item))) {
-        matched = true;
-      }
-      return matched || item->repeat == JZ_GRAMMAR_REPEAT_0_OR_MORE;
+  const jz_grammar_item separator = {.punct = last->separator};
+  bool matched = false;
+  while (jz_ast_nodes_add(nodes, jz_parse_one_of(parser, choices))) {
+    matched = true;
+    if (separator.punct
+          ? !jz_ast_nodes_add(nodes, jz_parse_step(parser, separator))
+          : !(last->flags & JZ_REPEATED)) {
+      break;
     }
-    case JZ_GRAMMAR_REPEAT_SEPARATED: {
-      const jz_grammar_token separator = {
-        .token_kind = JZ_TOKEN_PUNCT,
-        .punct = item->separator,
-      };
-      while (jz_ast_node_add(parent, jz_parse_item_once(parser, item))) {
-        if (!jz_ast_node_add(parent, jz_parse_token(parser, &separator))) {
-          break;
-        }
-      }
-      return true;
-    }
-    case JZ_GRAMMAR_REPEAT_NULL:
-    default:
-      return false;
   }
+
+  return matched || separator.punct || last->flags & JZ_OPTIONAL;
 }
 
 static jz_ast_node*
-jz_parse_items(jz_parser* parser,
-               jz_rule_name name,
-               const jz_grammar_item* items)
+jz_parse_items(jz_parser* parser, jz_rule_name name)
 {
   jz_ast_node* node = jz_ast_node_new_rule(parser, name);
   if (!node) {
     return NULL;
   }
 
-  for (; items->item_kind != JZ_GRAMMAR_ITEM_NULL; ++items) {
-    if (!jz_parse_item(parser, items, node)) {
+  const jz_grammar_item* item = jz_grammar_lookup(name);
+  for (; item->rule || item->punct || item->keyword || item->token; ++item) {
+    const jz_grammar_item* choices = item;
+    while (item->flags & JZ_OR) {
+      ++item;
+    }
+    if (!jz_parse_choices(parser, choices, item, &node->children)) {
       return NULL;
     }
   }
@@ -313,17 +269,28 @@ jz_parse_items(jz_parser* parser,
   return node;
 }
 
-jz_ast_node*
+static jz_ast_node*
+jz_parse_expression(jz_parser* parser);
+
+static jz_ast_node*
+jz_parse_head_expression(jz_parser* parser);
+
+static jz_ast_node*
 jz_parse_rule(jz_parser* parser, jz_rule_name name)
 {
-  const jz_grammar_rule* rule = jz_grammar_lookup(name);
   jz_parser_mark start = jz_parser_save(parser);
 
   jz_ast_node* node;
-  if (rule->rule_kind == JZ_GRAMMAR_RULE_CALLBACK) {
-    node = rule->callback(parser);
-  } else {
-    node = jz_parse_items(parser, name, rule->items);
+  switch (name) {
+    case JZ_RULE_EXPRESSION:
+      node = jz_parse_expression(parser);
+      break;
+    case JZ_RULE_HEAD_EXPRESSION:
+      node = jz_parse_head_expression(parser);
+      break;
+    default:
+      node = jz_parse_items(parser, name);
+      break;
   }
 
   if (!node) {
@@ -381,15 +348,14 @@ jz_binary_precedence(const jz_token* token)
 static jz_ast_node*
 jz_parse_primary(jz_parser* parser, bool struct_literals)
 {
-  static const jz_rule_name rules[] = {
-    JZ_RULE_LITERAL,
-    JZ_RULE_NAME,
-    JZ_RULE_GROUP,
-    JZ_RULE_MATCH,
-    JZ_RULE_ARRAY,
-    JZ_RULE_EMPTY_DICT,
-    JZ_RULE_DICT,
-    JZ_RULE_NULL,
+  static const jz_grammar_item choices[] = {
+    {.rule = JZ_RULE_LITERAL, .flags = JZ_OR},
+    {.rule = JZ_RULE_NAME, .flags = JZ_OR},
+    {.rule = JZ_RULE_GROUP, .flags = JZ_OR},
+    {.rule = JZ_RULE_MATCH, .flags = JZ_OR},
+    {.rule = JZ_RULE_ARRAY, .flags = JZ_OR},
+    {.rule = JZ_RULE_EMPTY_DICT, .flags = JZ_OR},
+    {.rule = JZ_RULE_DICT},
   };
 
   if (struct_literals) {
@@ -399,19 +365,18 @@ jz_parse_primary(jz_parser* parser, bool struct_literals)
     }
   }
 
-  return jz_parse_one_of(parser, rules);
+  return jz_parse_one_of(parser, choices);
 }
 
 static jz_ast_node*
 jz_parse_member(jz_parser* parser, jz_ast_node* object)
 {
-  static const jz_grammar_token ident = {.token_kind = JZ_TOKEN_IDENT};
-
   if (!jz_parser_accept_punct(parser, JZ_TOKEN_PUNCT_DOT)) {
     return NULL;
   }
 
-  const jz_token* name = jz_parser_accept(parser, &ident);
+  const jz_token* name =
+    jz_parser_accept(parser, (jz_grammar_item){.token = JZ_TOKEN_IDENT});
   return name ? jz_ast_node_new_member(parser, object, name) : NULL;
 }
 
@@ -431,17 +396,13 @@ jz_parse_index(jz_parser* parser, jz_ast_node* object)
 }
 
 static bool
-jz_parse_args(jz_parser* parser, jz_rule_name rule, jz_list_head* args)
+jz_parse_args(jz_parser* parser, jz_rule_name rule, jz_ast_nodes* args)
 {
   jz_parser_mark start = jz_parser_save(parser);
 
   if (jz_parser_accept_punct(parser, JZ_TOKEN_PUNCT_LPAREN)) {
-    jz_ast_node* arg;
-    while ((arg = jz_parse_rule(parser, rule))) {
-      jz_list_add_tail(args, &arg->link);
-      if (!jz_parser_accept_punct(parser, JZ_TOKEN_PUNCT_COMMA)) {
-        break;
-      }
+    while (jz_ast_nodes_add(args, jz_parse_rule(parser, rule))
+           && jz_parser_accept_punct(parser, JZ_TOKEN_PUNCT_COMMA)) {
     }
 
     if (jz_parser_accept_punct(parser, JZ_TOKEN_PUNCT_RPAREN)) {
@@ -450,7 +411,7 @@ jz_parse_args(jz_parser* parser, jz_rule_name rule, jz_list_head* args)
   }
 
   /* The list outlives the rewind, so it must not keep discarded nodes */
-  jz_list_init(args);
+  *args = (jz_ast_nodes){0};
   jz_parser_rewind(parser, start);
   return false;
 }
@@ -577,7 +538,7 @@ jz_parse_binary(jz_parser* parser, int min_precedence, bool struct_literals)
   }
 }
 
-jz_ast_node*
+static jz_ast_node*
 jz_parse_expression(jz_parser* parser)
 {
   jz_ast_node* closure = jz_parse_rule(parser, JZ_RULE_CLOSURE);
@@ -588,7 +549,7 @@ jz_parse_expression(jz_parser* parser)
   return jz_parse_binary(parser, 1, true);
 }
 
-jz_ast_node*
+static jz_ast_node*
 jz_parse_head_expression(jz_parser* parser)
 {
   return jz_parse_binary(parser, 1, false);

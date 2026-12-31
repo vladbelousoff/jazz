@@ -13,7 +13,7 @@
 typedef struct jz_loop
 {
   size_t start;
-  size_t break_count;
+  size_t breaks; /* Jumps out of it, see jz_emit_jump_into */
   int local_count;
   struct jz_loop* parent;
 } jz_loop;
@@ -24,16 +24,6 @@ typedef struct jz_region
   uint32_t id;
   struct jz_region* parent;
 } jz_region;
-
-/*
- * Jumps to the same place that is not known yet. Each one holds the distance
- * to the one before it, or zero.
- */
-typedef struct
-{
-  size_t last;
-  bool any;
-} jz_jumps;
 
 typedef struct
 {
@@ -50,14 +40,11 @@ typedef struct
   size_t constant_capacity;
   int top;
   int register_count;
-  jz_local* locals[JZ_MAX_REGISTERS];
+  jz_variable* locals[JZ_MAX_REGISTERS];
   int local_count;
   jz_loop* loop;
   jz_region region;
   uint32_t region_count;
-  size_t* breaks; /* Jumps out of the open loops, the innermost come last */
-  size_t break_count;
-  size_t break_capacity;
 } jz_compiler;
 
 static _Noreturn void
@@ -70,30 +57,26 @@ jz_compile_fail(jz_compiler* compiler, const char* reason)
   longjmp(compiler->failure, 1);
 }
 
-static void
-jz_compile_grow(jz_compiler* compiler, void** items, size_t count, size_t size)
+static void*
+jz_compile_require(jz_compiler* compiler, void* ptr)
 {
-  void* grown = count > SIZE_MAX / size ? NULL
-                                        : jz_realloc(*items, count * size);
-  if (!grown) {
+  if (!ptr) {
     jz_compile_fail(compiler, "Out of memory");
   }
 
-  *items = grown;
+  return ptr;
 }
 
 static void
 jz_emit(jz_compiler* compiler, uint32_t line, jz_instruction instruction)
 {
-  if (compiler->code_count == compiler->code_capacity) {
-    size_t capacity =
-      compiler->code_capacity ? compiler->code_capacity * 2 : 64;
-    jz_compile_grow(compiler, (void**)&compiler->code, capacity,
-                    sizeof(*compiler->code));
-    jz_compile_grow(compiler, (void**)&compiler->lines, capacity,
-                    sizeof(*compiler->lines));
-    compiler->code_capacity = capacity;
-  }
+  size_t needed = compiler->code_count + 1;
+  size_t capacity = compiler->code_capacity; /* The same for both arrays */
+  compiler->lines = jz_compile_require(
+    compiler, jz_grow(compiler->lines, &capacity, needed, sizeof(uint32_t)));
+  compiler->code = jz_compile_require(
+    compiler, jz_grow(compiler->code, &compiler->code_capacity, needed,
+                      sizeof(jz_instruction)));
 
   compiler->code[compiler->code_count] = instruction;
   compiler->lines[compiler->code_count] = line;
@@ -152,29 +135,33 @@ jz_patch_jump(jz_compiler* compiler, size_t jump)
   jz_patch_jump_to(compiler, jump, compiler->code_count);
 }
 
+/*
+ * Jumps to a place that is not known yet. `jumps` is the index after the last
+ * jump there, or zero. Each one holds the distance to the one before it.
+ */
 static void
 jz_emit_jump_into(jz_compiler* compiler,
                   uint32_t line,
                   jz_opcode op,
                   int a,
-                  jz_jumps* jumps)
+                  size_t* jumps)
 {
-  size_t distance = jumps->any ? compiler->code_count - jumps->last : 0;
+  size_t distance = *jumps ? compiler->code_count + 1 - *jumps : 0;
   if (distance > UINT16_MAX) {
     jz_compile_fail(compiler, "The function is too large");
   }
 
-  *jumps = (jz_jumps){.last = compiler->code_count, .any = true};
   jz_emit_abx(compiler, line, op, a, distance);
+  *jumps = compiler->code_count;
 }
 
 static void
-jz_patch_jumps(jz_compiler* compiler, jz_jumps jumps)
+jz_patch_jumps(jz_compiler* compiler, size_t jumps)
 {
-  size_t distance = jumps.any ? 1 : 0;
-  for (size_t jump = jumps.last; distance > 0; jump -= distance) {
-    distance = jz_decode_bx(compiler->code[jump]);
-    jz_patch_jump(compiler, jump);
+  while (jumps > 0) {
+    size_t distance = jz_decode_bx(compiler->code[jumps - 1]);
+    jz_patch_jump(compiler, jumps - 1);
+    jumps = distance ? jumps - distance : 0;
   }
 }
 
@@ -222,17 +209,15 @@ jz_add_constant(jz_compiler* compiler, jz_value value)
     }
   }
 
-  if (count == compiler->constant_capacity) {
-    size_t capacity = count ? count * 2 : 16;
-    void* grown = jz_realloc(compiler->constants, capacity * sizeof(jz_value));
-    if (!grown) {
-      jz_value_clear(&value);
-      jz_compile_fail(compiler, "Out of memory");
-    }
-    compiler->constants = grown;
-    compiler->constant_capacity = capacity;
+  jz_value* constants =
+    jz_grow(compiler->constants, &compiler->constant_capacity, count + 1,
+            sizeof(*constants));
+  if (!constants) {
+    jz_value_clear(&value);
+    jz_compile_fail(compiler, "Out of memory");
   }
 
+  compiler->constants = constants;
   compiler->constants[compiler->constant_count++] = value;
   return count;
 }
@@ -285,7 +270,7 @@ jz_emit_clear(jz_compiler* compiler,
 }
 
 static void
-jz_add_local(jz_compiler* compiler, jz_local* local, int reg)
+jz_add_local(jz_compiler* compiler, jz_variable* local, int reg)
 {
   local->reg = (uint8_t)reg;
   local->borrow_count = 0;
@@ -298,9 +283,9 @@ jz_add_local(jz_compiler* compiler, jz_local* local, int reg)
  * never certain with assignments, a later one can come first in a loop.
  */
 static bool
-jz_is_moved(const jz_compiler* compiler, const jz_local* local)
+jz_is_moved(const jz_compiler* compiler, const jz_variable* local)
 {
-  if (local->moved_in == 0 || local->is_assigned) {
+  if (local->moved_in == 0 || local->flags & JZ_VARIABLE_ASSIGNED) {
     return false;
   }
 
@@ -315,7 +300,7 @@ jz_is_moved(const jz_compiler* compiler, const jz_local* local)
 }
 
 static void
-jz_clear_local(jz_compiler* compiler, uint32_t line, const jz_local* local)
+jz_clear_local(jz_compiler* compiler, uint32_t line, const jz_variable* local)
 {
   if (!jz_is_moved(compiler, local)) {
     jz_emit_clear(compiler, line, local->type, local->reg);
@@ -332,7 +317,7 @@ jz_clear_locals(jz_compiler* compiler, uint32_t line, int first)
 
 /* The result can be a local, which stays as it is then */
 static void
-jz_clear_frame(jz_compiler* compiler, uint32_t line, const jz_local* result)
+jz_clear_frame(jz_compiler* compiler, uint32_t line, const jz_variable* result)
 {
   for (int i = 0; i < compiler->local_count; ++i) {
     if (compiler->locals[i] != result) {
@@ -356,7 +341,7 @@ typedef struct
 {
   int reg;
   bool owned;
-  jz_local* local;
+  jz_variable* local;
   const jz_type* type;
 } jz_operand;
 
@@ -403,8 +388,8 @@ static jz_operand
 jz_compile_operand(jz_compiler* compiler, const jz_expr* expr)
 {
   if (expr->kind == JZ_EXPR_LOCAL) {
-    ++expr->local->borrow_count;
-    return (jz_operand){expr->local->reg, false, expr->local, expr->type};
+    ++expr->variable->borrow_count;
+    return (jz_operand){expr->variable->reg, false, expr->variable, expr->type};
   }
 
   jz_operand operand = {jz_alloc_register(compiler), true, NULL, expr->type};
@@ -443,10 +428,11 @@ jz_compile_borrowed(jz_compiler* compiler, const jz_expr* expr)
     return (jz_operand){reg, false, NULL, expr->type};
   }
 
-  if (expr->kind == JZ_EXPR_GLOBAL && !expr->global->is_assigned) {
+  if (expr->kind == JZ_EXPR_GLOBAL
+      && !(expr->variable->flags & JZ_VARIABLE_ASSIGNED)) {
     int reg = jz_alloc_register(compiler);
     jz_emit_abx(compiler, expr->line, JZ_OP_BORROW_GLOBAL, reg,
-                expr->global->index);
+                expr->variable->index);
     return (jz_operand){reg, false, NULL, expr->type};
   }
 
@@ -486,7 +472,7 @@ jz_compile_borrowed(jz_compiler* compiler, const jz_expr* expr)
 static void
 jz_compile_local(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
-  jz_local* local = expr->local;
+  jz_variable* local = expr->variable;
   /*
    * Moving on the last use keeps the count at 1, which lets updates change the
    * object in place.
@@ -504,19 +490,6 @@ static void
 jz_compile_unary(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
   bool is_float = expr->operand->type->kind == JZ_TYPE_FLOAT;
-  if (expr->kind == JZ_EXPR_NEGATE) {
-    if (expr->operand->kind == JZ_EXPR_INT) {
-      jz_emit_int(compiler, expr->line, dest,
-                  (int32_t)(0 - (uint32_t)expr->operand->i32));
-      return;
-    }
-    if (expr->operand->kind == JZ_EXPR_FLOAT) {
-      jz_emit_constant(compiler, expr->line, dest,
-                       jz_float(-expr->operand->f32));
-      return;
-    }
-  }
-
   jz_opcode op = JZ_OP_NOT;
   if (expr->kind == JZ_EXPR_NEGATE) {
     op = is_float ? JZ_OP_NEG_F32 : JZ_OP_NEG_I32;
@@ -560,18 +533,16 @@ jz_arithmetic_opcode(jz_binary_op op, const jz_type* type)
   }
 }
 
-/* Finds integers that fit into C */
+/* Finds integers that fit into C, even when a subtraction negates them */
 static bool
 jz_small_int(const jz_expr* expr, int* out)
 {
-  bool negative = expr->kind == JZ_EXPR_NEGATE;
-  const jz_expr* literal = negative ? expr->operand : expr;
-  if (literal->kind != JZ_EXPR_INT || literal->i32 < 0
-      || literal->i32 > INT8_MAX) {
+  if (expr->kind != JZ_EXPR_INT || expr->i32 < -INT8_MAX
+      || expr->i32 > INT8_MAX) {
     return false;
   }
 
-  *out = negative ? -literal->i32 : literal->i32;
+  *out = expr->i32;
   return true;
 }
 
@@ -683,7 +654,7 @@ jz_compile_string_append(jz_compiler* compiler,
 {
   const jz_expr* lhs = expr->binary.lhs;
   bool is_last = lhs->kind == JZ_EXPR_LOCAL && lhs->is_last_use
-              && lhs->local->borrow_count == 0;
+              && lhs->variable->borrow_count == 0;
   bool is_new = lhs->kind == JZ_EXPR_BINARY || lhs->kind == JZ_EXPR_CALL;
   if (!is_last && !is_new) {
     return false;
@@ -775,9 +746,9 @@ jz_compile_access(jz_compiler* compiler, const jz_expr* expr, int dest)
   int top = compiler->top;
   if (expr->kind == JZ_EXPR_FIELD) {
     if (expr->field.can_take && jz_type_is_counted(expr->type)
-        && expr->field.object->local->borrow_count == 0) {
+        && expr->field.object->variable->borrow_count == 0) {
       jz_emit_abc(compiler, expr->line, JZ_OP_TAKE_FIELD, dest,
-                  expr->field.object->local->reg, (int)expr->field.field);
+                  expr->field.object->variable->reg, (int)expr->field.field);
       return;
     }
     jz_operand object = jz_compile_borrowed(compiler, expr->field.object);
@@ -1103,7 +1074,7 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
       break;
     case JZ_EXPR_GLOBAL:
       jz_emit_abx(compiler, expr->line, JZ_OP_GET_GLOBAL, dest,
-                  expr->global->index);
+                  expr->variable->index);
       break;
     case JZ_EXPR_NOT:
     case JZ_EXPR_NEGATE:
@@ -1235,7 +1206,7 @@ jz_compile_match(jz_compiler* compiler, const jz_match* match, int dest)
     jz_emit_jump(compiler, line, JZ_OP_JUMP, 0);
   }
 
-  jz_jumps end = {0};
+  size_t end = 0;
   for (size_t i = 0; i < match->arm_count; ++i) {
     const jz_match_arm* arm = &match->arms[i];
     if (arm->kind != JZ_PATTERN_WILDCARD) {
@@ -1261,7 +1232,7 @@ static bool
 jz_compile_test(jz_compiler* compiler,
                 const jz_expr* expr,
                 bool when,
-                jz_jumps* jumps)
+                size_t* jumps)
 {
   if (expr->kind != JZ_EXPR_BINARY || !jz_is_number(expr)) {
     return false;
@@ -1324,7 +1295,7 @@ static void
 jz_compile_branch(jz_compiler* compiler,
                   const jz_expr* expr,
                   bool when,
-                  jz_jumps* jumps)
+                  size_t* jumps)
 {
   if (expr->kind == JZ_EXPR_NOT) {
     jz_compile_branch(compiler, expr->operand, !when, jumps);
@@ -1334,7 +1305,7 @@ jz_compile_branch(jz_compiler* compiler,
   if (expr->kind == JZ_EXPR_AND || expr->kind == JZ_EXPR_OR) {
     /* The value of the left side that makes the right side irrelevant */
     bool decisive = expr->kind == JZ_EXPR_OR;
-    jz_jumps skips = {0};
+    size_t skips = 0;
     jz_compile_branch(compiler, expr->binary.lhs, decisive,
                       decisive == when ? jumps : &skips);
     jz_region parent;
@@ -1361,7 +1332,7 @@ jz_compile_branch(jz_compiler* compiler,
 static void
 jz_compile_if(jz_compiler* compiler, const jz_stmt* stmt)
 {
-  jz_jumps skip = {0};
+  size_t skip = 0;
   jz_compile_branch(compiler, stmt->value, false, &skip);
   jz_compile_block(compiler, stmt->line, stmt->body);
   if (!stmt->otherwise) {
@@ -1380,7 +1351,6 @@ jz_begin_loop(jz_compiler* compiler, jz_loop* loop)
 {
   *loop = (jz_loop){
     .start = compiler->code_count,
-    .break_count = compiler->break_count,
     .local_count = compiler->local_count,
     .parent = compiler->loop,
   };
@@ -1390,13 +1360,8 @@ jz_begin_loop(jz_compiler* compiler, jz_loop* loop)
 static void
 jz_end_loop(jz_compiler* compiler)
 {
-  jz_loop* loop = compiler->loop;
-
-  while (compiler->break_count > loop->break_count) {
-    jz_patch_jump(compiler, compiler->breaks[--compiler->break_count]);
-  }
-
-  compiler->loop = loop->parent;
+  jz_patch_jumps(compiler, compiler->loop->breaks);
+  compiler->loop = compiler->loop->parent;
 }
 
 static void
@@ -1406,7 +1371,7 @@ jz_compile_while(jz_compiler* compiler, const jz_stmt* stmt)
   jz_begin_loop(compiler, &loop);
 
   bool forever = stmt->value->kind == JZ_EXPR_BOOL && stmt->value->boolean;
-  jz_jumps skip = {0};
+  size_t skip = 0;
   if (!forever) {
     jz_compile_branch(compiler, stmt->value, false, &skip);
   }
@@ -1429,7 +1394,7 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
   jz_emit_abx(compiler, stmt->line, JZ_OP_LOAD_INT, index, 0);
 
   /* A `return` inside the loop has to release the array */
-  jz_local hidden = {.type = stmt->value->type};
+  jz_variable hidden = {.type = stmt->value->type};
   jz_add_local(compiler, &hidden, array);
 
   jz_loop loop;
@@ -1457,20 +1422,13 @@ jz_compile_jump_out(jz_compiler* compiler, const jz_stmt* stmt)
 {
   jz_loop* loop = compiler->loop;
   jz_clear_locals(compiler, stmt->line, loop->local_count);
-  size_t jump = jz_emit_jump(compiler, stmt->line, JZ_OP_JUMP, 0);
-  if (stmt->kind == JZ_STMT_CONTINUE) {
-    jz_patch_jump_to(compiler, jump, loop->start);
+  if (stmt->kind == JZ_STMT_BREAK) {
+    jz_emit_jump_into(compiler, stmt->line, JZ_OP_JUMP, 0, &loop->breaks);
     return;
   }
 
-  if (compiler->break_count == compiler->break_capacity) {
-    size_t capacity =
-      compiler->break_capacity ? compiler->break_capacity * 2 : 8;
-    jz_compile_grow(compiler, (void**)&compiler->breaks, capacity,
-                    sizeof(*compiler->breaks));
-    compiler->break_capacity = capacity;
-  }
-  compiler->breaks[compiler->break_count++] = jump;
+  size_t jump = jz_emit_jump(compiler, stmt->line, JZ_OP_JUMP, 0);
+  jz_patch_jump_to(compiler, jump, loop->start);
 }
 
 /*
@@ -1509,7 +1467,7 @@ jz_compile_tail_call(jz_compiler* compiler, const jz_stmt* stmt)
 static void
 jz_compile_assign_local(jz_compiler* compiler, const jz_stmt* stmt)
 {
-  jz_local* local = stmt->local;
+  jz_variable* local = stmt->local;
   const jz_expr* value = stmt->value;
 
   /* These can write to the register before they are done reading the local */
@@ -1635,11 +1593,8 @@ jz_compile_keep(jz_compiler* compiler,
     return NULL;
   }
 
-  void* kept = jz_arena_alloc(&compiler->program->arena, count * size);
-  if (!kept) {
-    jz_compile_fail(compiler, "Out of memory");
-  }
-
+  void* kept = jz_compile_require(
+    compiler, jz_arena_alloc(&compiler->program->arena, count * size));
   memcpy(kept, items, count * size);
   return kept;
 }
@@ -1681,7 +1636,7 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   compiler->region_count = 1;
 
   for (size_t i = 0; i < source->param_count; ++i) {
-    jz_local* param = &source->params[i];
+    jz_variable* param = &source->params[i];
     jz_add_local(compiler, param, jz_alloc_register(compiler));
   }
   for (size_t i = 0; i < source->capture_count; ++i) {
@@ -1715,11 +1670,8 @@ jz_compile_program(jz_compiler* compiler, const jz_hir_program* source)
   jz_program* program = compiler->program;
   size_t size = source->function_count * sizeof(jz_function);
   compiler->source = source->main;
-  program->functions = jz_arena_alloc(&program->arena, size);
-  if (!program->functions) {
-    jz_compile_fail(compiler, "Out of memory");
-  }
-
+  program->functions =
+    jz_compile_require(compiler, jz_arena_alloc(&program->arena, size));
   memset(program->functions, 0, size);
   program->function_count = source->function_count;
   program->main = source->main->index;
@@ -1752,18 +1704,8 @@ jz_compile(const jz_hir_program* source, jz_program* program)
     jz_value_clear(&compiler.constants[i]);
   }
 
-  if (compiler.constants) {
-    jz_free(compiler.constants);
-  }
-  if (compiler.code) {
-    jz_free(compiler.code);
-  }
-  if (compiler.lines) {
-    jz_free(compiler.lines);
-  }
-  if (compiler.breaks) {
-    jz_free(compiler.breaks);
-  }
-
+  jz_free(compiler.constants);
+  jz_free(compiler.code);
+  jz_free(compiler.lines);
   return ok;
 }

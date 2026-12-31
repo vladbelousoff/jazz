@@ -5,6 +5,13 @@
 #define jz_realloc(ptr, size)  jz_realloc_at(__FILE__, __LINE__, (ptr), (size))
 #define jz_free(ptr)           jz_free_at(__FILE__, __LINE__, (ptr))
 
+/*
+ * Makes room for at least `needed` items, twice as many as before if it has to
+ * move them. Returns NULL without enough memory, and changes nothing then.
+ */
+#define jz_grow(items, capacity, needed, size)                          \
+  jz_grow_at(__FILE__, __LINE__, (items), (capacity), (needed), (size))
+
 #include <stdbool.h>
 #include <stdlib.h>
 
@@ -58,6 +65,14 @@ jz_free_at(const char* file, size_t line, void* ptr)
 }
 
 #endif
+
+void*
+jz_grow_at(const char* file,
+           size_t line,
+           void* items,
+           size_t* capacity,
+           size_t needed,
+           size_t size);
 
 bool
 jz_memory_init(void);

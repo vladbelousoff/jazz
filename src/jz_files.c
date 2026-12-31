@@ -62,16 +62,12 @@ jz_files_load(const char* path, char** text, size_t* length)
   int error = 0;
   size_t capacity = 0;
   while (!error && !feof(file)) {
-    if (*length + 1 >= capacity) {
-      size_t doubled = capacity ? capacity * 2 : 4096;
-      char* grown = doubled > capacity ? jz_realloc(*text, doubled) : NULL;
-      if (!grown) {
-        error = ENOMEM;
-        break;
-      }
-      *text = grown;
-      capacity = doubled;
+    char* grown = jz_grow(*text, &capacity, *length + 4096, 1);
+    if (!grown) {
+      error = ENOMEM;
+      break;
     }
+    *text = grown;
 
     *length += fread(*text + *length, 1, capacity - *length - 1, file);
     (*text)[*length] = 0;
@@ -128,9 +124,7 @@ jz_files_read(jz_vm* vm,
       && jz_files_succeed(vm, type, "text", string, result);
   }
 
-  if (text) {
-    jz_free(text);
-  }
+  jz_free(text);
   return ok;
 }
 

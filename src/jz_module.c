@@ -1,7 +1,6 @@
 #include "jz_module.h"
 
 #include "jz_lexer.h"
-#include "jz_list.h"
 #include "jz_log.h"
 #include "jz_system.h"
 #include "jz_util.h"
@@ -21,12 +20,6 @@ typedef struct
   jz_arena* arena;
   jz_arena* names;
 } jz_module_loader;
-
-static inline const jz_ast_node*
-jz_module_node(const jz_list_entry* entry)
-{
-  return jz_container_of(entry, jz_ast_node, link);
-}
 
 bool
 jz_source_set(jz_source* source, const char* text, size_t length)
@@ -88,11 +81,11 @@ jz_module_join(jz_arena* arena,
                const char* extension)
 {
   size_t size = strlen(extension) + 1;
-  const jz_list_entry* entry;
-  jz_list_for_each(entry, &path->children) {
-    const jz_ast_node* part = jz_module_node(entry);
+  for (const jz_ast_node* item = path->children.first; item;
+       item = item->next) {
+    const jz_ast_node* part = item;
     if (part->kind == JZ_AST_NODE_RULE) {
-      part = jz_module_node(part->children.prev);
+      part = part->children.last;
     }
     size += part->token->ident.length + 1;
   }
@@ -103,10 +96,11 @@ jz_module_join(jz_arena* arena,
   }
 
   char* out = joined;
-  jz_list_for_each(entry, &path->children) {
-    const jz_ast_node* part = jz_module_node(entry);
+  for (const jz_ast_node* item = path->children.first; item;
+       item = item->next) {
+    const jz_ast_node* part = item;
     if (part->kind == JZ_AST_NODE_RULE) {
-      part = jz_module_node(part->children.prev);
+      part = part->children.last;
       *out++ = separator;
     }
     memcpy(out, part->token->ident.start, part->token->ident.length);
@@ -152,9 +146,9 @@ static const jz_package*
 jz_module_package(jz_module_loader* loader, const jz_module* module)
 {
   const jz_token* token = NULL;
-  const jz_ast_node* node = jz_module_node(module->root->children.next);
+  const jz_ast_node* node = module->root->children.first;
   if (node->kind == JZ_AST_NODE_RULE && node->rule == JZ_RULE_PACKAGE) {
-    token = jz_module_node(node->children.next->next)->token;
+    token = node->children.first->next->token;
   }
 
   size_t length = token ? token->ident.length : 0;
@@ -210,8 +204,8 @@ jz_module_load(jz_module_loader* loader,
 static jz_module*
 jz_module_import(jz_module_loader* loader, const jz_ast_node* node)
 {
-  const jz_ast_node* path = jz_module_node(node->children.next->next);
-  const jz_token* token = jz_module_node(path->children.next)->token;
+  const jz_ast_node* path = node->children.first->next;
+  const jz_token* token = path->children.first->token;
   const char* text = jz_module_join(loader->names, path, '.', "");
   const char* file =
     jz_module_join(loader->names, path, '/', JZ_MODULE_EXTENSION);
@@ -285,15 +279,15 @@ jz_module_load(jz_module_loader* loader,
   }
 
   if (ok) {
-    const jz_list_entry* entry;
-    jz_list_for_each(entry, &module->root->children) {
-      const jz_ast_node* node = jz_module_node(entry);
+    for (const jz_ast_node* item = module->root->children.first; item;
+         item = item->next) {
+      const jz_ast_node* node = item;
       if (node->kind != JZ_AST_NODE_RULE
           || node->rule != JZ_RULE_DECLARATION) {
         continue;
       }
 
-      node = jz_module_node(node->children.next);
+      node = node->children.first;
       if (node->rule == JZ_RULE_IMPORT) {
         const jz_module* imported = jz_module_import(loader, node);
         ok &= imported && jz_module_add_import(loader, module, imported);
