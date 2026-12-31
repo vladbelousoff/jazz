@@ -19,7 +19,7 @@
 
 typedef struct
 {
-  jz_id name;
+  char* name;
   jz_external_fn fn;
   void* user;
 } jz_external;
@@ -85,6 +85,9 @@ jz_vm_free(jz_vm* vm)
     return;
   }
 
+  for (size_t i = 0; i < vm->external_count; ++i) {
+    jz_free(vm->externals[i].name);
+  }
   jz_free(vm->externals);
   jz_free(vm->stack);
   jz_free(vm->frames);
@@ -92,10 +95,10 @@ jz_vm_free(jz_vm* vm)
 }
 
 static jz_external*
-jz_vm_find_external(jz_vm* vm, jz_id name)
+jz_vm_find_external(jz_vm* vm, const char* name)
 {
   for (size_t i = 0; i < vm->external_count; ++i) {
-    if (vm->externals[i].name == name) {
+    if (strcmp(vm->externals[i].name, name) == 0) {
       return &vm->externals[i];
     }
   }
@@ -111,8 +114,7 @@ jz_vm_register(jz_vm* vm, const char* name, jz_external_fn fn, void* user)
     return false;
   }
 
-  jz_id id = jz_id_of(name);
-  jz_external* external = jz_vm_find_external(vm, id);
+  jz_external* external = jz_vm_find_external(vm, name);
   if (external) {
     external->fn = fn;
     external->user = user;
@@ -126,7 +128,14 @@ jz_vm_register(jz_vm* vm, const char* name, jz_external_fn fn, void* user)
   }
 
   vm->externals = externals;
-  vm->externals[vm->external_count++] = (jz_external){id, fn, user};
+  size_t size = strlen(name) + 1;
+  char* copy = jz_malloc(size);
+  if (!copy) {
+    return false;
+  }
+
+  memcpy(copy, name, size);
+  vm->externals[vm->external_count++] = (jz_external){copy, fn, user};
   return true;
 }
 
@@ -240,7 +249,7 @@ jz_vm_call_external(jz_vm* vm,
     vm->bindings[function - vm->program->functions];
   if (!external) {
     jz_vm_error(vm, "The external function `%s` is not registered",
-                function->host_name.text);
+                function->host_name);
     return false;
   }
 
@@ -939,7 +948,7 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
     for (size_t i = 0; i < program->function_count; ++i) {
       if (program->functions[i].external) {
         vm->bindings[i] =
-          jz_vm_find_external(vm, program->functions[i].host_name.id);
+          jz_vm_find_external(vm, program->functions[i].host_name);
       }
     }
 

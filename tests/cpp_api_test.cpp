@@ -253,6 +253,19 @@ TEST_CASE_FIXTURE(machine, "the machine owns the function until it is replaced")
   CHECK(counter.use_count() == 1);
 }
 
+TEST_CASE_FIXTURE(machine, "functions with the same id are both kept")
+{
+  static_assert(jz::id("nhl4frcjz6gl7f") == jz::id("n7534wrcpiesha"));
+  auto first = std::make_shared<int32_t>(1);
+  auto second = std::make_shared<int32_t>(2);
+  vm.bind("nhl4frcjz6gl7f", [first] { return *first; });
+  vm.bind("n7534wrcpiesha", [second] { return *second; });
+  CHECK(first.use_count() == 2);
+  CHECK(second.use_count() == 2);
+  CHECK(exec("external nhl4frcjz6gl7f() -> int; expect(nhl4frcjz6gl7f() == 1);"));
+  CHECK(exec("external n7534wrcpiesha() -> int; expect(n7534wrcpiesha() == 2);"));
+}
+
 TEST_CASE_FIXTURE(machine, "simple types are converted")
 {
   vm.bind("small", [](uint8_t number) { return number; });

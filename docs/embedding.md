@@ -47,6 +47,11 @@ Types, fields and enum members are compared as numbers instead of text. The numb
 64-bit hash of the name. It never changes, so you can keep it in a variable for as long as
 you like.
 
+Two names can have the same id, but that is extremely unlikely. If it happens inside of a
+script, Jazz reports both names and doesn't run it. Jazz can't notice when an id from your
+program is the same as the one of a different name in the script, because it only gets the
+number. The functions that you register are found by their text, so they are never mixed up.
+
 | | C++20 | C |
 | --- | --- | --- |
 | Get an id | `jz::id("Hit")`, or just `"Hit"` where one is expected | `jz_id_of("Hit")` |

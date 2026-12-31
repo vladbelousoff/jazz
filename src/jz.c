@@ -9,6 +9,7 @@
 #include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_module.h"
+#include "jz_names.h"
 #include "jz_parser.h"
 #include "jz_token.h"
 #include "jz_vm.h"
@@ -32,15 +33,17 @@ jz_load(const jz_vm* vm, const char* input, jz_program* program)
 
   jz_arena arena = {0};
   jz_module* modules;
+  jz_names names = {0};
   jz_hir_program checked = {0};
   bool ok = jz_modules_load(&modules, jz_vm_loader(vm), &arena,
-                            &program->arena, input)
-         && jz_check(&arena, modules, program, &checked)
+                            &program->arena, &names, input)
+         && jz_check(&arena, modules, &names, program, &checked)
          && jz_compile(&checked, program);
   if (!ok) {
     jz_program_free(program);
   }
 
+  jz_names_free(&names);
   jz_modules_free(modules);
   jz_arena_free(&arena);
   return ok;

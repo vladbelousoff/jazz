@@ -1327,7 +1327,7 @@ public:
     }
 
     closure state = make_closure(std::forward<F>(function));
-    closure& bound = bindings_.try_emplace(id(name.c_str())).first->second;
+    closure& bound = bindings_.try_emplace(name.c_str()).first->second;
     if (!state
         || !jz_vm_register(get(), name.c_str(),
                            detail::external<std::decay_t<F>>::call,
@@ -1416,7 +1416,7 @@ private:
     operator()(jz_vm* raw) const { jz_vm_free(raw); }
   };
 
-  std::unordered_map<jz_id, closure> bindings_;
+  std::unordered_map<std::string, closure> bindings_;
   closure loader_;
   std::unique_ptr<jz_vm, deleter> raw_;
 };

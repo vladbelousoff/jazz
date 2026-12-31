@@ -19,7 +19,10 @@ typedef struct
   jz_loader source_loader;
   jz_arena* arena;
   jz_arena* names;
+  jz_names* known;
 } jz_module_loader;
+
+static const char* const jz_libraries[] = {"files", "json", "process", "syntax"};
 
 bool
 jz_source_set(jz_source* source, const char* text, size_t length)
@@ -123,11 +126,9 @@ jz_module_find(jz_module* module, jz_id name)
 const char*
 jz_module_library_name(jz_id name)
 {
-  static const char* const names[] = {"files", "json", "process",
-                                      "syntax"};
-  for (size_t i = 0; i < jz_countof(names); ++i) {
-    if (name == jz_id_of(names[i])) {
-      return names[i];
+  for (size_t i = 0; i < jz_countof(jz_libraries); ++i) {
+    if (name == jz_id_of(jz_libraries[i])) {
+      return jz_libraries[i];
     }
   }
 
@@ -138,6 +139,45 @@ bool
 jz_module_is_library(jz_id name)
 {
   return jz_module_library_name(name) != NULL;
+}
+
+/* The token is where the name comes from */
+static bool
+jz_module_add_name(jz_module_loader* loader,
+                   const jz_token* token,
+                   const char* text,
+                   size_t length,
+                   jz_id id)
+{
+  const jz_known_name* other;
+  if (!jz_names_add(loader->known, text, length, id, &other)) {
+    jz_log(JZ_LOG_ERR, "Out of memory");
+    return false;
+  }
+  if (!other) {
+    return true;
+  }
+
+  char location[JZ_LOCATION_MAX];
+  jz_log(JZ_LOG_ERR, "Error at %s: " JZ_NAMES_CLASH,
+         jz_token_location(token, location, sizeof(location)),
+         (int)other->length, other->text, (int)length, text);
+  return false;
+}
+
+static bool
+jz_module_add_names(jz_module_loader* loader, const jz_module* module)
+{
+  for (size_t i = 0; i < module->tokens.count; ++i) {
+    const jz_token* token = &module->tokens.items[i];
+    if (token->kind == JZ_TOKEN_IDENT
+        && !jz_module_add_name(loader, token, token->ident.start,
+                               token->ident.length, token->ident.id)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /* Returns NULL after an error */
@@ -213,8 +253,12 @@ jz_module_import(jz_module_loader* loader, const jz_ast_node* node)
     return NULL;
   }
 
+  jz_name name = {text, jz_id_of(text)};
+  if (!jz_module_add_name(loader, token, text, strlen(text), name.id)) {
+    return NULL;
+  }
+
   /* A module that is still loading is part of an import cycle */
-  jz_name name = jz_name_of(text);
   jz_module* module = jz_module_find(*loader->modules, name.id);
   module = module ? module : jz_module_find(loader->loading, name.id);
   if (module) {
@@ -268,7 +312,8 @@ jz_module_load(jz_module_loader* loader,
   };
   loader->loading = module;
 
-  bool ok = jz_tokenize(&module->tokens, input, file, NULL);
+  bool ok = jz_tokenize(&module->tokens, input, file, NULL)
+         && jz_module_add_names(loader, module);
   if (ok) {
     module->root = jz_parse(loader->arena, &module->tokens, NULL);
     ok = module->root != NULL;
@@ -308,6 +353,7 @@ jz_modules_load(jz_module** modules,
                 jz_loader source_loader,
                 jz_arena* arena,
                 jz_arena* names,
+                jz_names* known,
                 const char* input)
 {
   *modules = NULL;
@@ -318,7 +364,17 @@ jz_modules_load(jz_module** modules,
     .source_loader = source_loader,
     .arena = arena,
     .names = names,
+    .known = known,
   };
+  for (size_t i = 0; i < jz_countof(jz_libraries); ++i) {
+    const char* name = jz_libraries[i];
+    const jz_known_name* other;
+    if (!jz_names_add(known, name, strlen(name), jz_id_of(name), &other)) {
+      jz_log(JZ_LOG_ERR, "Out of memory");
+      return false;
+    }
+  }
+
   return jz_module_load(&loader, (jz_name){0}, NULL, input) != NULL;
 }
 

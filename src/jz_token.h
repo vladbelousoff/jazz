@@ -2,8 +2,10 @@
 
 #include "jz.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef enum
 {
@@ -116,6 +118,14 @@ typedef struct
     char* string;
   };
 } jz_token;
+
+/* For an identifier. Compares the text, so other names can't be mixed up */
+static inline bool
+jz_ident_is(const jz_token* token, const char* name)
+{
+  return token->ident.length == strlen(name)
+      && memcmp(token->ident.start, name, token->ident.length) == 0;
+}
 
 typedef struct
 {

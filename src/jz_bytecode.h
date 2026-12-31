@@ -92,7 +92,7 @@
   X(GET_ITEM, ABC)                                                             \
   X(BORROW_ITEM, ABC)                                                          \
   X(GET_CHAR, ABC) /* For strings */                                           \
-  X(GET_KEY, ABC) /* R[A] = R[B][R[C]] or null, for dictionaries */            \
+  X(GET_KEY, ABC)  /* R[A] = R[B][R[C]] or null, for dictionaries */           \
   X(GET_CONST_KEY, ABK)                                                        \
   X(NEW_STRUCT, STRUCT)  /* R[A] = a struct of type Bx without its fields */   \
   X(MAKE_STRUCT, STRUCT) /* R[A] = Bx { R[A+1], R[A+2], ... }, moves */        \
@@ -184,7 +184,7 @@ jz_decode_sbx(jz_instruction instruction)
 typedef struct jz_function
 {
   const char* name;
-  jz_name host_name;        /* Without the types, only for external functions */
+  const char* host_name;    /* Without the types, only for external functions */
   const jz_name* type_args; /* The same */
   size_t type_arg_count;
   const char* file; /* NULL for the script itself */

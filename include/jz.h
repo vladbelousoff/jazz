@@ -18,7 +18,8 @@ extern "C" {
 /*
  * Stands for the name of a type, a field, a member of an enum and so on, to
  * compare names like numbers. It is a hash of the name, so it is always the
- * same and never expires. Zero is no name.
+ * same and never expires. Zero is no name. A script with two different names
+ * that have the same id doesn't run.
  */
 typedef uint64_t jz_id;
 

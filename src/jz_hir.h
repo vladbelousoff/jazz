@@ -242,7 +242,7 @@ struct jz_stmt
 struct jz_hir_function
 {
   const char* name;
-  jz_name host_name; /* Without the types, only for external functions */
+  const char* host_name; /* Without the types, only for external functions */
   const jz_name* type_args;
   size_t type_arg_count;
   struct jz_generic* generic; /* Set when it can't run, only its copies can */

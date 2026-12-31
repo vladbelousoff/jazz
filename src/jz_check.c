@@ -245,6 +245,7 @@ typedef struct
 typedef struct
 {
   jz_arena* arena;
+  jz_names* names;
   jz_program* program;
   jz_type_table* types_table;
   jmp_buf out_of_memory;
@@ -337,13 +338,34 @@ jz_check_name(jz_checker* checker, const jz_token* token)
 static const char*
 jz_check_join_name(jz_checker* checker, const char* owner, const char* name);
 
+static void
+jz_check_error(jz_checker* checker, const jz_token* token, const char* fmt, ...);
+
+/* For names that aren't in the files. The text has to outlive the checker */
+static jz_name
+jz_check_new_name(jz_checker* checker, const jz_token* token, const char* text)
+{
+  jz_name name = {text, jz_id_of(text)};
+  size_t length = strlen(text);
+  const jz_known_name* other;
+  if (!jz_names_add(checker->names, text, length, name.id, &other)) {
+    jz_check_require(checker, NULL);
+  }
+  if (other) {
+    jz_check_error(checker, token, JZ_NAMES_CLASH, (int)other->length,
+                   other->text, (int)length, text);
+  }
+  return name;
+}
+
 static jz_name
 jz_check_full_name(jz_checker* checker, const jz_token* token)
 {
   jz_name name = jz_check_name(checker, token);
   const char* package = checker->module->package->name.text;
   return package
-         ? jz_name_of(jz_check_join_name(checker, package, name.text))
+         ? jz_check_new_name(checker, token,
+                             jz_check_join_name(checker, package, name.text))
          : name;
 }
 
@@ -608,7 +630,7 @@ jz_find_builtin(const jz_checker* checker, const jz_token* name)
 static void
 jz_check_not_builtin(jz_checker* checker, const jz_token* name)
 {
-  if (jz_find_builtin(checker, name) || name->ident.id == jz_id_of("cast")) {
+  if (jz_find_builtin(checker, name) || jz_ident_is(name, "cast")) {
     jz_check_error(checker, name, "`%.*s` is a builtin, use another name",
                    jz_ident_args(name));
   }
@@ -1001,34 +1023,32 @@ jz_check_type(jz_checker* checker, const jz_ast_node* node);
 static bool
 jz_is_builtin_type(const jz_token* name)
 {
-  jz_id id = name->ident.id;
-  return id == jz_id_of("bool") || id == jz_id_of("int")
-      || id == jz_id_of("float") || id == jz_id_of("string")
-      || id == jz_id_of("Self");
+  return jz_ident_is(name, "bool") || jz_ident_is(name, "int")
+      || jz_ident_is(name, "float") || jz_ident_is(name, "string")
+      || jz_ident_is(name, "Self");
 }
 
 static const jz_type*
 jz_find_simple_type(const jz_checker* checker, const jz_token* name)
 {
-  jz_id id = name->ident.id;
-  if (id == jz_id_of("bool")) {
+  if (jz_ident_is(name, "bool")) {
     return &jz_type_bool;
   }
-  if (id == jz_id_of("int")) {
+  if (jz_ident_is(name, "int")) {
     return &jz_type_int;
   }
-  if (id == jz_id_of("float")) {
+  if (jz_ident_is(name, "float")) {
     return &jz_type_float;
   }
-  if (id == jz_id_of("string")) {
+  if (jz_ident_is(name, "string")) {
     return &jz_type_string;
   }
-  if (id == jz_id_of("Self") && checker->self) {
+  if (jz_ident_is(name, "Self") && checker->self) {
     return checker->self;
   }
   const jz_generic* generic = checker->generic;
   for (size_t i = 0; generic && i < generic->params.count; ++i) {
-    if (generic->params.items[i]->param.id == id) {
+    if (generic->params.items[i]->param.id == name->ident.id) {
       return checker->types.items[i];
     }
   }
@@ -1324,7 +1344,7 @@ jz_check_name_expr(jz_checker* checker, jz_path path, bool narrow)
   if (jz_find_symbol(checker, JZ_SPACE_TYPES, path)) {
     jz_check_error(checker, name, "`%.*s` is a type, not a value",
                    jz_ident_args(name));
-  } else if (!path.package && name->ident.id == jz_id_of("cast")) {
+  } else if (!path.package && jz_ident_is(name, "cast")) {
     jz_check_error(checker, name, "`cast` can only be called");
   } else {
     jz_check_unknown(checker, "name", path);
@@ -2278,7 +2298,7 @@ jz_check_copy(jz_checker* checker,
     for (size_t i = 0; i < types.count && ok; ++i) {
       const char* text = jz_check_type_text(checker, types.items[i]);
       ok = text != NULL;
-      type_args[i] = ok ? jz_name_of(text) : (jz_name){0};
+      type_args[i] = ok ? jz_check_new_name(checker, token, text) : (jz_name){0};
     }
     if (!ok) {
       if (!generic->has_errors) {
@@ -2459,7 +2479,7 @@ jz_find_any_method(const jz_checker* checker,
     return NULL;
   }
 
-  return name->ident.id == jz_id_of("toString") ? checker->to_string : NULL;
+  return jz_ident_is(name, "toString") ? checker->to_string : NULL;
 }
 
 static jz_expr*
@@ -2596,7 +2616,7 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
   if (jz_find_path(checker, callee_node, &path)) {
     if (!jz_find_path_local(checker, path)) {
       const jz_symbol* symbol = jz_find_symbol(checker, JZ_SPACE_VALUES, path);
-      if (!symbol && !path.package && token->ident.id == jz_id_of("cast")) {
+      if (!symbol && !path.package && jz_ident_is(token, "cast")) {
         return jz_check_cast(checker, node);
       }
       function = symbol && symbol->kind == JZ_SYMBOL_FUNCTION
@@ -2613,7 +2633,7 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
     /* A copy keeps the methods of `T`, even if the real type has others */
     jz_expr* object = jz_check_expr(checker, callee_node->member.object);
     if (object->type->kind == JZ_TYPE_STRING
-        && token->ident.id == jz_id_of("format")) {
+        && jz_ident_is(token, "format")) {
       return jz_check_format(checker, node, token, object);
     }
     const jz_generic_call* known = jz_find_generic_call(checker, token);
@@ -3845,7 +3865,7 @@ jz_check_pattern(jz_checker* checker,
                  jz_match_arm* arm)
 {
   bool is_null = token->kind == JZ_TOKEN_KEYWORD;
-  bool is_wildcard = !is_null && token->ident.id == jz_id_of("_");
+  bool is_wildcard = !is_null && jz_ident_is(token, "_");
   arm->kind = is_wildcard ? JZ_PATTERN_WILDCARD
             : is_null     ? JZ_PATTERN_NULL
                           : JZ_PATTERN_MEMBER;
@@ -3913,7 +3933,7 @@ jz_check_pattern_values(jz_checker* checker,
 
       const jz_token* name = child->token;
       size_t i = count++;
-      if (name->ident.id == jz_id_of("_")) {
+      if (jz_ident_is(name, "_")) {
         continue;
       }
 
@@ -4406,7 +4426,10 @@ jz_check_params(jz_checker* checker,
   if (self) {
     types.items[i] = self;
     if (params) {
-      params[i] = (jz_variable){.name = jz_name_of("self"), .type = self};
+      params[i] = (jz_variable){
+        .name = jz_check_new_name(checker, jz_node_token(node), "self"),
+        .type = self,
+      };
     }
     ++i;
   }
@@ -4687,7 +4710,7 @@ jz_check_declare_function(jz_checker* checker,
   function->type = type;
   function->params = params;
   function->external = external;
-  function->host_name = jz_name_of(name);
+  function->host_name = name;
   if (generic) {
     generic->self = self;
     generic->body = external ? NULL : jz_node_child(node, JZ_RULE_BLOCK);
@@ -4869,13 +4892,13 @@ jz_check_declare_builtin(jz_checker* checker,
   while (count < JZ_BUILTIN_PARAMS && builtin->params[count].name) {
     types[count] = builtin->params[count].type;
     function->params[count] = (jz_variable){
-      .name = jz_name_of(builtin->params[count].name),
+      .name = jz_check_new_name(checker, token, builtin->params[count].name),
       .type = types[count],
     };
     ++count;
   }
 
-  function->host_name = jz_name_of(builtin->host_name);
+  function->host_name = builtin->host_name;
   function->external = true;
   function->type = jz_check_require(
     checker,
@@ -4901,8 +4924,10 @@ jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
 {
   jz_type_table* table = checker->types_table;
   const jz_type** params = jz_check_new(checker, const jz_type*, 2);
-  const jz_type* t = params[0] = jz_check_new_param(checker, jz_name_of("T"));
-  const jz_type* u = params[1] = jz_check_new_param(checker, jz_name_of("U"));
+  const jz_type* t = params[0] =
+    jz_check_new_param(checker, jz_check_new_name(checker, token, "T"));
+  const jz_type* u = params[1] =
+    jz_check_new_param(checker, jz_check_new_name(checker, token, "U"));
   const jz_type* items = jz_check_require(checker, jz_type_array(table, t));
   const jz_type* mapped = jz_check_require(checker, jz_type_array(table, u));
   const jz_type* ints =
@@ -4943,7 +4968,8 @@ jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
     symbols[i].kind = JZ_SYMBOL_FUNCTION;
     symbols[i].function =
       jz_check_declare_builtin(checker, token, &builtins[i], params);
-    symbols[i].name = jz_id_of(symbols[i].function->name);
+    symbols[i].name =
+      jz_check_new_name(checker, token, symbols[i].function->name).id;
     symbols[i].next = i + 1 < count ? &symbols[i + 1] : NULL;
     if (symbols[i].name == jz_id_of("length")) {
       checker->array_length = symbols[i].function;
@@ -5247,6 +5273,7 @@ jz_check_program(jz_checker* checker,
 bool
 jz_check(jz_arena* arena,
          const jz_module* modules,
+         jz_names* names,
          jz_program* program,
          jz_hir_program* out)
 {
@@ -5254,6 +5281,7 @@ jz_check(jz_arena* arena,
 
   jz_checker checker = {
     .arena = arena,
+    .names = names,
     .program = program,
     .types_table = &program->types,
   };

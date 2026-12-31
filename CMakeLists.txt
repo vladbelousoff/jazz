@@ -43,6 +43,7 @@ add_library(jz STATIC
   src/jz_log.c
   src/jz_memory.c
   src/jz_module.c
+  src/jz_names.c
   src/jz_syntax.c
   src/jz_system.c
   src/jz_token.c

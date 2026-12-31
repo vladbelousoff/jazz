@@ -311,6 +311,28 @@ TEST_CASE_FIXTURE(machine, "a loader provides the text of imports")
   CHECK(exec(R"(import json; expect(json.encode([1]) == "[1]");)"));
 }
 
+TEST_CASE_FIXTURE(machine, "functions with the same id aren't mixed up")
+{
+  const char* first = "nhl4frcjz6gl7f";
+  const char* second = "n7534wrcpiesha";
+  REQUIRE(jz_id_of(first) == jz_id_of(second));
+
+  auto count = [](jz_vm*, const jz_value*, size_t, jz_value*, void* user) {
+    ++*static_cast<int*>(user);
+    return true;
+  };
+  int calls[2] = {0, 0};
+  REQUIRE(jz_vm_register(vm, first, count, &calls[0]));
+  CHECK_FALSE(exec("external n7534wrcpiesha(); n7534wrcpiesha();"));
+  REQUIRE(jz_vm_register(vm, second, count, &calls[1]));
+  CHECK(exec("external nhl4frcjz6gl7f(); nhl4frcjz6gl7f();"));
+  CHECK(calls[0] == 1);
+  CHECK(calls[1] == 0);
+  CHECK(exec("external n7534wrcpiesha(); n7534wrcpiesha();"));
+  CHECK(calls[0] == 1);
+  CHECK(calls[1] == 1);
+}
+
 TEST_CASE("scripts must be valid UTF-8")
 {
   const char* valid[] = {
