@@ -45,10 +45,12 @@ match syntax.parseFile("game.jz") {
 }
 
 // Code with mistakes doesn't stop the script
-match syntax.parse("let = 100;") {
+let code = "let = 100;";
+match syntax.parse(code) {
   Ok(_) => { println("fine"); },
   Failed(error) => {
-    // Unexpected token `=` at 1:5
-    println("{} at {}:{}".format(error.message, error.line, error.column));
+    // "let = 100;" has a mistake: Unexpected token `=` at 1:5
+    println("\"{}\" has a mistake: {} at {}:{}"
+      .format(code, error.message, error.line, error.column));
   },
 }
