@@ -1,11 +1,7 @@
 # Jazz
 
-**A small, strictly typed scripting language for gameplay code.**
-Embed it in a C or C++ game, and write the game logic in scripts.
-
-**[Learn the language](examples/README.md)** ·
-**[Embed it in your game](docs/embedding.md)** ·
-**[Build and run](#build-and-run)**
+Jazz is a small, strictly typed scripting language. You can run scripts from the command
+line, or embed Jazz in a C or C++ program.
 
 ```
 import json;
@@ -36,20 +32,23 @@ println(json.encode(hurt)); // {"name":"Ada","hp":70}
 println(hero.hp); // 100, the original didn't change
 ```
 
-## Why Jazz?
+Types are checked before a script runs. If you forget to handle `Died` in the script above,
+it won't start, and you'll see ``Error at 15:10: `match` doesn't handle `Died` ``.
 
-- **Mistakes show up early.** Types are checked before a script runs. Forget
-  `Died` above, and you get `` Error at 15:10: `match` doesn't handle `Died` ``.
-- **No surprise changes.** Values are immutable. An update makes a new value, and
-  copies memory only when something else still uses the old one.
-- **Data and functions, no classes.** You get structs, enums, traits, generics and
-  closures instead.
-- **Easy to embed.** Jazz is pure C, and its only dependency is
-  [yyjson](https://github.com/ibireme/yyjson), which CMake downloads for you.
+Values are immutable. "Changing" a player gives you a new player, and the old one stays as
+it was. This is cheaper than it sounds, because memory is only copied when something else
+still uses the old value.
 
-## Build and run
+There are no classes. You work with structs, enums, traits, generics and closures. The
+[examples](examples/README.md) go through all of them and are the best place to learn the
+language.
 
-You need **CMake 3.21** and a **C17 compiler**.
+Jazz itself is written in plain C. It depends only on
+[yyjson](https://github.com/ibireme/yyjson), which CMake downloads for you.
+
+## Building
+
+You need CMake 3.21 or newer and a C17 compiler.
 
 ```sh
 cmake -S . -B build
@@ -57,37 +56,42 @@ cmake --build build
 build/jazz examples/hello.jz
 ```
 
-Functions like `println`, `filter` and `map` are built in. The rest of the library is in
-[lib](lib), which the build copies next to the program. So **keep the `lib` directory
-there** if you move `jazz` somewhere else.
+With Visual Studio, the program ends up in `build/Debug` instead of `build`.
 
-| Import | What you get |
-| --- | --- |
-| [`import files;`](lib/files.jz) | [Text files and directories](examples/files.jz) |
-| [`import json;`](lib/json.jz) | Any value as JSON |
-| [`import process;`](lib/process.jz) | [The arguments of the script, and printing to stderr](examples/arguments.jz) |
-| [`import syntax;`](lib/syntax.jz) | The tokens and the syntax tree of Jazz code, [for your own tools](examples/parsing.jz) |
+The build also copies the [lib](lib) directory next to the program. If you move `jazz`
+somewhere else, move `lib` along with it, or imports like `json` won't be found.
 
-Visual Studio puts the program in `build/Debug` instead.
+## Running scripts
 
-| Command | What it does |
-| --- | --- |
-| `jazz file.jz` | Runs a script |
-| `jazz file.jz one two` | Runs it with arguments. Everything after the script belongs to it |
-| `jazz --ast file.jz` | Prints the syntax tree as JSON |
-| `jazz --bytecode file.jz` | Prints the compiled instructions |
+`jazz file.jz` runs a script. Anything you put after the file name is passed on to the
+script, even if it looks like an option.
 
-## Add it to your game
+Two options help when you want to see what Jazz makes of your code: `jazz --ast file.jz`
+prints the syntax tree as JSON, and `jazz --bytecode file.jz` prints the compiled
+instructions.
 
-**1. Link the library** in your `CMakeLists.txt`:
+Common functions like `println`, `filter` and `map` are always available. The rest of the
+library has to be imported:
+
+- [`files`](lib/files.jz) reads and writes text files, and works with directories
+  ([example](examples/files.jz)).
+- [`json`](lib/json.jz) turns any value into JSON.
+- [`process`](lib/process.jz) gives you the script's arguments and prints to `stderr`
+  ([example](examples/arguments.jz)).
+- [`syntax`](lib/syntax.jz) gives you the tokens and the syntax tree of Jazz code, in case
+  you want to write your own tools ([example](examples/parsing.jz)).
+
+## Embedding Jazz
+
+Link the library in your `CMakeLists.txt`:
 
 ```cmake
 add_subdirectory(jazz)
-target_link_libraries(game PRIVATE jz)
+target_link_libraries(app PRIVATE jz)
 ```
 
-**2. Give scripts a function to call.** This is C++20, and there is a
-[C API](docs/embedding.md#c) too:
+Then give your scripts something to call. This example uses the C++20 API, but there is also
+a [C API](docs/embedding.md#the-c-api).
 
 ```cpp
 #include "jz.hpp"
@@ -111,23 +115,24 @@ main()
 }
 ```
 
-**3. Ship `json.jz`, `process.jz` and `syntax.jz`** if your scripts import them. Copy them from
-[lib](lib) to the working directory of your game, or
-[load them](docs/embedding.md#imports) from anywhere else. Add `files.jz` only if
-[scripts may use the disk](docs/embedding.md#files).
+If your scripts import `json`, `process` or `syntax`, ship those files from [lib](lib) with
+your program. Jazz looks for them in the working directory, unless you [load them
+yourself](docs/embedding.md#imports). Think twice before you ship `files.jz`, since it lets
+scripts [read and write anything](docs/embedding.md#access-to-files) that your program can.
 
-**4. Read the [embedding guide](docs/embedding.md)** to share your own structs,
+The [embedding guide](docs/embedding.md) covers the rest, including how to share structs,
 enums and objects with scripts.
 
-## Work on Jazz
+## Working on Jazz itself
 
-**Run the tests:**
+Run the tests with:
 
 ```sh
 ctest --test-dir build -C Debug
 ```
 
-**Check the speed** by comparing release builds from before and after your change:
+If your change could affect performance, build a release version from before and after it,
+and compare the two. `compare.py` only runs on Linux and macOS.
 
 ```sh
 python3 bench/compare.py old/jazz new/jazz

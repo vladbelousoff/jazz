@@ -1,70 +1,68 @@
-# Learn Jazz by example
+# Learning Jazz
 
-Each file is short and covers one topic. **New to Jazz? Read them from top to
-bottom.** Most only show syntax and print nothing, so open them in an editor.
+These examples are short, and each one covers a single topic. If you're new to Jazz, read
+them in order. Open them in an editor rather than just running them, because many only show
+syntax and don't print anything.
 
-## 1. The basics
+## The basics
 
-| Example | What you learn |
-| --- | --- |
-| [hello.jz](hello.jz) | Printing text |
-| [variables.jz](variables.jz) | `let`, and changing a variable |
-| [operators.jz](operators.jz) | Math, comparisons and `cast` |
-| [strings.jz](strings.jz) | Joining, `format`, single characters, and special ones like `\n` |
-| [control_flow.jz](control_flow.jz) | `if`, `for` and `while` |
-| [functions.jz](functions.jz) | Functions, named arguments and closures |
+1. [hello.jz](hello.jz) prints some text.
+2. [variables.jz](variables.jz) declares variables with `let` and changes them.
+3. [operators.jz](operators.jz) covers math, comparisons and `cast`.
+4. [strings.jz](strings.jz) joins and formats strings, picks out single characters, and
+   shows escapes like `\n`.
+5. [control_flow.jz](control_flow.jz) has `if`, `for` and `while`.
+6. [functions.jz](functions.jz) covers functions, named arguments and closures.
 
-## 2. Your data
+## Working with data
 
-| Example | What you learn |
-| --- | --- |
-| [structs.jz](structs.jz) | Fields, methods, and copies with changes |
-| [enums.jz](enums.jz) | Members with values, and `match` |
-| [collections.jz](collections.jz) | Arrays and dictionaries |
-| [builtins.jz](builtins.jz) | `filter`, `map`, `range` and more, and `import json;` |
-| [optionals.jz](optionals.jz) | `?T`, `null`, `??` and null checks |
+7. [structs.jz](structs.jz) shows fields, methods, and how to copy a struct with a few
+   changes.
+8. [enums.jz](enums.jz) covers `match`, and enum members that carry values.
+9. [collections.jz](collections.jz) has arrays and dictionaries.
+10. [builtins.jz](builtins.jz) uses built-in functions like `filter`, `map` and `range`, and
+    prints JSON.
+11. [optionals.jz](optionals.jz) explains `?T`, `null` and `??`, and what a null check does
+    to a type.
 
-## 3. Reusable code
+## Reusing code
 
-| Example | What you learn |
-| --- | --- |
-| [generics.jz](generics.jz) | One function for many types |
-| [traits.jz](traits.jz) | Shared behavior, and limits for generic types |
-| [imports.jz](imports.jz) | Splitting a script into files and packages, here [game.jz](game.jz) and [game/math.jz](game/math.jz) |
+12. [generics.jz](generics.jz) writes one function for many types.
+13. [traits.jz](traits.jz) shares behavior between types, and limits what a generic function
+    accepts.
+14. [imports.jz](imports.jz) splits a script into several files. It uses [game.jz](game.jz)
+    and [game/math.jz](game/math.jz).
 
-## 4. Tools
+## Using the library
 
-| Example | What you learn |
-| --- | --- |
-| [files.jz](files.jz) | Reading and writing files, and listing directories, with `import files;` |
-| [arguments.jz](arguments.jz) | What follows the script on the command line, and `stderr`, with `import process;` |
-| [parsing.jz](parsing.jz) | Tokens and syntax trees of Jazz code, with `import syntax;` |
+15. [files.jz](files.jz) reads and writes files, and lists directories.
+16. [arguments.jz](arguments.jz) reads the command line and prints to `stderr`.
+17. [parsing.jz](parsing.jz) looks at the tokens and syntax trees of Jazz code.
 
-## 5. Working with the game
+## Talking to the host program
 
-| Example | What you learn |
-| --- | --- |
-| [externals.jz](externals.jz) | Using functions and types of the game |
-| [expressions.jz](expressions.jz) | Everything combined. **Needs a game** that implements `loadPlayer` |
+18. [externals.jz](externals.jz) declares functions and types that come from the program
+    Jazz is embedded in.
+19. [expressions.jz](expressions.jz) combines most of the above in longer expressions. It
+    won't run on its own, because it needs a program that implements `loadPlayer`.
 
-## Running imports.jz and parsing.jz
+## Imports and packages
 
-Paths start in the **directory you run `jazz` from**, so go there first:
+Import paths start in the directory you run `jazz` from, not in the one the script is in.
+`imports.jz` and `parsing.jz` both load other files, so run them from this directory:
 
 ```sh
 cd examples
 ../build/jazz imports.jz
 ```
 
-Each file runs **only once**, even if many files import it.
+A file runs only once, no matter how many other files import it.
 
-## Packages
+To put the names of a file into a namespace, start it with a `package` line. Several files
+can share a package, and files without that line all share one that has no name.
 
-Start a file with `package game;` to put **its names into a namespace**. Several
-files can share one.
-
-**Only names with `export` can be used in other files.** Everything else is private to
-its file, so two files can both have a `helper`.
+Other files can only use what you mark with `export`. Everything else is private to its
+file, so two files can each have their own `helper`.
 
 ```
 export let maxHp = 100;
@@ -74,15 +72,14 @@ export isAlive(player: Player) -> bool { return check(player.hp); }
 check(hp: int) -> bool { return hp > 0; } // Private
 ```
 
-| You write | You get |
-| --- | --- |
-| `Player` | The one of **your own file or package**, or else of a package you import |
-| `game.Player` | Always the one of `game` |
+After importing this, you can write `Player` or `game.Player`. The short form looks in your
+own file and package first, and then in the packages you import. If two of the imported
+packages have a `Player`, Jazz asks you to write the package. The long form always means the
+one in `game`.
 
-- **Every file imports what it uses**, also the library, like `json`. The imports of other
-  files don't count.
-- **Two imports with the same name?** Jazz asks you to write the package.
-- **Builtins like `map` are always there**, so nothing else can use their names.
-- **No `package` line?** Those files share one namespace without a name.
+Every file has to import what it uses, including library packages like `json`. It doesn't
+get the imports of the files it imports. Builtins like `map` need no import, but that also
+means you can't use their names for your own things.
 
-**Next:** [embed Jazz in your game](../docs/embedding.md).
+Once you know your way around the language, the [embedding guide](../docs/embedding.md)
+explains how to use it in your own program.

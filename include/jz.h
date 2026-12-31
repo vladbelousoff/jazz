@@ -146,6 +146,7 @@ jz_type_arg(const jz_vm* vm, size_t index);
 const char*
 jz_type_arg_name(const jz_vm* vm, size_t index);
 
+/* These need no memory, so they can't fail and don't have to be released */
 jz_value
 jz_null(void);
 
@@ -159,9 +160,11 @@ jz_value
 jz_float(float value);
 
 /*
- * Values that do. Each function returns false when it runs out of memory, or
- * when the running program has no such struct or member of an enum.
+ * These need memory, and the caller owns the new value. Each function returns
+ * false when it runs out of memory, or when the running program has no such
+ * struct, enum or member.
  */
+
 /* The text should be UTF-8, and the length is in bytes */
 bool
 jz_new_string(const char* text, size_t length, jz_value* out);

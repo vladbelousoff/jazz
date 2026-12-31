@@ -1,53 +1,46 @@
 # Embedding Jazz
 
-A script **declares** what it needs from your game with `external`. Your game
-**implements** it under the same name, then runs the script.
+A script uses `external` to declare what it needs from your program. Your program implements
+it under the same name and then runs the script.
 
-**Pick your API:**
+There are two APIs. The [C++20 API](#the-c20-api) converts types for you, so use that one if
+you can. The [C API](#the-c-api) works everywhere, but you have to convert values and count
+references yourself. The first part of this guide applies to both.
 
-- **[C++20](#c20)** converts types for you. Use this one if you can.
-- **[C](#c)** works everywhere, but you convert values and count references.
+## Machines
 
-**Or jump to what you need:**
+Scripts run on a machine, which is a `jz::vm` in C++ and a `jz_vm` in C. Each machine
+reserves over 9 MB of memory, so reuse it instead of creating one for every script. The
+functions you register stay between scripts, but the variables of a script don't. A machine
+still works after a script fails.
 
-| I want to... | C++20 | C |
-| --- | --- | --- |
-| Run my first script | [Quick start](#quick-start) | [Quick start](#quick-start-1) |
-| Load scripts from an archive | [Imports](#imports) | [Imports](#imports) |
-| Decide which files scripts can use | [Files](#files) | [Files](#files) |
-| Stop a script with an error | [Errors](#errors) | [External functions](#external-functions) |
-| Share a struct | [Structs](#structs) | [Values](#values) |
-| Share an enum | [Enums](#enums) | [Values](#values) |
-| Give scripts a game object | [Handles](#handles) | [Handles](#handles-1) |
-| Support any type | [Any type](#any-type) | [Generic functions](#generic-functions) |
-| Compare names, like enum members | [Names are ids](#names-are-ids) | [Names are ids](#names-are-ids) |
-| Avoid leaks and crashes | [Rules](#rules-for-both-apis) | [Ownership](#ownership) |
+Every thread needs its own machine, and threads can't share values. While a machine is
+running a script, it can't start another one, and you can't register functions on it.
 
-## Rules for both APIs
+You pass the source code of a script to the machine, not a path. The code has to be UTF-8.
+Errors are printed to `stderr`.
 
-A **machine** (`jz::vm` or `jz_vm`) runs your scripts.
+If your program holds on to values from a script, release them in time. Structs,
+handles, enums, functions, and anything that contains one of these must be released before
+the script ends.
 
-- **Reuse machines.** Each one reserves over 9 MB.
-- **Use one machine per thread.** Threads can't share values either.
-- **Functions stay, variables don't.** A machine keeps your functions between
-  scripts, and still works after a script fails.
-- **Don't nest.** While a machine runs a script, it can't start another one or
-  register functions.
-- **Let go of values in time.** Structs, handles, enums, functions, and anything
-  that contains them must be released **before the script ends**.
-- **Pass source code, not a path.** It has to be UTF-8. Errors go to `stderr`.
-- **Packages are part of the name.** In a file with `package game;`, the function
-  `save` is `"game.save"` for your game, and the struct `Player` is
-  `"game.Player"`. Give structs and enums that your game uses a unique name, also
-  private ones.
+You can replace `print` and `println` with your own functions, for example to show the
+output in a window. The other builtins can't be replaced.
 
-You can replace `print` and `println` with your own functions, for example to write
-to the console of your game. The other builtins always stay the same.
+## Names
+
+If a file starts with `package game;`, the package is part of every name your program sees.
+The function `save` becomes `"game.save"`, and the struct `Player` becomes `"game.Player"`.
+
+Your program finds structs and enums by this name, even private ones. If two files declare
+private structs with the same full name, your program can't choose between them, so give the
+types it uses unique names.
 
 ### Names are ids
 
-Types, fields and enum members are **compared as numbers, not as text**. An id is a
-64-bit hash of the name, so it never expires, and you can keep it in a variable.
+Types, fields and enum members are compared as numbers instead of text. The number is a
+64-bit hash of the name. It never changes, so you can keep it in a variable for as long as
+you like.
 
 | | C++20 | C |
 | --- | --- | --- |
@@ -55,22 +48,24 @@ Types, fields and enum members are **compared as numbers, not as text**. An id i
 | Compare | `id == "Hit"`, or a `switch` | `id == jz_id_of("Hit")` |
 | Get the text back | `value.member_name()`<br>`vm.type_arg_name(index)` | `jz_get_member_name(value, &name)`<br>`jz_type_arg_name(vm, index)` |
 
-In C++, the compiler can compute ids of constants, so they cost nothing at runtime.
+In C++, the compiler can compute the ids of constants, so they cost nothing at runtime.
 
 ## Imports
 
-`import game.math;` asks for `game/math.jz`. By default, Jazz reads these files
-**from the working directory**. So copy [json.jz](../lib/json.jz),
-[process.jz](../lib/process.jz) and [syntax.jz](../lib/syntax.jz) there if your scripts
-use them.
+`import game.math;` asks for the file `game/math.jz`. By default, Jazz looks for it in the
+working directory. The same goes for the library, so if your scripts use
+[json.jz](../lib/json.jz), [process.jz](../lib/process.jz) or [syntax.jz](../lib/syntax.jz),
+copy those files there.
 
-**To load them from somewhere else**, like the archive of your game, set a loader:
+To load files from somewhere else, like an archive, set a loader. In C++:
 
 ```cpp
 vm.set_loader([&](std::string_view path) -> std::optional<std::string> {
   return archive.read(path); // std::nullopt when there is no such file
 });
 ```
+
+And in C:
 
 ```c
 static bool
@@ -84,35 +79,36 @@ load(jz_source* source, const char* path, void* user)
 jz_vm_set_loader(vm, load, NULL);
 ```
 
-A loader gets **every** import, also `json.jz`. Each script imports a
-file only once.
+The loader is asked for every import, including library files like `json.jz`. A file is
+loaded only once per script, no matter how often it is imported.
 
-**Scripts choose the path themselves** in `syntax.parseFile` and
-`syntax.tokenizeFile`, which use the loader too. If you don't trust your scripts, check
-the path in your loader, or don't ship `syntax.jz`.
+`syntax.parseFile` and `syntax.tokenizeFile` use the loader too, and there the script picks
+the path. If you don't trust your scripts, check the path in your loader, or don't ship
+`syntax.jz`.
 
-### Files
+### Access to files
 
-[files.jz](../lib/files.jz) lets scripts **use any file and directory** that your
-game can. It works on the disk, and **doesn't use the loader**.
+With [files.jz](../lib/files.jz), scripts can use any file and directory that your program
+can. It works on the disk directly and ignores your loader.
 
-- **If you don't trust your scripts,** don't ship it. When your loader also reads mods,
-  make it refuse `files.jz`, because a mod could bring its own copy.
-- **To limit it,** replace **all** of its functions, for example `"files.read"`, with
-  your own that check the path.
+If you don't trust your scripts, don't ship it. And if your loader also reads files from
+users, like mods or plugins, make it refuse `files.jz`, because they could bring their own
+copy.
 
-### Arguments and errors
+You can also limit what scripts can reach by replacing the functions, like `"files.read"`,
+with your own that check the path. Make sure to replace all of them.
 
-With [process.jz](../lib/process.jz), scripts can print to `stderr`. Its `args` is **empty
-in a game**, unless you replace `"process.args"` with your own function. You can replace
-`"process.eprint"` and `"process.eprintln"` the same way, for example to write to a log.
+### Arguments and stderr
 
-## C++20
+[process.jz](../lib/process.jz) lets scripts print to `stderr` and read their arguments. An
+embedded script has no arguments, so `args` returns an empty array unless you replace
+`"process.args"` with your own function. You can replace `"process.eprint"` and
+`"process.eprintln"` too, for example to write to a log.
 
-Include [jz.hpp](../include/jz.hpp). It is a single header, and needs neither
-exceptions nor RTTI.
+## The C++20 API
 
-### Quick start
+Everything is in one header, [jz.hpp](../include/jz.hpp). It doesn't need exceptions or
+RTTI.
 
 ```cpp
 #include "jz.hpp"
@@ -138,15 +134,13 @@ main()
 }
 ```
 
-`vm.bind` takes lambdas, function pointers, and members of [handles](#handles).
-
-- Whatever a lambda **captures by reference** must live as long as scripts can
-  call it.
-- Take parameters **by value or `const&`**. They can't be `auto`.
+`vm.bind` takes lambdas, function pointers, and members of [handle types](#handles). If a
+lambda captures something by reference, that has to live for as long as scripts can call the
+lambda. Parameters have to be taken by value or `const&`, and they can't be `auto`.
 
 ### Errors
 
-Return a `jz::result<T>` to be able to fail. A `jz::error` **stops the script**
+If a function can fail, return a `jz::result<T>`. Returning a `jz::error` stops the script
 and prints your message:
 
 ```cpp
@@ -158,8 +152,8 @@ vm.bind("spend", [&score](int32_t points) -> jz::result<int32_t> {
 });
 ```
 
-Use `jz::result<void>` when there is nothing to return. **Don't let exceptions
-escape**, because they end the process.
+Use `jz::result<void>` if there is nothing to return. Don't let exceptions escape from your
+functions, because that ends the process.
 
 ### Types
 
@@ -174,14 +168,14 @@ escape**, because they end the process.
 | `struct` | Your type, with [`jz::as_struct`](#structs) |
 | `enum` | A C++ `enum` or a `std::variant`, with [`jz::as_enum`](#enums) |
 | `external struct` | Your type, with [`jz::as_handle`](#handles) |
-| Anything | [`jz::value`](#any-type) |
+| Anything | [`jz::value`](#values-of-any-type) |
 
-A `std::string_view` parameter is only valid **until your function returns**. To
-support another type, specialize `jz::converter<T>`.
+If you take a `std::string_view`, it is only valid until your function returns. To support a
+type that isn't listed here, specialize `jz::converter<T>`.
 
 ### Structs
 
-Structs are **copied** between the game and the script. List the fields once:
+Structs are copied between the game and the script. You list the fields once:
 
 ```cpp
 struct vec2 { float x; float y; };
@@ -191,8 +185,8 @@ inline constexpr auto jz::type_of<vec2> =
   jz::as_struct("Vec2", jz::field("x", &vec2::x), jz::field("y", &vec2::y));
 ```
 
-Now functions can take and return it. A method is named `Struct.method`, and gets
-`self` first:
+After that, your functions can take and return the struct. Methods are named `Struct.method`
+and get `self` as their first parameter:
 
 ```cpp
 vm.bind("Vec2.scaled", [](vec2 self, float factor) {
@@ -200,17 +194,19 @@ vm.bind("Vec2.scaled", [](vec2 self, float factor) {
 });
 ```
 
+The script declares both like this:
+
 ```
 struct Vec2 { x: float, y: float }
 struct Vec2 impl { external scaled(factor: float) -> Vec2; }
 ```
 
-To return a struct, **list all of its fields**. The defaults in the script don't
-apply.
+If your functions return a struct, list all of its fields. The defaults in the script don't
+apply to structs that come from your program.
 
 ### Enums
 
-When **no member has values**, use a C++ `enum`:
+If none of the members have values, use a C++ `enum`:
 
 ```cpp
 enum class state { idle, running };
@@ -221,7 +217,7 @@ inline constexpr auto jz::type_of<state> = jz::as_enum(
   jz::member("Running", state::running));
 ```
 
-**Otherwise**, use a `std::variant` with one type for each member:
+Otherwise, use a `std::variant` with a separate type for each member:
 
 ```cpp
 struct hit { int32_t amount; };
@@ -234,12 +230,12 @@ inline constexpr auto jz::type_of<event> = jz::as_enum(
   jz::member<died>("Died"));
 ```
 
-**List every member.** Reading one that isn't listed fails.
+List every member, because reading one that isn't listed fails.
 
 ### Handles
 
-A handle lets a script hold an object of your game **without copying it**. The
-script can only use it through your functions:
+With a handle, a script can hold on to an object of your program without copying it. All the
+script can do with it is pass it to your functions.
 
 ```cpp
 struct texture { std::string path; int32_t width; };
@@ -255,28 +251,28 @@ vm.bind("loadTexture", [](std::string path) {
 vm.bind("Texture.width", &texture::width);
 ```
 
+In the script:
+
 ```
 external struct Texture;
 struct Texture impl { external width() -> int; }
 external loadTexture(path: string) -> Texture;
 ```
 
-What you return decides **who owns the object**:
+Who owns the object depends on what you return. With a `std::unique_ptr<T>`, the script owns
+it, and it is deleted after its last use. With a plain `T*`, your program owns it and has to
+keep it alive.
 
-| Type | Meaning |
-| --- | --- |
-| Return `std::unique_ptr<T>` | The script owns it, and deletes it after the last use |
-| Return `T*` | Your game owns it, and must keep it alive |
-| Take `T&` | Uses the object |
-| Take `T*` | Uses a `?T`, so it can be `nullptr` |
+To use a handle in a function, take a `T&`. For a `?T`, take a `T*`, which is `nullptr` when
+the script passes `null`.
 
-**Give every handle type its own name.** Only the name is checked before the
-pointer is cast.
+Give every handle type its own name. The name is the only thing that is checked before the
+pointer is cast, so two types with the same name would be mixed up.
 
-### Any type
+### Values of any type
 
-`jz::value` holds a value of **any type**. Use it where a generic function has a
-`T`, and ask for the type with `vm.type_arg` or `vm.type_arg_name`:
+A `jz::value` can hold anything. Use it where a generic function has a `T`. To find out what
+`T` is, call `vm.type_arg` or `vm.type_arg_name`:
 
 ```cpp
 vm.bind("log", [&vm](const jz::value& value) {
@@ -292,7 +288,9 @@ vm.bind("log", [&vm](const jz::value& value) {
 external log<T>(value: T);
 ```
 
-| Function | What you get |
+These are the functions of a `jz::value`:
+
+| Function | Returns |
 | --- | --- |
 | `value.is_null()` | Whether it is `null` |
 | `value.as<T>()` | The value as a C++ type |
@@ -302,11 +300,11 @@ external log<T>(value: T);
 | `value.size()` | The length of an array |
 | `value.item<T>(index)` | An item of an array |
 
-All but `is_null` return a `std::optional`, which is **empty when the type is
-different**. References are counted for you, but you still have to
-[let go of values in time](#rules-for-both-apis).
+All of them except `is_null` return a `std::optional`, which is empty if the value has a
+different type. References are counted for you, but you still have to let go of values
+[before the script ends](#machines).
 
-A member works in a `switch`:
+You can use a member in a `switch`:
 
 ```cpp
 if (auto member = value.member("Event")) {
@@ -319,6 +317,8 @@ if (auto member = value.member("Event")) {
 
 ### Mixing in the C API
 
+Sometimes you need a function that only the C API has. These convert between the two:
+
 | Function | What it does |
 | --- | --- |
 | `vm.get()`, `value.get()` | Borrows the C type |
@@ -326,12 +326,10 @@ if (auto member = value.member("Event")) {
 | `jz::value::retain(raw)` | Adds a reference |
 | `value.release()` | Gives the reference to you |
 
-## C
+## The C API
 
-Include [jz.h](../include/jz.h). It works in **C++ before C++20** too. There,
-lambdas without captures can be callbacks, but exceptions must not leave them.
-
-### Quick start
+Include [jz.h](../include/jz.h). You can also use it from C++ versions before C++20. Lambdas
+without captures work as callbacks there, but exceptions must not leave them.
 
 ```c
 #include "jz.h"
@@ -371,15 +369,15 @@ main(void)
 }
 ```
 
-**Every function that returns `bool` returns `false` on failure**, and only writes
-to `out` when it succeeds.
+Functions that can fail return `false` when they do, and they only write to `out` when they
+succeed.
 
-### Library and machines
+### Functions
 
 | Function | What it does |
 | --- | --- |
-| `jz_init()` | Starts the library. **Call it first** |
-| `jz_shutdown()` | Stops it. **Call it last**, with everything freed. Debug builds report leaks |
+| `jz_init()` | Starts the library. Call it before anything else |
+| `jz_shutdown()` | Stops the library. Call it last, after freeing everything. Debug builds report leaks here |
 | `jz_vm_new()` | Creates a machine, or returns `NULL` when out of memory |
 | `jz_vm_free(vm)` | Frees a machine. `NULL` is fine |
 | `jz_vm_register(vm, name, fn, user)` | Implements an `external` function, or replaces it |
@@ -392,41 +390,38 @@ to `out` when it succeeds.
 | `jz_type_arg(vm, index)`<br>`jz_type_arg_name(vm, index)` | Tells what a [type parameter](#generic-functions) is |
 | `jz_id_of(name)`<br>`jz_id_of_text(text, length)` | Returns the [id](#names-are-ids) of a name |
 
-Two functions need no machine, which is handy for tools:
-
-| Function | What it does |
-| --- | --- |
-| `jz_exec(input)` | Runs a script on a temporary machine |
-| `jz_dump_ast(input)` | Prints the syntax tree as JSON, without checking types or loading imports |
+There are also two functions that don't need a machine, which is handy for tools.
+`jz_exec(input)` runs a script on a temporary machine. `jz_dump_ast(input)` prints the
+syntax tree as JSON, without checking types or loading imports.
 
 ### External functions
 
-- **`args`** has the arguments in the order of the declaration. You only borrow
-  them.
-- **`result`** starts as `null`, and must match the declared type. If you fail, the
-  machine releases it.
-- **`user`** is the pointer you registered. It must stay valid as long as scripts
-  can call the function.
-- **Methods** are registered as `"Struct.method"`, and get `self` first.
-- **Return `false`** to stop the script. Calling a function that isn't registered
-  stops it too.
+Your function gets its arguments in `args`, in the order of the declaration. You only borrow
+them. Methods are registered as `"Struct.method"` and get `self` as the first argument.
+
+`result` starts as `null`, and what you put there must match the declared type. `user` is
+the pointer you passed to `jz_vm_register`, which has to stay valid for as long as scripts
+can call the function.
+
+Return `false` to stop the script. If you had already set `result`, the machine releases it.
+Calling a function that isn't registered stops the script as well.
 
 ### Generic functions
 
-Register a function like `external get<T>(entity: int) -> ?T;` **once for all
-types**. Inside it, `jz_type_arg(vm, 0)` returns the [id](#names-are-ids) of what `T`
-is in this call, or zero if there is no such parameter:
+A function like `external get<T>(entity: int) -> ?T;` is registered once for all types. When
+it is called, `jz_type_arg(vm, 0)` returns the [id](#names-are-ids) of what `T` is in that
+call, or zero if there is no such parameter:
 
 ```c
 if (jz_type_arg(vm, 0) == jz_id_of("Health")) {
 ```
 
-`jz_type_arg_name(vm, 0)` returns the text, spelled like in the script, or `NULL`.
-**Copy it** if you want to keep it.
+`jz_type_arg_name(vm, 0)` returns the text instead, spelled like in the script, or `NULL`.
+Copy it if you want to keep it.
 
 ### Values
 
-Every `name`, `member` and `field` here is an [id](#names-are-ids), like
+Every `name`, `member` and `field` in this table is an [id](#names-are-ids), like
 `jz_id_of("Player")`.
 
 | Jazz | Create | Read |
@@ -441,19 +436,20 @@ Every `name`, `member` and `field` here is an [id](#names-are-ids), like
 | `enum` | `jz_new_enum(vm, name, member, &out)`<br>`jz_set_field(&target, value_name, value)` | `jz_get_enum(value, name, &member)`<br>`jz_get_field(value, value_name, &out)` |
 | `external struct` | `jz_new_handle(vm, name, pointer, release, &out)` | `jz_get_handle(value, name, &out)` |
 
-- **Nothing is converted.** Reading fails when the type is different, so
-  `jz_get_float` fails for an `int`.
-- **Set every field** of a new struct, and every value of an enum member. Defaults
-  don't apply.
-- **Strings** are UTF-8, with the length in bytes. The text you read ends with a
-  null character, so you can pass `NULL` for the length.
-- **The text** from `jz_get_member_name` is valid until the script ends.
-- **Dictionaries and functions** can't be read. You can only retain, store and
-  return them.
+Nothing is converted when you read a value. `jz_get_float` fails for an `int`, for example.
 
-### Handles
+When you create a struct, set all of its fields, because the defaults in the script don't
+apply. The same goes for the values of an enum member.
 
-A handle lets a script hold a pointer to an object of your game:
+Strings are UTF-8, and their length is in bytes. The text you read ends with a null
+character, so you can pass `NULL` for the length if you don't need it. The text you get from
+`jz_get_member_name` is valid until the script ends.
+
+You can't read dictionaries or functions. All you can do is retain, store and return them.
+
+### Handles in C
+
+A handle lets a script hold a pointer to an object of your program:
 
 ```c
 typedef struct
@@ -493,7 +489,7 @@ texture_width(jz_vm* vm, const jz_value* args, size_t arg_count,
 }
 ```
 
-Register them as `"loadTexture"` and `"Texture.width"`:
+Register these as `"loadTexture"` and `"Texture.width"`, and declare them in the script:
 
 ```
 external struct Texture;
@@ -501,20 +497,22 @@ struct Texture impl { external width() -> int; }
 external loadTexture() -> Texture;
 ```
 
-The release function, here `free`, runs **once**, when nothing uses the handle
-anymore. Pass `NULL` if your game keeps the object. It **doesn't run** when
-`jz_new_handle` fails.
+The release function, which is `free` here, runs once, when nothing uses the handle anymore.
+Pass `NULL` if your program keeps the object. If `jz_new_handle` fails, the release function
+doesn't run, so you have to clean up yourself.
 
 ### Ownership
 
-Values are **reference-counted**. `jz_retain(value)` adds a reference and returns
-the value, and `jz_release(value)` drops one. Both do nothing for simple values.
+Values are reference-counted. `jz_retain(value)` adds a reference and returns the value, and
+`jz_release(value)` drops one. For simple values like numbers, both do nothing.
 
-| Value | Who owns it | What to do |
-| --- | --- | --- |
-| Created with `jz_new_...` | **You** | Release it, store it or return it |
-| Passed to `jz_array_push` or `jz_set_field` | **The array, struct or enum** | Nothing, even when the call fails |
-| From `args` or `jz_get_...` | **Someone else** | Retain it before you store or return it |
+You own what you create with `jz_new_...`, so you have to release it, store it or return it.
 
-Changing an array, struct or enum that has other references **copies it first**, so
+`jz_array_push` and `jz_set_field` take over the value you pass to them. You don't have to
+release it afterwards, even if the call fails.
+
+What you get from `args` or `jz_get_...` belongs to someone else. Retain it before you store
+or return it.
+
+If you change an array, struct or enum that has other references, it is copied first, so
 nobody else sees the change.

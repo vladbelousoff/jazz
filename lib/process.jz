@@ -1,7 +1,7 @@
 package process;
 
 // What follows the script: `jazz script.jz one two` gives ["one", "two"].
-// In a game this is empty, unless the game provides some
+// When embedded, this is empty unless the host program provides some
 export external args() -> [string];
 
 // Like `print` and `println`, but for errors, which go to stderr
