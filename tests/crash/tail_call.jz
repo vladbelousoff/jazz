@@ -1,0 +1,10 @@
+// The calls before the last one leave no trace
+count(n: int, items: [string]) -> int {
+  let kept = [..items, "kept"];
+  if n == 0 {
+    return 1 / n; // runtime error in `count`: Division by zero
+  }
+  return count(n - 1, [kept[0]]);
+}
+
+count(100000, ["first"]);

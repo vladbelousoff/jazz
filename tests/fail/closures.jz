@@ -1,54 +1,65 @@
-apply(value: int, f: (int) -> int) -> int {
-  return f(value);
-}
+apply(value: int, f: (int) -> int) -> int { return f(value); }
+
+apply(1, (x: float) => 1);
+// error 10: The argument `f` must be (int) -> int, not (float) -> int
+apply(1, (x: int) => "a");
+// error 10: The argument `f` must be (int) -> int, not (int) -> string
+apply(1, () => 1);
+// error 10: The argument `f` must be (int) -> int, not () -> int
+
+// Their parameters have no names for the caller
+let one = (x: int) => x;
+one(x: 1);
+// error 5: Named arguments need a function that is known by name
+one("a");
+// error 5: Argument 1 must be int, not string
+
+let unclear = () => null;
+// error 21: The type of null is not known here, add one with `cast`
+let empty = () => { return []; };
+// error 28: The type of [] is not known here, add one with `cast`
+let twice = (a: int, a: int) => a;
+// error 22: The parameter `a` is already declared
+let hidden = (() => { let inside = 1; return inside; })() + inside;
+// error 61: Unknown name `inside`
 
 outer() {
   let count = 1;
   let add = (n: int) => {
     count += n;
+    // error 5: The closure can't assign to `count`, it only has a copy
   };
+
   let mixed = (n: int) => {
     if n > 0 {
       return 1;
     }
     return "text";
+    // error 12: A closure must always return the same type, not int and string
   };
+
   let half = (n: int) => {
     if n > 0 {
       return 1;
     }
   };
+  // error 3: The closure must return a value on every path
+
   let partly = (n: int) => {
     if n > 0 {
       return;
     }
     return 1;
+    // error 12: A closure must always return the same type, not nothing and int
   };
-  for n in [1] {
-    let stop = () => {
-      break;
-    };
-  }
-  let forever = (n: int) => forever(n);
-}
 
-let unknown = () => null;
-let empty = () => {
-  return [];
-};
-let twice = (a: int, a: int) => a;
-let wrong = (a: Missing) => a;
-apply(1, (x: float) => 1);
-apply(1, (x: int) => "a");
-apply(1, () => 1);
-apply(1, (x: int) => missing);
-let one = (x: int) => x;
-one(x: 1);
-one("a");
-let none = () => {
-  return outer();
-};
-let hidden = (() => {
-  let inside = 1;
-  return inside;
-})() + inside;
+  for n in [1] {
+    let stop = () => { break; };
+    // error 24: `break` needs a loop around it
+  }
+
+  let forever = (n: int) => forever(n);
+  // error 29: Unknown name `forever`
+}
+let none = () => { return outer(); };
+// error 27: The expression has no value

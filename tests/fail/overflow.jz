@@ -1,5 +1,0 @@
-forever(names: [string]) -> int {
-  return 1 + forever([..names]);
-}
-
-println(forever(["a"]));

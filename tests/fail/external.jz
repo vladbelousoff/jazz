@@ -1,2 +1,0 @@
-external playSound(name: string);
-playSound("boom");

@@ -1,2 +1,0 @@
-struct A {}
-export struct A impl {}

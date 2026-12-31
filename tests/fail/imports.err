@@ -1,5 +1,0 @@
-Error at 1:8: Can't read the module `missing` from missing.jz
-Error at 2:8: Can't read the module `modules.missing` from modules/missing.jz
-P = in modules/syntax.jz
-Unterminated string at modules/string.jz:1:15
-Error at modules/nested_import.jz:1:8: Can't read the module `nowhere` from nowhere.jz

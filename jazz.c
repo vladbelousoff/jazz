@@ -22,11 +22,6 @@
 
 #define JAZZ_PATH_MAX 4096
 
-#ifdef JAZZ_EMBED_LIBRARY
-const char*
-jazz_embedded_library(const char* path);
-#endif
-
 static char*
 jazz_read_file(const char* path)
 {
@@ -106,13 +101,6 @@ jazz_find_directory(const char* arg, char* buffer, size_t size)
 static bool
 jazz_load(jz_source* source, const char* path, void* user)
 {
-#ifdef JAZZ_EMBED_LIBRARY
-  (void)user;
-  const char* text = jazz_embedded_library(path);
-  if (text) {
-    return jz_source_set(source, text, strlen(text));
-  }
-#else
   const char* directory = user;
   char file[JAZZ_PATH_MAX];
   int length = snprintf(file, sizeof(file), "%slib/%s", directory, path);
@@ -120,7 +108,6 @@ jazz_load(jz_source* source, const char* path, void* user)
       && jz_source_read(source, file)) {
     return true;
   }
-#endif
 
   return jz_source_read(source, path);
 }

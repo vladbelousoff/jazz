@@ -1,3 +1,0 @@
-f() {
-  export let a = 1;
-}

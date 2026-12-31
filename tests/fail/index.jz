@@ -1,2 +1,0 @@
-let ids = [1, 2, 3];
-println(ids[3]);

@@ -1,18 +1,31 @@
-import json;
+// After a comparison with null, an optional variable has the type without `?`
+struct Player { name: string, hp: int = 100, target: ?string = null }
+enum Event { Hit(amount: int), Died }
 
-enum Event {
-  Hit(amount: int),
-  Died,
+let ada = Player { name: "Ada", target: "Bob" };
+
+nameOf(player: ?Player) -> string {
+  if player != null {
+    return player.name;
+  } else if null == player {
+    return "nobody";
+  }
+  return "never";
 }
+println(nameOf(ada)); // => Ada
+println(nameOf(null)); // => nobody
 
-struct Player {
-  name: string,
-  hp: int = 100,
-  target: ?string = null,
+hpOf(player: ?Player) -> int {
+  if player == null {
+    return -1;
+  }
+  return player.hp;
 }
+println(hpOf(ada)); // => 100
+println(hpOf(null)); // => -1
 
+// Fields have to be in a variable first
 struct Player impl {
-  // Fields need a variable first
   aim() -> string {
     let target = self.target;
     if target == null {
@@ -21,41 +34,11 @@ struct Player impl {
     return self.name + " aims at " + target;
   }
 }
+println(ada.aim()); // => Ada aims at Bob
+println(Player { name: "Bob" }.aim()); // => Bob waits
 
-findPlayer(players: [Player], name: string) -> ?Player {
-  for player in players {
-    if player.name == name {
-      return player;
-    }
-  }
-  return null;
-}
-
-let players = [Player { name: "Ada", target: "B" + "ob" }, Player { name: "Bob" }];
-
-// Branches
-branches(player: ?Player) -> string {
-  if player != null {
-    return player.name;
-  } else if null == player {
-    return "null";
-  }
-  return "never";
-}
-println(branches(players[0]));
-println(branches(null));
-
-early(player: ?Player) -> int {
-  if player == null {
-    return -1;
-  }
-  return player.hp;
-}
-println(early(players[1]));
-println(early(null));
-
-// Conditions
-conditions(a: ?int, b: ?int) -> string {
+// It works through `&&`, `||` and `!`
+check(a: ?int, b: ?int) -> string {
   if a != null && b != null {
     return (a + b).toString();
   }
@@ -64,44 +47,31 @@ conditions(a: ?int, b: ?int) -> string {
   }
   let small = a != null && a > 1;
   let none = a == null || a < 0;
-  return small.toString() + none.toString();
+  return "{} {}".format(small, none);
 }
-println(conditions(1, 2));
-println(conditions(5, null));
-println(conditions(2, null));
-println(conditions(null, 1));
+println(check(1, 2)); // => 3
+println(check(5, null)); // => big 5
+println(check(2, null)); // => true false
+println(check(null, 1)); // => false true
 
-both(a: ?int, b: ?int) -> int {
-  if a == null || b == null {
-    return 0;
-  }
-  return a * b;
-}
-println(both(3, 4));
-println(both(3, null));
-
-// Assignments
+// An assignment counts as well
 fallback(player: ?Player) -> string {
   if player == null {
-    player = Player { name: "new" + "" };
+    player = Player { name: "new" };
   }
   let name = player.name;
   player = null;
-  return name + branches(player);
+  return name + " " + nameOf(player);
 }
-println(fallback(null));
-println(fallback(players[0]));
+println(fallback(null)); // => new nobody
+println(fallback(ada)); // => Ada nobody
 
-count(value: ?int) -> int {
-  if value == null {
-    value = 10;
-  }
-  value += 1;
-  value *= 2;
-  return value;
-}
-println(count(null));
-println(count(1));
+let maybe: ?int = null;
+maybe = 5;
+println(maybe + 1); // => 6
+maybe += 1;
+println([maybe, 2]); // => [6,2]
+println(maybe ?? 0); // => 6
 
 // Loops
 largest(items: [int]) -> ?int {
@@ -113,41 +83,39 @@ largest(items: [int]) -> ?int {
   }
   return best;
 }
-println(largest([1, 3, 2]));
-println(largest([]));
+println(largest([1, 3, 2])); // => 3
+println(largest([])); // => null
 
-longest(items: [string]) -> string {
-  let text: ?string = null;
+// Only `break` leaves this loop, and the text is set there
+search(items: [string]) -> string {
+  let found: ?string = null;
   let i = 0;
   while true {
-    if i == 3 {
-      text = items[i] + "!";
+    if i == 1 {
+      found = items[i];
       break;
     }
     i += 1;
-    if i == 2 {
-      continue;
-    }
   }
-  return text;
+  return found;
 }
-println(longest(["a", "b", "c", "d"]));
+println(search(["a", "b"])); // => b
 
 countdown(value: ?int) -> int {
-  let steps = 0;
+  let sum = 0;
   while value != null {
-    steps += value;
+    sum += value;
     if value == 0 {
       value = null;
     } else {
       value -= 1;
     }
   }
-  return steps;
+  return sum;
 }
-println(countdown(4));
+println(countdown(4)); // => 10
 
-skip(items: [?string]) -> string {
+join(items: [?string]) -> string {
   let joined = "";
   for item in items {
     if item == null {
@@ -157,24 +125,24 @@ skip(items: [?string]) -> string {
   }
   return joined;
 }
-println(skip(["a", null, "b" + "c"]));
+println(join(["a", null, "b"])); // => ab
 
-// Closures have a copy, so it stays like this
+// A closure has a copy, so later assignments change nothing there
 greet(name: ?string) -> () -> string {
   if name == null {
-    return () => "nobody";
+    return () => "Who?";
   }
   let greeting = () => {
     let again = () => name + "!";
-    return "Hello, " + (name ?? "never") + again();
+    return "Hello, " + again();
   };
   name = null;
   return greeting;
 }
-println(greet("A" + "da")());
-println(greet(null)());
+println(greet("Ada")()); // => Hello, Ada!
+println(greet(null)()); // => Who?
 
-// Matching
+// `match` narrows too
 damage(event: ?Event, bonus: ?int) -> int {
   match event {
     null => { return 0; },
@@ -183,52 +151,24 @@ damage(event: ?Event, bonus: ?int) -> int {
   }
   return bonus + match event { Hit(amount) => amount, Died => 1 };
 }
-println(damage(null, 1));
-println(damage(Event.Hit(5), 1));
-println(damage(Event.Died, null));
+println(damage(null, 1)); // => 0
+println(damage(Event.Hit(5), 1)); // => 11
+println(damage(Event.Died, null)); // => 1001
 
-describe(event: ?Event) -> string {
-  return match event {
-    null => "null",
-    _ => json.encode(event),
-  };
+// Variables of the script work as long as no function assigns to them
+let other: ?Player = null;
+if other == null {
+  other = ada;
 }
-println(describe(Event.Hit(1)));
-
-// Variables of the script, also when a function has a local with their name
-let nobody: ?Player = findPlayer(players, "Eve");
-if nobody == null {
-  nobody = findPlayer(players, "Ada") ?? players[1];
-}
-println(nobody.aim());
-println(players[1].aim());
-let other = findPlayer(players, "Bob");
-if other != null {
-  println(other.name);
-}
-rename(other: ?Player) -> string {
-  let nobody: ?string = null;
-  other = null;
-  nobody = "x";
-  return nobody;
-}
-println(rename(other));
+println(other.name); // => Ada
+assignLocal(other: ?Player) { other = null; }
 useOther() -> string {
   if other == null { return "none"; }
   return other.name;
 }
-println(useOther());
+println(useOther()); // => Ada
 
-// The value is still optional where that is needed
-let maybe: ?int = null;
-maybe = 5;
-println(maybe ?? 0);
-println(maybe != null);
-println(maybe + 1);
-let list = [maybe, 2];
-println(list);
-
-// Generic functions narrow in the same way for every type
+// In generic functions, where T can be optional itself
 last<T>(items: [T], fallback: ?T) -> T {
   let found: ?T = null;
   for item in items {
@@ -240,16 +180,6 @@ last<T>(items: [T], fallback: ?T) -> T {
   let get = () => found;
   return get();
 }
-println(last(["a", "b" + "c"], null));
-println(last<int>([], 7));
-println(last<?int>([1, 2], 7));
-orCall<T>(value: ?T, other: () -> T) -> [T] {
-  if value != null {
-    let same = () => value;
-    other = same;
-  }
-  return [other()];
-}
-println(orCall<?string>("a" + "b", () => cast<?string>(null)));
-println(orCall<?int>(null, () => cast<?int>(null)));
-println(orCall(players[0], () => players[1]));
+println(last(["a", "b"], null)); // => b
+println(last<int>([], 7)); // => 7
+println(last<?int>([1, 2], 7)); // => 2

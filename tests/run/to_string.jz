@@ -1,49 +1,27 @@
 import json;
 
-struct Vec2 {
-  x: float,
-  y: float,
-}
+twice(n: int) -> int { return n * 2; }
+enum State { Idle }
+struct Vec2 { x: float, y: float }
 
-struct Custom {
-  value: int,
-}
+println(1.toString() + "|" + (-7).toString()); // => 1|-7
+println(0.5.toString() + "|" + 2.0.toString()); // => 0.5|2.0
+println((1.0 / 0.0).toString()); // => inf
+println(true.toString()); // => true
+println("a \\ b".toString()); // => a \ b
+println(State.Idle.toString()); // => State.Idle
+println(twice.toString()); // => <function twice>
+println((cast<?int>(null) ?? 3).toString()); // => 3
 
+// Everything that contains other values looks like JSON
+println(["a", "b"].toString() == json.encode(["a", "b"])); // => true
+println(["a": 1].toString()); // => {"a":1}
+println([Vec2 { x: 1.0, y: 2.5 }].toString()); // => [{"x":1.0,"y":2.5}]
+
+// A struct can have its own, which `println` doesn't use
+struct Custom { value: int }
 struct Custom impl {
-  toString() -> string {
-    return "custom " + self.value.toString();
-  }
+  toString() -> string { return "custom " + self.value.toString(); }
 }
-
-struct Field {
-  toString: (int) -> int,
-}
-
-enum State {
-  Idle,
-}
-
-twice(n: int) -> int {
-  return n * 2;
-}
-
-let point = Vec2 { x: 1.0, y: 2.5 };
-let name = "Ada";
-println(1.toString() + "|" + (-7).toString());
-println(0.5.toString() + "|" + 2.0.toString() + "|" + 0.1.toString());
-println((1.0 / 0.0).toString());
-println(true.toString() + "|" + false.toString());
-println(State.Idle.toString());
-println(twice.toString());
-println(name.toString());
-println("a \\ b".toString() == "a \\ b");
-println([1, 2].toString());
-println(["a", "b"].toString() == json.encode(["a", "b"]));
-println(["a": 1].toString());
-println(point.toString());
-println([point].toString() + name);
-println((cast<?int>(null) ?? 3).toString());
-
-println(Custom { value: 1 }.toString());
-println(Custom { value: 1 });
-println(Field { toString: twice }.toString(21));
+println(Custom { value: 1 }.toString()); // => custom 1
+println(Custom { value: 1 }); // => {"value":1}

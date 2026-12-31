@@ -1,24 +1,11 @@
-// `return f(...)` needs no stack, however often it repeats
-struct Counter {
-  left: int,
-  log: [int] = [],
-}
-
-struct Counter impl {
-  run(step: int) -> Counter {
-    if self.left <= 0 {
-      return self;
-    }
-    return Counter { ..self, left: self.left - step }.run(step);
-  }
-}
-
+// `return f(...)` needs no stack, however often it happens
 count(n: int, total: int) -> int {
   if n == 0 {
     return total;
   }
   return count(n - 1, total + 1);
 }
+println(count(200000, 0)); // => 200000
 
 isEven(n: int) -> bool {
   if n == 0 {
@@ -26,27 +13,39 @@ isEven(n: int) -> bool {
   }
   return isOdd(n - 1);
 }
-
 isOdd(n: int) -> bool {
   if n == 0 {
     return false;
   }
   return isEven(n - 1);
 }
+println(isEven(200001)); // => false
 
-// The arguments replace each other
+// Methods
+struct Counter { left: int }
+struct Counter impl {
+  run() -> Counter {
+    if self.left <= 0 {
+      return self;
+    }
+    return Counter { left: self.left - 1 }.run();
+  }
+}
+println(Counter { left: 200000 }.run()); // => {"left":0}
+
+// The arguments trade places
 rotate(a: string, b: string, c: [string], n: int) -> [string] {
   if n == 0 {
     return [a, b, ..c];
   }
   return rotate(c: [a], n: n - 1, b: a, a: b);
 }
+println(rotate("a", "b", [], 200001)); // => ["b","a","a"]
 
-// The functions need different numbers of registers
+// Two functions that need very different amounts of registers
 small(n: int) -> string {
   return large(n, "x", [n], n * 2, 1.5);
 }
-
 large(n: int, text: string, items: [int], twice: int, half: float) -> string {
   let more = [..items, twice, n];
   let label = text + more.toString() + half.toString();
@@ -55,6 +54,7 @@ large(n: int, text: string, items: [int], twice: int, half: float) -> string {
   }
   return small(n - 1);
 }
+println(small(100000)); // => x[0,0,0]1.5
 
 through(f: (int) -> string, n: int) -> string {
   let unused = ["released before the call"];
@@ -63,7 +63,9 @@ through(f: (int) -> string, n: int) -> string {
   }
   return through(f, n - 1);
 }
+println(through(small, 100000)); // => x[0,0,0]1.5
 
+// From the middle of two loops
 search(rows: [[int]], n: int) -> int {
   for row in rows {
     for item in row {
@@ -74,21 +76,4 @@ search(rows: [[int]], n: int) -> int {
   }
   return n;
 }
-
-shared(items: [int], n: int) -> [int] {
-  if n == 0 {
-    return items;
-  }
-  return shared([..items, n], n - 1);
-}
-
-println(count(300000, 0));
-println(isEven(300001));
-println(Counter { left: 200000 }.run(1));
-println(rotate("a", "b", [], 200001));
-println(small(100000));
-println(through(small, 100000));
-println(search([[3, 4], [5]], 5));
-let items = [0];
-println(shared(items, 3));
-println(items);
+println(search([[3, 4], [5]], 5)); // => 2

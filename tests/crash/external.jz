@@ -1,0 +1,2 @@
+external playSound(name: string);
+playSound("jump"); // runtime error in `<main>`: The external function `playSound` is not registered

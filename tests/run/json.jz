@@ -1,44 +1,39 @@
 import json;
 
-struct Vec2 {
-  x: float,
-  y: float,
-}
+struct Vec2 { x: float, y: float }
+enum State { Idle }
 
-enum State {
-  Idle,
-}
-
-// The names of a script hide the library, also in the functions of a package
-struct Indent {
-  size: int,
-}
-
-encode(items: [Vec2], indent: json.Indent) -> string {
-  return pretty(items, indent);
-}
+println(json.encode(1)); // => 1
+println(json.encode(0.5)); // => 0.5
+println(json.encode(1.0 / 0.0)); // => null
+println(json.encode(true)); // => true
+println(json.encode(null)); // => null
+println(json.encode(State.Idle)); // => "Idle"
+println(json.encode("\"\\\n\r\t\u{1}é")); // => "\"\\\n\r\t\u0001é"
+println(json.encode((n: int) => n)); // => "<function closure>"
 
 let points = [Vec2 { x: 1.0, y: 2.5 }];
-println(points);
-println(json.encode(points));
+println(json.encode(points)); // => [{"x":1.0,"y":2.5}]
+println(json.encode([json.encode(points)])); // => ["[{\"x\":1.0,\"y\":2.5}]"]
+
 println(json.pretty(points, json.Indent.TwoSpaces));
-println(pretty(indent: json.Indent.FourSpaces, value: points));
-println(encode(points, json.Indent.TwoSpaces));
-println(json.pretty(["a": [1, 2], "b": []], json.Indent.TwoSpaces));
+// => [
+// =>   {
+// =>     "x": 1.0,
+// =>     "y": 2.5
+// =>   }
+// => ]
+println(json.pretty(indent: json.Indent.FourSpaces, value: ["a": [1, 2], "b": []]));
+// => {
+// =>     "a": [
+// =>         1,
+// =>         2
+// =>     ],
+// =>     "b": []
+// => }
 
-println(json.encode(points) == points.toString());
-println([json.encode(points)]);
-println(json.encode("a \\ b"));
-println(json.encode(json.pretty([1], json.Indent.TwoSpaces)));
-println(json.encode(1));
-println(json.encode(0.5));
-println(json.encode(true));
-println(json.encode(null));
-println(json.encode(cast<?int>(null)));
-println(json.encode(State.Idle));
-println(json.pretty([], json.Indent.TwoSpaces));
-
-describe<T>(value: T) -> string {
-  return json.encode([value, value]);
-}
-println(describe(Vec2 { x: 1.0, y: 2.0 }));
+// A script can use the names of the library for itself
+struct Indent { size: int }
+encode(items: [Vec2]) -> string { return "mine"; }
+println(encode(points)); // => mine
+println(json.encode(Indent { size: 2 })); // => {"size":2}

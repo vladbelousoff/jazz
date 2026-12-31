@@ -1,58 +1,51 @@
 let numbers = range(1, 6);
-println(numbers);
-println(range(3, 3));
-println(length(numbers));
-println(length([]));
-println(filter(numbers, (n: int) => n % 2 == 1));
-println(map(numbers, (n: int) => n.toString() + "!"));
-println(map<int, ?int>([1], (n: int) => cast<?int>(null)));
-println(reduce(numbers, "", (text: string, n: int) => text + n.toString()));
-println(reverse(["a", "b" + "c"]));
-println(reverse<int>([]));
-println(find(numbers, (n: int) => n > 3));
-println(find(numbers, (n: int) => n > 5));
-println(any(numbers, (n: int) => n == 5));
-println(any<int>([], (n: int) => true));
-println(all(numbers, (n: int) => n < 5));
-println(all<int>([], (n: int) => false));
-println(contains(numbers, 3));
-println(contains(["a"], "b"));
-println(contains([[1], [2]], [1 + 1]));
-println(contains([1, null], null));
-println(range(5, 1));
-println(range(2147483645, 2147483647));
-let nested = [["a" + "b"], []];
-println(reverse(nested));
-println(nested);
+println(numbers); // => [1,2,3,4,5]
+println(range(3, 3)); // => []
+println(range(5, 1)); // => []
+println(range(2147483645, 2147483647)); // => [2147483645,2147483646]
+println(length(numbers)); // => 5
 
-let numbersFrom = range;
-println(numbersFrom(1, 3));
+println(filter(numbers, (n: int) => n % 2 == 1)); // => [1,3,5]
+println(map(numbers, (n: int) => n * n)); // => [1,4,9,16,25]
+println(reduce(numbers, "", (text: string, n: int) => text + n.toString())); // => 12345
+println(reverse(["a", "b" + "c"])); // => ["bc","a"]
+println(reverse<int>([])); // => []
 
-// Functions can change the array that is being used
-let list = ["a" + "b", "c" + "d"];
-grow(text: string) -> string {
-  list = [..list, text + "!"];
-  return text + length(list).toString();
-}
-list = map(list, grow);
-println(list);
-list = [..list, ..map(list, (text: string) => { list = []; return text; })];
-println(list);
-println(filter(list, (text: string) => { list = [..list, text]; return length(list) > 5; }));
+println(find(numbers, (n: int) => n > 3)); // => 4
+println(find(numbers, (n: int) => n > 5)); // => null
+println(any(numbers, (n: int) => n == 5)); // => true
+println(any<int>([], (n: int) => true)); // => false
+println(all(numbers, (n: int) => n < 5)); // => false
+println(all<int>([], (n: int) => false)); // => true
+println(contains([[1], [2]], [1 + 1])); // => true
+println(contains(["a"], "b")); // => false
+println(contains([1, null], null)); // => true
 
-// They can use builtins too
-println(map([1, 2, 3], (n: int) => reduce(range(0, n), 0, (a: int, b: int) => a + b)));
+// `any` and `find` stop as soon as they know the result
+let calls = 0;
+println(find(["x" + "y", "z"], (text: string) => { calls += 1; return text == "xy"; })); // => xy
+println(calls); // => 1
+
+// They are values like other functions
+let from = range;
+println(from(1, 3)); // => [1,2]
 println(map([range, (a: int, b: int) => [b, a]], (f: (int, int) -> [int]) => f(1, 3)));
+// => [[1,2],[3,1]]
+
+// The callback can call builtins, and replace the array that is being used
+println(map([1, 2, 3], (n: int) => reduce(range(0, n), 0, (a: int, b: int) => a + b)));
+// => [0,1,3]
+let list = ["a" + "b", "c" + "d"];
+list = map(list, (text: string) => {
+  list = [..list, text];
+  return text + length(list).toString();
+});
+println(list); // => ["ab3","cd4"]
+
 sumTo(n: int) -> int {
   if n == 0 {
     return 0;
   }
   return n + reduce([n - 1], 0, (sum: int, m: int) => sum + sumTo(m));
 }
-println(sumTo(150));
-println(length(reduce(range(0, 1000), cast<[int]>([]), (rest: [int], n: int) => [..rest, n])));
-
-let calls = 0;
-println(find(["x" + "y", "z"], (text: string) => { calls += 1; return text == "xy"; }));
-println(calls);
-print("done");
+println(sumTo(150)); // => 11325

@@ -1,73 +1,65 @@
-import json;
-struct Player {
-  hp: int,
-  target: ?int = null,
-}
+struct Player { hp: int, target: ?int = null }
 
-findPlayer() -> ?Player {
-  return null;
-}
+findPlayer() -> ?Player { return null; }
 
+// Any call could change this one, because `lose` assigns to it
 let shared: ?Player = findPlayer();
-let mine: ?Player = findPlayer();
-
-lose() {
-  shared = null;
-  let forget = () => {
-    shared = null;
-  };
-}
-
-// Functions can change it at any time
+lose() { shared = null; }
 if shared != null {
-  println(shared.hp);
+  shared.hp;
+  // error 10: `shared` is ?Player and may be null, use `??` first. A comparison with null only helps for a copy, because functions assign to `shared`
 }
 
+let mine: ?Player = findPlayer();
 if mine != null {
-  println(mine.hp);
+  mine.hp;
   let later = () => mine.hp;
+  // error 26: `mine` is ?Player and may be null, compare it with null or use `??` first
 }
-println(mine.hp);
+mine.hp;
+// error 6: `mine` is ?Player and may be null, compare it with null or use `??` first
 
 branches(player: ?Player, other: ?Player) {
   if player != null || other != null {
     player.hp;
+    // error 12: `player` is ?Player and may be null, compare it with null or use `??` first
   }
   if player != null && other != null {
   } else {
     other.hp;
+    // error 11: `other` is ?Player and may be null, compare it with null or use `??` first
   }
   if player == null {
     player.hp;
-  }
-  if player == null {
+    // error 12: `player` is ?Player and may be null, compare it with null or use `??` first
     other = Player { hp: 1 };
   }
   other.hp;
-  player.target + 1;
+  // error 9: `other` is ?Player and may be null, compare it with null or use `??` first
   if player != null {
     player = findPlayer();
     player.hp;
+    // error 12: `player` is ?Player and may be null, compare it with null or use `??` first
   }
   if player != null && player.target != null {
     player.target + 1;
+    // error 19: `+` needs two ints, two floats or two strings, not ?int and int
   }
 }
 
-loops(player: ?Player, items: [?int]) {
+loops(player: ?Player, items: [int]) {
   if player == null {
     return;
   }
   for item in items {
     player.hp;
+    // error 12: `player` is ?Player and may be null, compare it with null or use `??` first
     player = null;
   }
   player = Player { hp: 1 };
   while player.hp > 0 {
-    if player.hp > 5 {
-      player = null;
-      break;
-    }
+  // error 16: `player` is ?Player and may be null, compare it with null or use `??` first
+    player = null;
   }
   while true {
     player = Player { hp: 1 };
@@ -80,32 +72,36 @@ loops(player: ?Player, items: [?int]) {
     }
   }
   player.hp;
+  // error 10: `player` is ?Player and may be null, compare it with null or use `??` first
 }
 
 closures(player: ?Player) -> () -> int {
   let late = () => player.hp;
+  // error 27: `player` is ?Player and may be null, compare it with null or use `??` first
   if player == null {
     return () => player.hp;
+    // error 25: `player` is ?Player and may be null, compare it with null or use `??` first
   }
-  let wrong = (player: ?Player) => player.hp;
+  let hidden = (player: ?Player) => player.hp;
+  // error 44: `player` is ?Player and may be null, compare it with null or use `??` first
   return () => player.hp;
 }
 
-matches(value: ?json.Indent) {
-  match value {
+matches(player: ?State) {
+  match player {
     null => {},
     _ => {
-      match value {
-        null => {},
-        _ => {},
-      }
+      match player { null => {}, _ => {} }
+      // error 22: State is never null
     },
   }
 }
+enum State { Idle }
 
 generic<T>(value: ?T) -> T {
   if value == null {
     return value;
+    // error 12: The returned value must be T, not ?T
   }
   return value;
 }

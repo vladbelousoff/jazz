@@ -1,0 +1,4 @@
+import modules.start;
+// fails: Runtime error at line 2 of modules/start.jz in `<modules.start>`: The index 1 is out of range, the array has 1 item
+
+println("never");

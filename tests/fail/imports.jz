@@ -1,5 +1,8 @@
 import missing;
-import modules.missing;
-import modules.syntax;
-import modules.string;
+// error 8: Can't read the module `missing` from missing.jz
 import modules.nested_import;
+// fails: Error at modules/nested_import.jz:1:8: Can't read the module `nowhere` from nowhere.jz
+import modules.syntax;
+// fails: Unexpected token [  1:5  ] P = in modules/syntax.jz
+import modules.string;
+// fails: Unterminated string at modules/string.jz:1:15 (offset 14)

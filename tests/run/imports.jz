@@ -1,20 +1,21 @@
 println("main starts");
 
-// Imports run first, wherever they are
+// Imports run first, wherever they are, and each file runs once
 import modules.shapes;
 import modules.shapes;
 import modules.nested.area;
 import modules.ping;
+// => area loads
+// => shapes loads
+// => main starts
 
+// The names of the other file are there without a prefix
 struct Square impl Shape {
-  area() -> int {
-    return multiply(self.side, self.side);
-  }
+  area() -> int { return multiply(self.side, self.side); }
 }
+println(square.area()); // => 9
+println(Square {}); // => {"side":2}
+println(Color.Red); // => Color.Red
 
-println(square.area());
-println(Square {});
-println(Color.Red);
-
-// Modules that import each other
-println(ping(3));
+// Two files can import each other
+println(ping(3)); // => ping pong ping pong

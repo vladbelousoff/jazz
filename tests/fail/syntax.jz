@@ -1,6 +1,3 @@
-import syntax;
-
-let a = syntax.parse(1);
-let b = syntax.tokenize("").tokens;
-let c = syntax.Rule;
-let d = syntax.TokenKind.Name("a");
+// The other mistakes are in run/syntax.jz, which reads code from strings
+let x = 1.5 as int;
+// fails: Unexpected token [  2:13 ] I as

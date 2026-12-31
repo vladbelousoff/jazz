@@ -1,51 +1,117 @@
-struct Box {
+// Values never change for others that hold them, although updates happen in
+// place when nothing else can see the old value
+struct Inner { tags: [string], level: int = 1 }
+
+struct State {
   items: [int],
+  inner: Inner = Inner { tags: [] },
+  text: string = "",
 }
 
-same(a: Box, b: Box) -> bool {
-  return a == b;
+grow(state: State) -> State {
+  return State { ..state, items: [..state.items, 9] };
 }
 
-keep(box: Box) -> Box {
-  return box;
-}
+let start = State { items: [1] };
+grow(start);
+println(start.items); // => [1]
+println(start == grow(start)); // => false
+println(map([start, grow(start), start], (state: State) => state.items)); // => [[1],[1,9],[1]]
 
-grow(box: Box) -> Box {
-  return Box { ..box, items: [..box.items, 9] };
-}
-
-both(box: Box) -> [Box] {
-  return [box, grow(box), box];
-}
-
-compare(box: Box) -> bool {
-  return box == grow(box);
-}
-
-nested(box: Box, more: bool) -> Box {
-  if more {
-    return grow(box);
+// Each round changes a value that only this function has
+step(state: State, n: int) -> State {
+  if n == 0 {
+    return state;
   }
-  let copy = box;
+  return step(State {
+    ..state,
+    items: [..state.items, state.inner.level, state.items[0]],
+    inner.level: state.inner.level + n,
+    inner.tags: [..state.inner.tags, state.text],
+    text: state.text + n.toString(),
+  }, n - 1);
+}
+println(step(start, 2));
+// => {"items":[1,1,1,3,1],"inner":{"tags":["","2"],"level":4},"text":"21"}
+println(start); // => {"items":[1],"inner":{"tags":[],"level":1},"text":""}
+
+// An old field is still needed after its new value is made
+swap(state: State) -> State {
+  return State {
+    ..state,
+    items: [..state.items, 100],
+    inner: Inner { tags: ["new"], level: length(state.items) },
+  };
+}
+println(swap(start)); // => {"items":[1,100],"inner":{"tags":["new"],"level":1},"text":""}
+
+// The array has to stay until the index is known
+first(items: [int]) -> int { return items[0]; }
+pick(items: [int]) -> int {
+  return items[first(items)] + [..items, 1][first(items)];
+}
+println(pick([1, 7])); // => 14
+
+// Only looks at the rows, without taking them
+corners(rows: [[int]]) -> int {
+  return rows[0][0] + rows[length(rows) - 1][0];
+}
+println(corners([[1, 2], [3, 4]])); // => 4
+
+// The value to copy can come from a condition
+gain(maybe: ?State, other: State) -> State {
+  return State { ..maybe ?? other, items: [5] };
+}
+println(gain(null, start)); // => {"items":[5],"inner":{"tags":[],"level":1},"text":""}
+
+copies(state: State) -> State {
+  let copy = state;
   for i in [1, 2] {
     let grown = grow(copy);
-    println(grown);
+    println(grown.items);
   }
   return copy;
 }
+println(copies(start).items);
+// => [1,9]
+// => [1,9]
+// => [1]
 
-choose(box: ?Box, other: Box) -> Box {
-  return box ?? grow(other);
+// Updates in the middle of a loop over the same value
+locate(rows: [State], state: State) -> State {
+  for row in rows {
+    let grown = grow(row);
+    if grown.items[0] == 2 {
+      return State { ..state, items: [..grown.items, ..state.items] };
+    }
+    for item in row.items {
+      if item == 3 {
+        return step(state, 1);
+      }
+    }
+  }
+  return state;
 }
+println(locate([start, State { items: [2] }], start).items); // => [2,9,1]
+println(locate([State { items: [0, 3] }], start).items); // => [1,1,1]
+println(locate([start], start).items); // => [1]
 
-let box = Box { items: [1] };
-println(both(box));
-println(compare(box));
-println(same(box, keep(box)));
-println(nested(box, true));
-println(nested(box, false));
-println(choose(null, box));
-println(choose(box, box));
-println(box);
-grow(box);
-["unused", "values"];
+join(text: string, n: int) -> string {
+  let old = text;
+  if n == 0 {
+    return old + "|" + text;
+  }
+  return join(text + n.toString() + old, n - 1);
+}
+println(join("a", 2)); // => a2a1a2a|a2a1a2a
+
+choose(maybe: ?State, other: State) -> State {
+  return maybe ?? grow(other);
+}
+println(choose(null, start).items); // => [1,9]
+println(choose(start, start).items); // => [1]
+println(start.items); // => [1]
+
+// Values that nothing uses
+["un" + "used"];
+"un" + "used";

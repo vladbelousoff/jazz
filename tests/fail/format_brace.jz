@@ -1,2 +1,0 @@
-let text = "{}" + "}";
-println(text.format(1));

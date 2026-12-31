@@ -1,0 +1,46 @@
+external struct Texture;
+
+struct Vec2 { x: float, y: float }
+
+Vec2 { x: 1.0 };
+// error 1: The field `y` is missing
+Vec2 { x: 1.0, y: 2.0, z: 3.0 };
+// error 24: Vec2 has no field `z`
+Vec2 { x: 1, y: 2.0 };
+// error 11: The field must be float, not int
+Vec2 { x: 1.0, x: 2.0, y: 2.0 };
+// error 16: The field is already set
+Vec2 { x: 1.0, ..Vec2 { x: 1.0, y: 2.0 } };
+// error 16: The spread must be the first item of a struct literal
+Vec2 { x: 1.0, y: 2.0 }.length();
+// error 25: Vec2 has no method `length`
+cast<?Vec2>(null).x;
+// error 19: The value is ?Vec2 and may be null, use `??` first
+Texture {};
+// error 1: `Texture` can't be created with a literal
+
+struct Player {
+  hp: int = "full",
+  // error 13: The default must be int, not string
+  hp: int,
+  // error 3: The field `hp` is already declared
+  kind: Unknown,
+  // error 9: Unknown type `Unknown`
+}
+
+struct Line { from: Vec2 }
+Line { from.x: 1.0 };
+// error 8: `from` needs a value before its fields
+
+struct Line impl {
+  from() {}
+  // error 3: `Line` already has a member `from`
+  length() {}
+}
+let measure = Line { from: Vec2 { x: 1.0, y: 1.0 } }.length;
+// error 54: The method `length` can only be called
+
+struct Player {}
+// error 8: The type `Player` is already declared
+struct Missing impl {}
+// error 8: Unknown struct `Missing`

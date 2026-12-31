@@ -1,7 +1,0 @@
-let text = "abc";
-let a = text["0"];
-let b: int = text[0];
-let c = length(1);
-let d = length<string>(text);
-let e = length(text, text);
-let f = 1[0];

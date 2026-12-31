@@ -1,4 +1,0 @@
-import modules.runtime;
-
-println("starts");
-println(divide(1, 0));

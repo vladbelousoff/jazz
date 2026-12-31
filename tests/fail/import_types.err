@@ -1,7 +1,0 @@
-Error at 3:15: The type `Point` is already declared
-Error at modules/types.jz:1:26: Unknown type `Missing`
-Error at 4:8: The function `helper` is already declared
-Error at modules/types.jz:7:23: `+` needs two ints, two floats or two strings, not int and float
-Error at 5:12: `origin` is already declared
-Error at 6:13: `+` needs two ints, two floats or two strings, not int and string
-Error at modules/types.jz:4:10: The returned value must be int, not string

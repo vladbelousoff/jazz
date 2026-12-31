@@ -1,80 +1,65 @@
-add_executable(jz_host_test host.c)
-target_link_libraries(jz_host_test PRIVATE jz)
-# These read the library from the working directory, like a game
-add_test(NAME host WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/lib
-  COMMAND jz_host_test ${PROJECT_SOURCE_DIR}/examples/expressions.jz)
-set_tests_properties(host PROPERTIES FAIL_REGULAR_EXPRESSION "[Ll]eak")
-
-# The library itself doesn't need a C++ compiler
+# Jazz itself only needs a C compiler
 include(CheckLanguage)
 check_language(CXX)
-if(CMAKE_CXX_COMPILER)
-  enable_language(CXX)
-  add_executable(jz_host_cpp_test host.cpp)
-  set_target_properties(jz_host_cpp_test PROPERTIES
-    CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
-  target_link_libraries(jz_host_cpp_test PRIVATE jz)
-  add_test(NAME host_cpp COMMAND jz_host_cpp_test
-    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/lib)
-  set_tests_properties(host_cpp PROPERTIES FAIL_REGULAR_EXPRESSION "[Ll]eak")
+if(NOT CMAKE_CXX_COMPILER)
+  message(STATUS "The tests need a C++ compiler, so they are left out")
+  return()
+endif()
+enable_language(CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-  if("cxx_std_20" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
-    add_executable(jz_wrapper_test wrapper.cpp)
-    set_target_properties(jz_wrapper_test PROPERTIES
-      CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
-    if(MSVC)
-      target_compile_options(jz_wrapper_test PRIVATE /EHs-c- /GR- /utf-8)
-      target_compile_definitions(jz_wrapper_test PRIVATE _HAS_EXCEPTIONS=0)
-    else()
-      target_compile_options(jz_wrapper_test PRIVATE
-        -fno-exceptions -fno-rtti -Wall -Wextra)
-    endif()
-    target_link_libraries(jz_wrapper_test PRIVATE jz)
-    add_test(NAME wrapper COMMAND jz_wrapper_test
-      WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/lib)
-    set_tests_properties(wrapper PROPERTIES FAIL_REGULAR_EXPRESSION "[Ll]eak")
-  endif()
+FetchContent_Declare(doctest
+  URL https://github.com/doctest/doctest/archive/refs/tags/v2.4.12.tar.gz
+  URL_HASH SHA256=73381c7aa4dee704bd935609668cf41880ea7f19fa0504a200e13b74999c2d70)
+FetchContent_MakeAvailable(doctest)
+
+# The APIs for C and C++, which find the library in the working directory
+foreach(name c_api cpp_api)
+  add_executable(${name}_test ${name}_test.cpp)
+  target_link_libraries(${name}_test PRIVATE jz doctest)
+  add_test(NAME ${name} COMMAND ${name}_test
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/lib)
+endforeach()
+
+# jz.h also works with C++11, and jz.hpp without exceptions and RTTI
+set_target_properties(c_api_test PROPERTIES CXX_STANDARD 11)
+if(MSVC)
+  target_compile_options(cpp_api_test PRIVATE /utf-8 /EHs-c- /GR-)
+  target_compile_definitions(cpp_api_test PRIVATE _HAS_EXCEPTIONS=0)
+else()
+  target_compile_options(cpp_api_test PRIVATE
+    -Wall -Wextra -fno-exceptions -fno-rtti)
 endif()
 
-# The scripts run without files of the library, these are in the program
-foreach(name files json process syntax)
-  set(file ${PROJECT_SOURCE_DIR}/lib/${name}.jz)
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
-  file(READ ${file} hex HEX)
-  string(REGEX REPLACE "(..)" "0x\\1," ${name}_bytes "${hex}")
-endforeach()
-configure_file(library.c.in library.c @ONLY)
-add_executable(jazz_testing
-  ${PROJECT_SOURCE_DIR}/jazz.c ${CMAKE_CURRENT_BINARY_DIR}/library.c)
-target_compile_definitions(jazz_testing PRIVATE JAZZ_EMBED_LIBRARY)
-target_link_libraries(jazz_testing PRIVATE jz)
-
-# Imports are relative to the working directory
-function(jz_add_script_test name program script)
-  get_filename_component(directory ${script} DIRECTORY)
-  add_test(NAME ${name} WORKING_DIRECTORY ${directory}
-    COMMAND ${CMAKE_COMMAND} -DJAZZ=$<TARGET_FILE:${program}>
-      -DOPTION=${ARGN} -DSCRIPT=${script} -P ${CMAKE_CURRENT_SOURCE_DIR}/check.cmake)
-endfunction()
-
-file(GLOB scripts CONFIGURE_DEPENDS run/*.jz fail/*.jz)
-foreach(script IN LISTS scripts)
-  file(RELATIVE_PATH name ${CMAKE_CURRENT_SOURCE_DIR} ${script})
-  jz_add_script_test(${name} jazz_testing ${script})
+# Scripts that say in comments what they print
+add_executable(check_script check_script.cpp)
+foreach(directory run fail crash)
+  set(source ${CMAKE_CURRENT_SOURCE_DIR}/${directory})
+  set(output ${CMAKE_CURRENT_BINARY_DIR}/${directory})
+  file(MAKE_DIRECTORY ${output})
+  file(GLOB scripts CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)
+  foreach(script IN LISTS scripts)
+    add_test(NAME ${directory}/${script} WORKING_DIRECTORY ${source}
+      COMMAND check_script $<TARGET_FILE:jazz> ${script} ${output}/${script})
+  endforeach()
 endforeach()
 
-# expressions.jz needs a host
-file(GLOB examples CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/examples/*.jz)
-foreach(script IN LISTS examples)
-  get_filename_component(name ${script} NAME)
-  jz_add_script_test(ast/${name} jazz_testing ${script} --ast)
-  jz_add_script_test(bytecode/${name} jazz_testing ${script} --bytecode)
-  if(NOT name STREQUAL "expressions.jz")
-    jz_add_script_test(examples/${name} jazz_testing ${script})
+# The examples only have to work
+set(source ${PROJECT_SOURCE_DIR}/examples)
+file(GLOB examples CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)
+foreach(example IN LISTS examples)
+  add_test(NAME ast/${example} WORKING_DIRECTORY ${source}
+    COMMAND jazz --ast ${example})
+  add_test(NAME bytecode/${example} WORKING_DIRECTORY ${source}
+    COMMAND jazz --bytecode ${example})
+  if(NOT example STREQUAL "expressions.jz") # It needs a host
+    add_test(NAME examples/${example} WORKING_DIRECTORY ${source}
+      COMMAND jazz ${example})
   endif()
 endforeach()
 
-# The real program reads the library from disk
-foreach(name json syntax)
-  jz_add_script_test(disk/${name} jazz ${CMAKE_CURRENT_SOURCE_DIR}/run/${name}.jz)
-endforeach()
+# Debug builds report leaks at the end
+get_property(tests DIRECTORY PROPERTY TESTS)
+set_tests_properties(${tests} PROPERTIES FAIL_REGULAR_EXPRESSION "Memory leak")

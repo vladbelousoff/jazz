@@ -1,0 +1,42 @@
+add(a: int, b: int) -> int { return a + b; }
+nothing() {}
+
+add(1);
+// error 1: Expected 2 arguments, not 1
+add(1, "2");
+// error 8: The argument `b` must be int, not string
+add(a: 1, c: 2);
+// error 11: `add` has no parameter `c`
+add(a: 1, a: 2);
+// error 11: `a` is given twice
+add.x;
+// error 5: (int, int) -> int has no field `x`
+1();
+// error 1: int can't be called
+unknown();
+// error 1: Unknown name `unknown`
+
+missing(a: bool) -> int {
+  if a {
+    return 1;
+  }
+}
+// error 1: `missing` must return a value on every path
+
+wrong() -> int {
+  return "text";
+  // error 10: The returned value must be int, not string
+}
+
+nothingReturned() -> int {
+  return;
+  // error 3: The function must return int
+}
+
+none() {
+  return 1;
+  // error 10: The function has no return type
+}
+
+nothing(a: int) {}
+// error 1: The function `nothing` is already declared

@@ -1,7 +1,0 @@
-Error at 7:27: The argument `indent` must be json.Indent, not int
-Error at 8:14: Expected 2 arguments, not 1
-Error at 9:14: Expected 1 argument, not 2
-Error at 10:14: The type `T` of `json.encode` can't be nothing
-Error at 11:14: [int] has no field `toJson`
-Error at 12:14: `json.encode` is generic, so it can only be called
-Error at 13:21: The enum `json.Indent` has no member `Tabs`

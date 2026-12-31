@@ -1,4 +1,2 @@
 # The tests know the exact position of errors and every byte of the output
 *.jz text eol=lf
-*.out text eol=lf
-*.err text eol=lf

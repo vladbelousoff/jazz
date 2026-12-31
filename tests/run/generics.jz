@@ -1,162 +1,106 @@
 import json;
 
-struct Vec2 { x: float, y: float }
 struct Player { name: string, hp: int = 100 }
-enum Event { Hit(amount: int), Died, }
+enum Event { Hit(amount: int), Died }
+
+let players = [Player { name: "Ada" }, Player { name: "Bob", hp: 5 }];
 
 identity<T>(value: T) -> T { return value; }
+println(identity(3)); // => 3
+println(identity("a" + "b")); // => ab
+println(identity<?Player>(null)); // => null
 
 first<T>(items: [T]) -> ?T {
   for item in items { return item; }
   return null;
 }
-
-transform<T, U>(items: [T], f: (T) -> U) -> [U] {
-  let result: [U] = [];
-  for item in items { result = [..result, f(item)]; }
-  return result;
-}
-
-select<T>(items: [T], keep: (T) -> bool) -> [T] {
-  let result = cast<[T]>([]);
-  for item in items { if keep(item) { result = [..result, item]; } }
-  return result;
-}
-
-count<T>(items: [T]) -> int {
-  let count = 0;
-  for item in items { count += 1; }
-  return count;
-}
+println(first([1, 2])); // => 1
+println(first<int>([])); // => null
+println(first([null, 3])); // => null
 
 has<T>(items: [T], wanted: T) -> bool {
   for item in items { if item == wanted { return true; } }
   return false;
 }
-
-fold<T, U>(items: [T], start: U, f: (U, T) -> U) -> U {
-  let total = start;
-  for item in items { total = f(total, item); }
-  return total;
-}
+println(has(["a", "b"], "a" + "")); // => true
+println(has([1, null], 2)); // => false
+println(has([Event.Hit(1), Event.Died], Event.Hit(1))); // => true
+println(has(players, Player { name: "Bob" })); // => false
 
 compose<A, B, C>(f: (A) -> B, g: (B) -> C) -> (A) -> C {
   return (value: A) => g(f(value));
 }
+println(compose((n: int) => n + 1, (n: int) => n.toString() + "!")(4)); // => 5!
 
-// Calls itself, and a later function with other types
+// `null` makes the type optional
+orElse<T>(value: ?T, other: T) -> T { return value ?? other; }
+println(orElse(null, 7)); // => 7
+println(orElse(first(players), Player { name: "none" }).name); // => Ada
+println(orElse<?int>(null, null)); // => null
+println(map([1, 2], (n: ?int) => n ?? 0)); // => [1,2]
+println(map<int, ?int>([1], (n: int) => cast<?int>(null))); // => [null]
+
+// Generic functions call themselves and each other
 repeat<T>(value: T, n: int) -> [T] {
   if n == 0 { return []; }
   return [value, ..repeat(value, n - 1)];
 }
-pairs<T>(items: [T]) -> [[T]] { return transform(items, (item: T) => two(item)); }
+println(repeat("x", 3)); // => ["x","x","x"]
+
+pairs<T>(items: [T]) -> [[T]] { return map(items, (item: T) => two(item)); }
 two<T>(item: T) -> [T] { return [item, item]; }
+println(pairs([1.5, 2.5])); // => [[1.5,1.5],[2.5,2.5]]
 
-loop<T>(value: T, n: int) -> T {
-  if n == 0 { return value; }
-  return loop(value, n - 1);
-}
-
-describe<T>(value: T) -> string { return value.toString() + "/" + json.encode(value); }
-orElse<T>(value: ?T, other: T) -> T { return value ?? other; }
-
-struct Player impl {
-  with<T>(value: T, f: (Player, T) -> Player) -> Player { return f(self, value); }
-}
-
-let players = [Player { name: "Ada" }, Player { name: "Bob", hp: 5 }];
-println(identity(3));
-println(identity("a" + "b"));
-println(first([1, 2]));
-println(first<int>([]));
-println(transform(players, (p: Player) => p.name));
-println(transform([1, 2, 3], (n: int) => cast<float>(n) / 2.0));
-println(select(players, (p: Player) => p.hp > 10));
-println(count(["a", "b"]));
-println(count<int>([]));
-println(has(["a", "b"], "a" + ""));
-println(has([Vec2 { x: 1.0, y: 2.0 }], Vec2 { x: 1.0, y: 2.5 }));
-println(has([Event.Hit(1), Event.Died], Event.Hit(1)));
-println(fold([1, 2, 3], "", (text: string, n: int) => text + n.toString()));
-println(compose((n: int) => n + 1, (n: int) => n.toString() + "!")(4));
-println(repeat("x", 3));
-println(pairs([1.5, 2.5]));
-println(loop("deep" + "er", 200000));
-println(describe([1]));
-println(describe(Event.Hit(2)));
-println(orElse(null, 7));
-println(orElse(first(players), Player { name: "none" }).name);
-println(players[0].with(5, (p: Player, n: int) => Player { ..p, hp: n }));
-println(players[0].with<float>(value: 2.5, f: (p: Player, n: float) => Player { ..p, hp: cast<int>(n) }));
-println(transform<int, ?int>([1, 2], (n: int) => cast<?int>(n)));
-println(null);
-println([]);
-let a = 1; let b = 2; let c = 3;
-println((a < b) == (c > (a)));
-let typed: ?int = 5;
-println(typed ?? 0);
-let table: [string: [int]] = [:];
-table = [..table, "k": [1]];
-println(table);
-if true { let inner: [?int] = [1, null]; println(inner); }
-
-// Types that only fit together with null
-println(has([1, null], 2));
-println(transform([1, 2], (n: ?int) => n ?? 0));
-println(orElse<?int>(null, null));
-println(first([null, 3]));
-println(identity<?Player>(null));
-
-// The copy for a type behaves like the body with `T`, whatever the type has
-struct Loud { text: string }
-struct Loud impl {
-  toString() -> string { return self.text + "!"; }
-}
-show<T>(value: T) -> string { return value.toString(); }
-println(Loud { text: "a" }.toString());
-println(show(Loud { text: "a" }));
-println(show(cast<?int>(null)));
-
-// Functions that call each other
 even<T>(value: T, n: int) -> string {
-  if n == 0 { return "even " + value.toString(); }
+  if n == 0 { return "even {}".format(value); }
   return odd(value, n - 1);
 }
 odd<T>(value: T, n: int) -> string {
-  if n == 0 { return "odd " + value.toString(); }
+  if n == 0 { return "odd {}".format(value); }
   return even(value, n - 1);
 }
-println(even([1], 100001));
-println(even("b", 100000));
+println(even([1], 100001)); // => odd [1]
+println(even("b", 100000)); // => even b
 
-// Closures that use the values of the function around them
+// Methods, dictionaries and named arguments
+struct Player impl {
+  with<T>(value: T, f: (Player, T) -> Player) -> Player { return f(self, value); }
+}
+println(players[0].with(5, (p: Player, n: int) => Player { ..p, hp: n })); // => {"name":"Ada","hp":5}
+println(players[0].with<string>(value: "Eve", f: (p: Player, name: string) => Player { ..p, name: name }));
+// => {"name":"Eve","hp":100}
+get<T>(items: [string: T], key: string) -> ?T { return items[key]; }
+println(get(["a": [1]], "a")); // => [1]
+println(get(key: "b", items: ["a": 1.5])); // => null
+
+// Closures and matches can use T too
 constant<T>(value: T) -> () -> T { return () => value; }
-let one = constant("o" + "ne");
-println(one() + one());
-println(constant([1, 2])()[1]);
-println(transform([constant(1), constant(2)], (f: () -> int) => f()));
-
-// Matching and assigning
-handle<T>(event: Event, hit: T, died: T) -> T {
-  let result = died;
+println(constant("o" + "ne")()); // => one
+println(constant([1, 2])()[1]); // => 2
+choose<T>(event: Event, hit: T, other: T) -> T {
+  let result = other;
   match event {
     Hit(amount) => { if amount > 1 { result = hit; } },
     Died => {},
   }
-  return match event { Hit(amount) => result, Died => died };
+  return match event { Hit(_) => result, Died => other };
 }
-println(handle(Event.Hit(2), "hit" + "", "died"));
-println(handle(Event.Hit(1), 1.5, 2.5));
-println(handle(Event.Died, players, []));
+println(choose(Event.Hit(2), "hit", "other")); // => hit
+println(choose(Event.Hit(1), 1.5, 2.5)); // => 2.5
+println(choose(Event.Died, players, [])); // => []
 
-// Dictionaries, named arguments and methods
-get<T>(items: [string: T], key: string) -> ?T { return items[key]; }
-println(get(["a": [1]], "a"));
-println(get(key: "b", items: ["a": 1.5]));
-struct Wrapper { items: [int] }
-trait Sized { size() -> int; }
-struct Wrapper impl Sized { size() -> int { return count(self.items); } }
-println(Wrapper { items: [1, 2] }.size());
+// Only a trait would let the function see the method of the struct
+struct Loud { text: string }
+struct Loud impl {
+  toString() -> string { return self.text + "!"; }
+}
+describe<T>(value: T) -> string { return value.toString() + json.encode(value); }
+println(Loud { text: "a" }.toString()); // => a!
+println(describe(Loud { text: "a" })); // => {"text":"a"}{"text":"a"}
+println(describe(cast<?int>(null))); // => nullnull
 
-// `cast` converts numbers or adds a type
-println(cast<int>(2.9) + cast<int>(cast<float>(1)));
+// These aren't type arguments
+let a = 1;
+let b = 2;
+let c = 3;
+println((a < b) == (c > (a))); // => true

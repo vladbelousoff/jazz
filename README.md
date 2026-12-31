@@ -128,12 +128,17 @@ enums and objects with scripts.
 Run the tests with:
 
 ```sh
-ctest --test-dir build -C Debug
+ctest --test-dir build -C Debug --output-on-failure
 ```
 
-If your change could affect performance, build a release version from before and after it,
-and compare the two. `compare.py` only runs on Linux and macOS.
+They need a C++20 compiler, and CMake downloads [doctest](https://github.com/doctest/doctest)
+for them. Most tests are scripts that say in comments what they should print:
 
-```sh
-python3 bench/compare.py old/jazz new/jazz
 ```
+println(1 + 2); // => 3
+```
+
+To add one, put a file into [tests/run](tests/run). Scripts with mistakes that Jazz should
+find before they run go into [tests/fail](tests/fail), and scripts that stop with an error
+while they run go into [tests/crash](tests/crash). The comments are explained in
+[check_script.cpp](tests/check_script.cpp).

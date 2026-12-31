@@ -1,9 +1,0 @@
-again(text: string, f: (string) -> int) -> int {
-  return f(text) + 1;
-}
-
-forever(prefix: string) -> int {
-  return again(prefix, (text: string) => forever(prefix + "a") + 1);
-}
-
-forever("a");

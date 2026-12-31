@@ -1,0 +1,64 @@
+let count = 1;
+count = "two";
+// error 9: The new value of `count` must be int, not string
+count = null;
+// error 9: The new value of `count` must be int, not null
+count = nothing();
+// error 9: The new value of `count` must be int, not nothing
+count += 1.5;
+// error 7: `+=` needs two ints, two floats or two strings, not int and float
+
+let maybe: ?int = 1;
+maybe = "text";
+// error 9: The new value of `maybe` must be ?int, not string
+count = maybe;
+// error 9: The new value of `count` must be int, not ?int
+
+let text = "a";
+text -= "b";
+// error 6: `-=` needs two ints or two floats, not string and string
+
+let count = 2;
+// error 5: `count` is already declared
+let name: int = "Ada";
+// error 17: The value of `name` must be int, not string
+let hero: Missing = 1;
+// error 11: Unknown type `Missing`
+let result = nothing();
+// error 14: The expression has no value
+let typed: int = nothing();
+// error 18: The expression has no value
+
+// Jazz has to know the type
+let unclear = null;
+// error 15: The type of null is not known here, add one like in `let unclear: ?int`
+let list = [];
+// error 12: The type of [] is not known here, add one like in `let list: [int]`
+let table = [:];
+// error 13: The type of [:] is not known here, add one like in `let table: [string: int]`
+
+// These aren't variables
+struct Player { hp: int }
+nothing() {}
+unknown = 1;
+// error 1: Unknown name `unknown`
+Player = 1;
+// error 1: `Player` is a type, not a value
+print = 1;
+// error 1: `print` is a function, not a variable
+nothing += 1;
+// error 1: `nothing` is a function, not a variable
+later = 2;
+// error 1: Unknown name `later`
+let later = 1;
+
+change(player: Player, ids: [int]) {
+  let player = 1;
+  // error 7: `player` is already declared in this block
+  for id in ids {
+    id = "a";
+    // error 10: The new value of `id` must be int, not string
+  }
+  player.hp = 2;
+  // error 10: Fields can't be assigned, use a copy with changes like in `player = Player { ..player, hp: 1 }`
+}

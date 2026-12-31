@@ -1,0 +1,31 @@
+import files;
+import json;
+import syntax;
+
+nothing() {}
+
+json.encode(1, 1);
+// error 6: Expected 1 argument, not 2
+json.encode(nothing());
+// error 6: The type `T` of `json.encode` can't be nothing
+json.pretty(1, 2);
+// error 16: The argument `indent` must be json.Indent, not int
+let encode = json.encode;
+// error 19: `json.encode` is generic, so it can only be called
+json.Indent.Tabs;
+// error 13: The enum `json.Indent` has no member `Tabs`
+
+files.read("a").text;
+// error 17: files.ReadResult has no field `text`
+files.delete("a");
+// error 7: The package `files` has no name `delete`
+let saved: string = files.write("a", "b");
+// error 27: The value of `saved` must be string, not files.Result
+
+syntax.parse(1);
+// error 14: The argument `source` must be string, not int
+syntax.TokenKind.Name("a");
+// error 18: The enum `syntax.TokenKind` has no member `Name`
+
+process.args();
+// error 1: Unknown name `process`, it needs `import process;`

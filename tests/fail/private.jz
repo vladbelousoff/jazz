@@ -1,11 +1,20 @@
 import packages.secrets;
 import packages.more_secrets;
 
-println(secrets.hidden());
+secrets.hidden();
+// error 9: `hidden` is private, packages/secrets.jz doesn't `export` it
 hidden();
+// error 1: `hidden` is private, packages/secrets.jz doesn't `export` it
 let a: Hidden = 1;
-let b: secrets.Hidden = 1;
+// error 8: `Hidden` is private, packages/secrets.jz doesn't `export` it
 secrets.count = 2;
-struct Mine impl secrets.Shy {}
-let c = secrets.missing;
+// error 9: `count` is private, packages/more_secrets.jz doesn't `export` it
 struct Mine {}
+struct Mine impl secrets.Shy {}
+// error 26: `Shy` is private, packages/secrets.jz doesn't `export` it
+
+// Files of one package don't share private names, and can't export a name twice
+// fails: Error at packages/more_secrets.jz:4:9: `hidden` is private, packages/secrets.jz doesn't `export` it
+// fails: Error at packages/more_secrets.jz:5:8: The function `twice` is already declared
+// fails: Error at packages/more_secrets.jz:6:15: The type `Twice` is already declared
+// fails: Error at packages/more_secrets.jz:7:12: `same` is already declared

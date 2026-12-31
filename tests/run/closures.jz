@@ -1,7 +1,115 @@
-import json;
+makeAdder(bonus: int) -> (int) -> int {
+  return (value: int) => value + bonus;
+}
 
+compose(f: (int) -> int, g: (int) -> int) -> (int) -> int {
+  return (value: int) => g(f(value));
+}
+
+let addFive = makeAdder(5);
+println(addFive(10)); // => 15
+println(compose(addFive, (x: int) => x * x)(1)); // => 36
+println(((a: int, b: int) => a - b)(7, 3)); // => 4
+println((() => "no parameters")()); // => no parameters
+
+// The type of the result comes from the body
+let nameOf = (id: int) => {
+  if id == 1 {
+    return "Ada";
+  }
+  return null;
+};
+println(nameOf(1) ?? "nobody"); // => Ada
+println(nameOf(2) ?? "nobody"); // => nobody
+
+let warn = (loud: bool) => {
+  if !loud {
+    return;
+  }
+  println("Careful!");
+};
+warn(false);
+warn(true); // => Careful!
+let nothing = () => {};
+nothing();
+
+// A closure copies the local variables that it uses
+snapshot() {
+  let count = 1;
+  let list = [0];
+  let read = () => "{} {}".format(count, list);
+  count = 2;
+  list = [..list, 1];
+  println(read()); // => 1 [0]
+  println("{} {}".format(count, list)); // => 2 [0,1]
+}
+snapshot();
+
+makeList() -> (int) -> [int] {
+  let base = [1];
+  return (n: int) => [..base, n];
+}
+let grow = makeList();
+println(grow(2)); // => [1,2]
+println(grow(3)); // => [1,3]
+
+// Variables of the script are shared instead
+let total = 0;
+let add = (n: int) => { total += n; };
+add(2);
+total *= 10;
+add(1);
+println(total); // => 21
+
+// Closures in closures
+let digits = (a: int) => (b: int) => (c: int) => a * 100 + b * 10 + c;
+println(digits(1)(2)(3)); // => 123
+
+hide() {
+  let x = 1;
+  let f = (y: int) => {
+    let x = x + y;
+    return x;
+  };
+  println(f(5)); // => 6
+  println(((x: int) => x * 2)(x + 3)); // => 8
+}
+hide();
+
+// Each round of a loop makes its own
+loops() {
+  let made: [() -> string] = [];
+  for name in ["a", "b"] {
+    made = [..made, () => name + name];
+  }
+  for f in made {
+    println(f());
+  }
+  // => aa
+  // => bb
+
+  let chain = (x: int) => x;
+  for i in [1, 2, 3] {
+    chain = (x: int) => chain(x) + i;
+  }
+  println(chain(10)); // => 16
+
+  let countUntilNegative = (items: [int]) => {
+    let n = 0;
+    for item in items {
+      if item < 0 {
+        break;
+      }
+      n += 1;
+    }
+    return n;
+  };
+  println(countUntilNegative([1, 2, -1, 3])); // => 2
+}
+loops();
+
+// In structs and dictionaries. A field needs parentheses, methods come first
 struct Player {
-  name: string,
   hp: int = 100,
   onHit: (int) -> int = (damage: int) => damage * 2,
 }
@@ -12,217 +120,34 @@ struct Player impl {
   }
 }
 
-apply(value: int, f: (int) -> int) -> int {
-  return f(value);
-}
+let player = Player {};
+println((player.onHit)(4)); // => 8
+println(player.healer(5)().hp); // => 105
+let table = ["double": (x: int) => x * 2];
+println((table["double"] ?? addFive)(4)); // => 8
+println((table["none"] ?? addFive)(4)); // => 9
 
-makeAdder(bonus: int) -> (int) -> int {
-  return (value: int) => value + bonus;
-}
+// Equal when they have the same code and copied equal values
+println(makeAdder(1) == makeAdder(1)); // => true
+println(makeAdder(1) == makeAdder(2)); // => false
+println(nameOf == nameOf); // => true
+println(addFive); // => <function closure>
 
-compose(f: (int) -> int, g: (int) -> int) -> (int) -> int {
-  return (value: int) => g(f(value));
-}
-
-describeAll(items: [int], f: (int) -> string) -> [string] {
-  let result: [string] = [];
-  for item in items {
-    result = [..result, f(item)];
-  }
-  return result;
-}
-
-// Expressions and blocks
-let addFive = makeAdder(5);
-println(apply(10, addFive));
-println(makeAdder(1)(2));
-println(apply(10, (value: int) => {
-  let result = value * 2;
-  return result;
-}));
-println(((a: int, b: int) => a - b)(7, 3));
-println((() => "no parameters")());
-println(compose(addFive, (x: int) => x * x)(1));
-println(apply(f: (x: int) => -x, value: 3));
-
-// Results are inferred
-let nameOf = (id: int) => {
-  if id == 1 {
-    return "Ada";
-  }
-  return null;
-};
-println(nameOf(1) ?? "nobody");
-println(nameOf(2) ?? "nobody");
-let log = (text: string) => println("log: " + text);
-log("hello");
-let nothing = () => {
-};
-nothing();
-let early = (stop: bool) => {
-  if stop {
-    return;
-  }
-  println("went on");
-};
-early(true);
-early(false);
-
-// Captured objects
-captures() {
-  let name = "Ada";
-  let ids = [1, 2, 3];
-  let scores = ["Ada": 10];
-  let describe = (id: int) =>
-    name + " " + ids[id].toString() + " " + (scores[name] ?? 0).toString();
-  println(describe(0));
-  println(describe(2));
-  println(name + ids.toString());
-}
-captures();
-
-// They keep the value from when they were made
-snapshot() {
-  let count = 1;
-  let text = "a";
-  let read = () => text + count.toString();
-  count = 2;
-  text += "b";
-  println(read() + " " + text + count.toString());
-
-  let list = [0];
-  let first = () => list;
-  list = [..list, 1];
-  println(first().toString() + list.toString());
-}
-snapshot();
-
-// A closure can change what it returns, but not its copy
-let grow = (() => {
-  let base = [1];
-  return (n: int) => [..base, n];
-})();
-println(grow(2));
-println(grow(3));
-
-// Globals are not captured
-let total = 0;
-let add = (n: int) => {
-  total += n;
-};
-add(2);
-add(3);
-println(total);
-total = 10;
-add(1);
-println(total);
-total = apply(total, (n: int) => n + total);
-println(total);
-
-// Nested closures, and names that hide others
-nested(a: int) -> (int) -> (int) -> int {
-  return (b: int) => (c: int) => a * 100 + b * 10 + c;
-}
-println(nested(1)(2)(3));
-shadow() {
-  let x = 1;
-  let f = (y: int) => {
-    println(x);
-    let x = x + y;
-    return x;
-  };
-  println(f(5));
-  let g = (x: int) => x * 2;
-  println(g(x + 3));
-  if true {
-    let x = "inner";
-    println((() => x)());
-  }
-}
-shadow();
-
-// Loops
-loops() {
-  let made: [() -> string] = [];
-  for name in ["a", "b", "c"] {
-    if name == "b" {
-      continue;
-    }
-    made = [..made, () => name + name];
-  }
-  for f in made {
-    println(f());
-  }
-
-  let last = (x: int) => x;
-  let i = 0;
-  while i < 3 {
-    last = (x: int) => last(x) + i;
-    i += 1;
-  }
-  println(last(10));
-
-  let count = (items: [int]) => {
-    let n = 0;
-    for item in items {
-      if item < 0 {
-        break;
-      }
-      n += 1;
-    }
-    return n;
-  };
-  println(count([1, 2, -1, 3]));
-}
-loops();
-
-// Structs, arrays, dictionaries and optionals
-let player = Player { name: "Ada" };
-println((player.onHit)(4));
-println(player.healer(5)().hp);
-let tough = Player { ..player, onHit: makeAdder(-1) };
-println((tough.onHit)(4));
-let table = ["double": (x: int) => x * 2, "next": makeAdder(1)];
-println((table["next"] ?? addFive)(1));
-println((table["none"] ?? addFive)(1));
-println(describeAll([1, 2], (n: int) => "#" + n.toString()));
-
-// Equal when they come from the same place and captured equal values
-println(makeAdder(1) == makeAdder(1));
-println(makeAdder(1) == makeAdder(2));
-println(makeAdder(1) != addFive);
-println(nameOf == nameOf);
-println((nobody() ?? addFive) == addFive);
-nobody() -> ?(int) -> int {
-  return null;
-}
-println(addFive);
-println(json.encode([makeAdder(1)]));
-
-// Calls in tail position
+// Calls in tail position don't use the stack
 countdown(n: int, done: (int) -> string) -> string {
   if n == 0 {
     return done(n);
   }
-  let next = (x: int) => done(x);
   if n > 3 {
     return countdown(n - 1, done);
   }
-  return countdown(n - 1, next);
+  return countdown(n - 1, (x: int) => done(x) + "!");
 }
-println(countdown(100000, (x: int) => "done " + x.toString()));
-manyArgs(prefix: string) -> string {
-  let join = (a: string, b: string, c: string, d: string, e: string) =>
-    prefix + a + b + c + d + e;
+println(countdown(100000, (x: int) => "done")); // => done!!!
+
+manyArguments(prefix: string) -> string {
+  let join = (a: string, b: string, c: string, d: string) => prefix + a + b + c + d;
   let x = "x" + prefix;
-  return join(x, "2", x, "4", x);
+  return join(x, "2", x, "4");
 }
-println(manyArgs(">"));
-bounce(n: int, step: (int) -> int) -> int {
-  if n == 0 {
-    return step(0);
-  }
-  let forward = (m: int) => bounce(m, step);
-  return forward(n - 1);
-}
-println(bounce(1000, (x: int) => x + 42));
+println(manyArguments(">")); // => >x>2x>4

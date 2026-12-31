@@ -1,6 +1,0 @@
-rename() {
-  name = "early";
-}
-
-rename();
-let name = "late";

@@ -1,0 +1,8 @@
+half(n: int) -> int {
+  let kept = ["released", "on", "failure"];
+  return n / (n - n); // runtime error in `half`: Division by zero
+}
+
+println("before"); // => before
+println(half(4));
+println("after");

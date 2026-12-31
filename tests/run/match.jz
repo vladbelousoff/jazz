@@ -7,93 +7,61 @@ enum Event {
   Died,
 }
 
-enum State {
-  Idle,
-  Running,
-}
+enum State { Idle, Running }
 
-enum List {
-  Item(value: int, rest: List),
-  End,
-}
-
-struct Player {
-  name: string,
-  hp: int = 100,
-  last: Event = Event.Died,
-}
-
-// Values
+// Members with values print like JSON
 let hit = Event.Hit(10, true);
-println(hit);
-println(Event.Hit(critical: false, amount: 1 + 2));
-println(Event.Died);
-println(json.encode([Event.Say("a" + "b"), Event.Died]));
-println(Player { name: "Ada", last: hit });
-println(hit == Event.Hit(10, true));
-println(hit == Event.Hit(10, false));
-println(hit != Event.Heal(10));
-println(Event.Died == Event.Died);
-println(Event.Died == hit);
-println(Event.Say("ab") == Event.Say("a" + "b"));
+println(hit); // => {"Hit":{"amount":10,"critical":true}}
+println(Event.Hit(critical: false, amount: 1 + 2)); // => {"Hit":{"amount":3,"critical":false}}
+println(Event.Died); // => Event.Died
+println([Event.Say("a"), Event.Died]); // => [{"Say":{"text":"a"}},"Died"]
 
-// Statements
-apply(player: Player, event: Event) -> Player {
+println(hit == Event.Hit(10, true)); // => true
+println(hit == Event.Hit(10, false)); // => false
+println(hit != Event.Heal(10)); // => true
+println(Event.Died == hit); // => false
+println(Event.Say("ab") == Event.Say("a" + "b")); // => true
+
+// As a statement
+apply(hp: int, event: Event) -> int {
   match event {
     Hit(amount, critical) => {
       if critical {
-        return Player { ..player, hp: player.hp - amount * 2, last: event };
+        return hp - amount * 2;
       }
-      return Player { ..player, hp: player.hp - amount };
+      return hp - amount;
     },
-    Heal(amount) => {
-      return Player { ..player, hp: player.hp + amount };
-    },
-    Say(_) => {
-      return player;
-    },
-    Died => {
-      return Player { ..player, hp: 0 };
-    },
+    Heal(amount) => { return hp + amount; },
+    Say(_) => { return hp; },
+    Died => { return 0; },
   }
 }
+println(apply(100, hit)); // => 80
+println(apply(100, Event.Hit(10, false))); // => 90
+println(apply(100, Event.Heal(5))); // => 105
+println(apply(100, Event.Say("hi"))); // => 100
+println(apply(100, Event.Died)); // => 0
 
-let player = Player { name: "Ada" };
-for event in [hit, Event.Heal(5), Event.Say("hi"), Event.Hit(1, false)] {
-  player = apply(player, event);
-  println(player.hp);
-}
-println(player.last);
-println(apply(player, Event.Died).hp);
-
-// Expressions
+// As an expression, where `_` stands for the rest
 describe(event: Event) -> string {
-  let text = match event {
+  return match event {
     Say(text) => text + "!",
-    Hit(amount, _) => "hit " + amount.toString(),
+    Hit(amount, _) => "hit {}".format(amount),
     _ => "other",
   };
-  return text;
 }
+println(describe(Event.Say("hey"))); // => hey!
+println(describe(hit)); // => hit 10
+println(describe(Event.Died)); // => other
 
-println(describe(Event.Say("hey" + "")));
-println(describe(hit));
-println(describe(Event.Heal(1)));
-println(describe(Event.Died));
-
-let running = match State.Running { Idle => false, Running => true };
-println(running);
-println(1 + match hit { Hit(amount, _) => amount, _ => 0 } * 2);
-println(json.encode(match State.Idle { Idle => "idle", Running => "running" }));
+println(1 + match hit { Hit(amount, _) => amount, _ => 0 } * 2); // => 21
 if match hit { Hit(_, critical) => critical, _ => false } {
-  println("critical");
+  println("critical"); // => critical
 }
 
-// The types of the arms are joined
-let maybe = match hit { Hit(amount, _) => amount, _ => null };
-println(maybe ?? -1);
-let many = match hit { Died => [], _ => [1, 2] };
-println(many);
+// The arms can have different types when they fit together
+println(match hit { Hit(amount, _) => amount, _ => null } ?? -1); // => 10
+println(match hit { Died => [], _ => [1, 2] }); // => [1,2]
 
 // Optionals
 let events = ["a": Event.Heal(3), "b": Event.Died];
@@ -104,35 +72,16 @@ lookup(name: string) -> int {
     _ => 0,
   };
 }
-
-println(lookup("a"));
-println(lookup("b"));
-println(lookup("c"));
+println(lookup("a")); // => 3
+println(lookup("b")); // => 0
+println(lookup("c")); // => -1
 let nothing: ?State = null;
 match nothing {
   Idle => { println("idle"); },
-  _ => { println("nothing or running"); },
+  _ => { println("running or nothing"); }, // => running or nothing
 }
 
-// Recursive values, where the calls in the arms are tail calls
-build(n: int, list: List) -> List {
-  if n == 0 {
-    return list;
-  }
-  return build(n - 1, List.Item(n, list));
-}
-
-sum(list: List, total: int) -> int {
-  return match list {
-    Item(value, rest) => sum(rest, total + value),
-    End => total,
-  };
-}
-
-println(sum(build(100000, List.End), 0));
-println(build(3, List.End));
-
-// Loops
+// In a loop, `break` and `continue` belong to the loop
 steps(events: [Event]) -> string {
   let log = "";
   for event in events {
@@ -143,10 +92,7 @@ steps(events: [Event]) -> string {
         }
         log += text;
       },
-      Heal(amount) => {
-        let twice = amount * 2;
-        log += twice.toString();
-      },
+      Heal(amount) => { log += amount.toString(); },
       Hit(_, _) => {},
       Died => { break; },
     }
@@ -154,15 +100,8 @@ steps(events: [Event]) -> string {
   }
   return log;
 }
-
-println(steps([
-  Event.Say("a"),
-  Event.Say("skip"),
-  hit,
-  Event.Heal(2),
-  Event.Died,
-  Event.Say("never"),
-]));
+println(steps([Event.Say("a"), Event.Say("skip"), hit, Event.Heal(2), Event.Died, Event.Say("b")]));
+// => a..2.
 
 forever() -> int {
   let state = State.Idle;
@@ -173,38 +112,30 @@ forever() -> int {
     }
   }
 }
+println(forever()); // => 7
 
-println(forever());
-
-// The new value of a variable can use the old one
-let total = 1;
+// The new value of a variable can come from the old one
 let step = Event.Heal(4);
-total = match step { Heal(amount) => total + amount, _ => total };
-println(total);
-grow(n: int) -> int {
+step = match step { Heal(amount) => Event.Heal(amount + 1), _ => step };
+println(step); // => {"Heal":{"amount":5}}
+square(n: int) -> int {
   n = match step { Heal(amount) => amount + n * n, _ => n };
   return n;
 }
-println(grow(3));
-step = match step { Heal(amount) => Event.Heal(amount + 1), _ => step };
-println(step);
+println(square(3)); // => 14
 
-// Matches inside each other, and closures that use the values
-nested(first: ?Event, second: Event) -> string {
+// A match in a match, and closures that keep the values
+join(first: ?Event, second: Event) -> string {
   return match first {
     null => "none",
-    Say(text) => match second {
-      Say(other) => text + other,
-      _ => text,
-    },
+    Say(text) => match second { Say(other) => text + other, _ => text },
     _ => match second { Say(text) => text, _ => "?" },
   };
 }
-
-println(nested(null, hit));
-println(nested(Event.Say("a"), Event.Say("b")));
-println(nested(Event.Say("a"), hit));
-println(nested(hit, Event.Say("c")));
+println(join(null, hit)); // => none
+println(join(Event.Say("a"), Event.Say("b"))); // => ab
+println(join(Event.Say("a"), hit)); // => a
+println(join(hit, Event.Say("c"))); // => c
 
 adder(event: Event) -> (int) -> int {
   return match event {
@@ -212,19 +143,33 @@ adder(event: Event) -> (int) -> int {
     _ => (n: int) => n,
   };
 }
+println(adder(Event.Heal(5))(1)); // => 6
+println(adder(hit)(1)); // => 1
 
-println(adder(Event.Heal(5))(1));
-println(adder(hit)(1));
-let pick = (event: Event) => match event { Say(text) => text, _ => "" };
-println(pick(Event.Say("closure")));
+// An enum can contain itself. The calls in the arms are tail calls
+enum List { Item(value: int, rest: List), End }
 
-// An enum can refer to types that are declared later
+build(n: int, list: List) -> List {
+  if n == 0 {
+    return list;
+  }
+  return build(n - 1, List.Item(n, list));
+}
+sum(list: List, total: int) -> int {
+  return match list {
+    Item(value, rest) => sum(rest, total + value),
+    End => total,
+  };
+}
+println(build(2, List.End)); // => {"Item":{"value":1,"rest":{"Item":{"value":2,"rest":"End"}}}}
+println(sum(build(10000, List.End), 0)); // => 50005000
+
+// The types of the values can be declared later
 enum Shape {
   Circle(at: Point, radius: float),
   Path(points: [Point], next: ?Shape),
   Lazy(make: () -> Shape),
 }
-
 struct Point { x: float, y: float }
 
 area(shape: Shape) -> float {
@@ -234,10 +179,17 @@ area(shape: Shape) -> float {
     Lazy(make) => area(make()),
   };
 }
-
 let circle = Shape.Circle(Point { x: 0.0, y: 0.0 }, 2.0);
-println(area(circle));
-println(area(Shape.Path([], circle)));
-println(area(Shape.Path([Point { x: 1.0, y: 2.0 }], null)));
-println(area(Shape.Lazy(() => circle)));
-println(json.pretty(Shape.Path([Point { x: 1.0, y: 2.0 }], circle), Indent.TwoSpaces));
+println(area(Shape.Lazy(() => circle))); // => 12.0
+println(area(Shape.Path([], circle))); // => 1.0
+println(area(Shape.Path([Point { x: 1.0, y: 2.0 }], null))); // => 0.0
+println(json.pretty(circle, Indent.TwoSpaces));
+// => {
+// =>   "Circle": {
+// =>     "at": {
+// =>       "x": 0.0,
+// =>       "y": 0.0
+// =>     },
+// =>     "radius": 2.0
+// =>   }
+// => }

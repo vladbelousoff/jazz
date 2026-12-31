@@ -1,0 +1,10 @@
+divideBy(names: [string], by: int) -> (int) -> int {
+  return (value: int) => {
+    let copy = [..names, "last"];
+    return value / by; // runtime error in `closure`: Division by zero
+  };
+}
+
+let names = ["Ada", "Bob"];
+println(divideBy(names, 2)(10)); // => 5
+println(divideBy(names, 0)(10));

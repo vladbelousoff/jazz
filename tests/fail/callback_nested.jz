@@ -1,4 +1,0 @@
-deep(text: string, n: int) -> string {
-  return reduce([text + "a"], "b", (rest: string, item: string) => rest + deep(item, n + 1));
-}
-println(deep("c", 0));

@@ -1,108 +1,93 @@
-struct Player {
-  hp: int,
-}
+nothing() {}
+one<T>(value: T) -> int { return 1; }
+empty<T>() -> [T] { return []; }
+struct Player {}
 
+// Declarations
+twice<T, T>(a: T) {}
+// error 10: The type `T` is already declared
+shadow<Player>(a: Player) {}
+// error 8: The type `Player` is already declared
+none<>(a: int) {}
+// error 1: `none` has no type parameters, remove the `<>`
+unknown() -> T { return 1; }
+// error 14: Unknown type `T`
+
+trait Healer {
+  heal<T>(amount: T);
+  // error 3: The methods of a trait can't be generic
+}
+trait Named { name() -> string; }
+struct Player impl Named {
+// error 20: The signature of `Player.name` doesn't match the trait `Named`
+  name<T>() -> string { return "a"; }
+}
 struct Player impl {
   heal<T>(amount: T) {}
 }
 
-trait Healer {
-  heal<T>(amount: T);
-}
+// Calls
+let a = empty();
+// error 9: The type `T` of `empty` is not known here, add it like in `empty<...>(...)`
+one(null);
+// error 1: The type `T` of `one` is not known here, add it like in `one<...>(...)`
+one(nothing());
+// error 1: The type `T` of `one` can't be nothing
+one<int>("a");
+// error 10: The argument `value` must be int, not string
+one<int, int>(1);
+// error 1: `one` has 1 type parameter, not 2
+one<Missing>(1);
+// error 5: Unknown type `Missing`
+nothing<int>();
+// error 1: `nothing` is not generic
+let b = one;
+// error 9: `one` is generic, so it can only be called
+map([1], (text: string) => text);
+// error 10: The argument `f` must be (int) -> string, not (string) -> string
+map([1], (n: int) => nothing());
+// error 1: The type `U` of `map` can't be nothing
+map([1], () => 1);
+// error 1: The type `U` of `map` is not known here, add it like in `map<...>(...)`
+Player {}.heal<int, int>(1);
+// error 11: `Player.heal` has 1 type parameter, not 2
 
-trait Named {
-  name() -> string;
-}
+// `cast` looks like a generic function, but it isn't one
+cast(1);
+// error 1: `cast` needs a type and a value, like in `cast<int>(x)`
+cast<int>(1, 2);
+// error 1: `cast` needs a type and a value, like in `cast<int>(x)`
+let c = cast;
+// error 9: `cast` can only be called
 
-struct Player impl Named {
-  name<T>() -> string {
-    return "a";
-  }
-}
-
-nothing() {}
-
-twice<T, T>(a: T) {}
-shadow<Player>(a: Player) {}
-none<>(a: int) {}
-unknown() -> T {
-  return 1;
-}
-
-one<T>(value: T) -> int {
-  return 1;
-}
-
-twice(a: int) {}
-
-empty<T>() -> [T] {
-  return [];
-}
-
-transform<T, U>(items: [T], f: (T) -> U) -> [U] {
-  return [];
-}
-
-// Nothing is known about `T`
-add<T>(a: T, b: T) -> T {
-  return a + b;
-}
-
-name<T>(value: T) -> string {
-  let other: T = 1;
-  value.hit();
-  return value.name;
-}
-
-wrong<T>(value: T) -> ?T {
-  let key = ["a": value][value];
-  let items: [T: int] = [:];
+// Nothing is known about T
+body<T>(value: T, other: T) -> ?T {
+  let sum = value + other;
+  // error 19: `+` needs two ints, two floats or two strings, not T and T
+  let text: T = "a";
+  // error 17: The value of `text` must be T, not string
+  let key = ["a": 1][value];
+  // error 22: The key must be string, not T
+  let table: [T: int] = [:];
+  // error 15: Dictionary keys must be int, bool, string or an enum, not T
   if value == 1 {
+  // error 12: `==` can't compare T and int
     return cast<T>(1);
+    // error 17: Can't cast int to T
   }
   return "text";
+  // error 10: The returned value must be ?T, not string
 }
 
-// They would need endless copies
+// Each call needs a copy for another type, and that would never end
 grow<T>(value: T, n: int) -> int {
-  if n == 0 {
-    return 0;
-  }
   return grow([value], n - 1);
+  // error 10: `grow` is called with too many or too long types
 }
+grow(1, 3);
 
 double<T>(value: T) {
   double((a: T, b: T) => a);
+  // error 3: `double` is called with too many or too long types
 }
-
-let a = empty();
-let b = one(null);
-let c = one(nothing());
-let d = one<int>("a");
-let e = one<int, int>(1);
-let f = one;
-let g = nothing<int>();
-let h = one<Missing>(1);
-let i = transform([1], (text: string) => text);
-let j = transform([1], (n: int) => nothing());
-let k = transform([], (n: int) => n);
-let l = transform([1], 5);
-let m = one(1, 2);
-let n = Player { hp: 1 }.heal<int, int>(1);
-let o = grow(1, 3);
 double(1);
-println(nothing());
-println<int>("a");
-
-// Casts and types of variables
-let p = cast(1);
-let q = cast<int>(1, 2);
-let r = cast<int, int>(1);
-let s = cast<string>(1);
-let t = cast<int>(null);
-let u = cast;
-let v: int = "a";
-let w: Missing = 1;
-let x: int = nothing();
-let y = [];
-let z = [:];

@@ -1,9 +1,0 @@
-Error at 5:1: `missing` must return a value on every path
-Error at 8:10: The returned value must be int, not string
-Error at 12:10: The function has no return type
-Error at 16:7: `a` is already declared in this block
-Error at 19:4: The condition must be bool, not int
-Error at 22:10: `for` needs an array, not int
-Error at 25:1: `break` needs a loop around it
-Error at 26:1: `return` needs a function around it
-Error at 27:13: Unknown name `second`

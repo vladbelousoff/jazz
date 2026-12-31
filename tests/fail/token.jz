@@ -1,0 +1,2 @@
+let price = "é" + 1 € 2;
+// fails: Unexpected character at 1:21 (offset 21)

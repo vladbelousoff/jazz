@@ -1,28 +1,43 @@
+// Nothing can have the name of a builtin
 print(value: int) {}
-map<T>(value: T) {}
+// error 1: `print` is a builtin, use another name
 external find(text: string);
+// error 10: `find` is a builtin, use another name
 cast(value: int) {}
+// error 1: `cast` is a builtin, use another name
 let println = 1;
-let cast = 2;
-let twice = (all: int, any: int) => all * 2;
+// error 5: `println` is a builtin, use another name
+let twice = (all: int) => all * 2;
+// error 14: `all` is a builtin, use another name
+
 struct Items {}
 struct Items impl {
   filter(range: int) {
-    let length = range;
+  // error 10: `range` is a builtin, use another name
+    let length = 1;
+    // error 9: `length` is a builtin, use another name
     for reverse in [1] {}
+    // error 9: `reverse` is a builtin, use another name
   }
 }
-let once = (cast: int) => cast;
 
-// Fields and values of enums don't hide anything
+// Except for what always comes after a dot
 struct Line { length: int }
 enum Event { Hit(contains: int) }
 match Event.Hit(1) { Hit(contains) => {} }
-print = 3;
+// error 26: `contains` is a builtin, use another name
+
+print();
+// error 1: Expected 1 argument, not 0
 let f = filter;
-let a: string = range(1, 2);
-let b = filter([1], (n: int) => n);
-let c = map([1], (text: string) => text);
-let d = reduce([1], "", (n: int, text: string) => text);
-let e = contains([1], "a");
-let g = std.length([1]);
+// error 9: `filter` is generic, so it can only be called
+filter([1], (n: int) => n);
+// error 13: The argument `keep` must be (int) -> bool, not (int) -> int
+reduce([1], "", (n: int, text: string) => text);
+// error 17: The argument `f` must be (string, int) -> string, not (int, string) -> string
+contains([1], "a");
+// error 15: The argument `wanted` must be int, not string
+length(1);
+// error 1: The type `T` of `length` is not known here, add it like in `length<...>(...)`
+length<string>("abc");
+// error 16: The argument `items` must be [string], not string

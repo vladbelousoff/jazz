@@ -1,2 +1,3 @@
+// Columns count characters, not bytes
 let s = "ééé 🎮"; пропажа;
-let число = 1 + "é";
+// error 18: Unknown name `пропажа`

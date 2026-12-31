@@ -1,22 +1,99 @@
-struct Player {
-  hp: int = 100,
-}
-
 trait Damageable {
   isAlive() -> bool;
   damage(amount: int) -> Self;
 }
 
-struct Player impl Damageable {
-  damage(amount: int) -> Player {
-    return Player { hp: self.hp - amount };
-  }
-
-  isAlive() -> bool {
-    return self.hp > 0;
-  }
+trait Named {
+  name() -> string;
 }
 
-let player = Player {};
-println(player.damage(10).isAlive());
-println(player.damage(amount: 100).isAlive());
+struct Player { label: string, hp: int = 100 }
+
+struct Player impl Damageable {
+  // The order doesn't matter, and `Self` is the struct
+  damage(amount: int) -> Player { return Player { ..self, hp: self.hp - amount }; }
+  isAlive() -> bool { return self.hp > 0; }
+}
+
+struct Player impl Named {
+  name() -> string { return self.label; }
+}
+
+struct Crate { parts: [string] }
+
+struct Crate impl Damageable {
+  isAlive() -> bool { return self.parts != []; }
+  damage(amount: int) -> Self { return Crate { parts: [] }; }
+}
+
+let ada = Player { label: "Ada" };
+println(ada.damage(10).isAlive()); // => true
+println(ada.damage(amount: 100).isAlive()); // => false
+
+// A function with a bound returns the same type that it gets
+hit<T: Damageable>(target: T) -> T { return target.damage(10); }
+println(hit(ada).hp); // => 90
+println(hit(Crate { parts: ["lid"] }).parts); // => []
+
+survivors<T: Damageable>(targets: [T]) -> [T] {
+  return filter(map(targets, (target: T) => hit(target)), (target: T) => target.isAlive());
+}
+println(survivors([ada, Player { label: "Bob", hp: 5 }])); // => [{"label":"Ada","hp":90}]
+println(survivors<Crate>([])); // => []
+
+// Several bounds
+report<T: Damageable + Named, U: Damageable>(a: T, b: U) -> string {
+  return "{} {} {}".format(a.name(), a.isAlive(), b.damage(1).isAlive());
+}
+println(report(ada, Crate { parts: ["lid"] })); // => Ada true false
+println(report<Player, Player>(ada, ada)); // => Ada true true
+
+// `Self` as a parameter
+trait Ordered {
+  isBefore(other: Self) -> bool;
+}
+struct Score { value: int }
+struct Score impl Ordered {
+  isBefore(other: Score) -> bool { return self.value < other.value; }
+}
+smallest<T: Ordered>(items: [T]) -> ?T {
+  let best: ?T = null;
+  for item in items {
+    if best == null || item.isBefore(best) {
+      best = item;
+    }
+  }
+  return best;
+}
+println(smallest([Score { value: 3 }, Score { value: 1 }, Score { value: 2 }])); // => {"value":1}
+
+// A method can have bounds of its own
+struct Score impl {
+  versus<T: Named>(other: T) -> string { return "{} {}".format(other.name(), self.value); }
+}
+println(Score { value: 7 }.versus(ada)); // => Ada 7
+
+// The trait decides whether a generic function sees `toString` of a struct
+trait Text {
+  toString() -> string;
+}
+struct Label { text: string }
+struct Label impl Text {
+  toString() -> string { return "<" + self.text + ">"; }
+}
+plain<T>(value: T) -> string { return value.toString(); }
+custom<T: Text>(value: T) -> string { return value.toString(); }
+println(plain(Label { text: "a" })); // => {"text":"a"}
+println(custom(Label { text: "a" })); // => <a>
+
+// Types of the host can have traits, and a trait can be empty
+external struct Texture;
+struct Texture impl Named {
+  external name() -> string;
+}
+useTexture(texture: Texture) -> string { return Score { value: 1 }.versus(texture); }
+
+trait Marker {}
+struct Score impl Marker {}
+marked<T: Marker>(value: T) -> T { return value; }
+println(marked(Score { value: 1 })); // => {"value":1}

@@ -1,0 +1,8 @@
+if 1 {}
+// error 4: The condition must be bool, not int
+for x in 5 {}
+// error 10: `for` needs an array, not int
+break;
+// error 1: `break` needs a loop around it
+return;
+// error 1: `return` needs a function around it

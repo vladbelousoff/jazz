@@ -1,17 +1,30 @@
-nothing() {
-}
+"{} {}".format(1);
+// error 9: The text needs 2 arguments for its `{}`, not 1
+"{}".format(1, 2);
+// error 6: The text needs 1 argument for its `{}`, not 2
+"{0}".format(1);
+// error 7: Use `{}` for a value or `{{` for a brace, not a single `{`
+"}".format();
+// error 5: Use `}}` for a brace, not a single `}`
+"{}".format(value: 1);
+// error 13: `format` has no named arguments
+"{}".format<int>(1);
+// error 6: `format` is not generic
+let a = "{}".format;
+// error 14: string has no field `format`
+cast<?string>("{}").format(1);
+// error 21: The value is ?string and may be null, use `??` first
 
-let a = "{} {}".format(1);
-let b = "{}".format();
-let c = "{}".format(1, 2);
-let d = "{".format(1);
-let e = "{0}".format(1);
-let f = "}".format();
-let g = "{}".format(value: 1);
-let h = "{}".format<int>(1);
-let i = "{}".format(nothing());
-let j = "{}".format;
-let k = 1.format(1);
-let l = "{}".format(unknown);
-let m: int = "{}".format(1);
-let n = cast<?string>("{}").format(1);
+nothing() {}
+"{}".format(nothing());
+// error 13: The expression has no value
+
+// It is the same with `toString`
+1.toString(2);
+// error 3: Expected 0 arguments, not 1
+cast<?int>(null).toString();
+// error 18: The value is ?int and may be null, use `??` first
+nothing().toString();
+// error 11: nothing has no field `toString`
+let b = 1.toString;
+// error 11: int has no field `toString`

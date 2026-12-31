@@ -1,0 +1,5 @@
+forever(names: [string]) -> int {
+  return 1 + forever([..names]); // runtime error in `forever`: Stack overflow
+}
+
+forever(["a"]);

@@ -1,21 +1,30 @@
 import syntax;
 
-println(syntax.tokenize(""));
+println(syntax.tokenize("")); // => {"Ok":{"tokens":[{"kind":"End","line":1,"column":1}]}}
 
-let tokens = match syntax.tokenize("let é = -1 + 2.5; // Skipped") {
-  Ok(tokens) => tokens,
-  Failed(_) => [],
-};
-for token in tokens {
-  println(token);
+showTokens(source: string) {
+  match syntax.tokenize(source) {
+    Ok(tokens) => {
+      for token in tokens {
+        println("{}:{} {}".format(token.line, token.column, token.kind));
+      }
+    },
+    Failed(error) => { println(error); },
+  }
 }
+showTokens("let é = -1 + 2.5; // Skipped\n\"a\\n\\u{42}\"");
+// => 1:1 {"Keyword":{"text":"let"}}
+// => 1:5 {"Ident":{"name":"é"}}
+// => 1:7 {"Punct":{"text":"="}}
+// => 1:9 {"Punct":{"text":"-"}}
+// => 1:10 {"Int":{"value":1}}
+// => 1:12 {"Punct":{"text":"+"}}
+// => 1:14 {"Float":{"value":2.5}}
+// => 1:17 {"Punct":{"text":";"}}
+// => 2:1 {"String":{"text":"a\nB"}}
+// => 2:12 syntax.TokenKind.End
 
-let text = match syntax.tokenize("\"a b\"") {
-  Ok(tokens) => tokens,
-  Failed(_) => [],
-};
-println(text[0].kind == TokenKind.String("a b"));
-
+// Writes a tree with parentheses
 show(node: Node) -> string {
   return match node {
     Token(token) => match token.kind {
@@ -38,32 +47,49 @@ show(node: Node) -> string {
 }
 
 showAll(nodes: [Node]) -> string {
-  let inner = map(nodes, show);
-  return "(" + reduce(inner, "", (sum: string, one: string) => sum + " " + one) + " )";
+  return "(" + reduce(map(nodes, show), "", (text: string, one: string) => text + " " + one) + " )";
 }
 
-showSource(result: ParseResult) -> string {
-  return match result {
-    Ok(root) => show(root),
-    Failed(error) => error.toString(),
-  };
+showResult(result: ParseResult) {
+  match result {
+    Ok(root) => { println(show(root)); },
+    Failed(error) => { println("{}:{} {}".format(error.line, error.column, error.message)); },
+  }
 }
 
-println(showSource(parse("")));
-println(showSource(parse("f<int>(a.b[1], -2) + 1;")));
-println(showSource(parse("f(x: 1.5);")));
-println(showSource(parse("let = 2;")));
-println(showSource(parse("let a = 2")));
-println(showSource(parse("let #")));
-println(tokenize("99999999999"));
+showResult(parse("")); // => program( end )
+showResult(parse("a.b[1];"));
+// => program( statement( expression_statement( index( member( name( a ) b ) literal( 1 ) ) ; ) ) end )
+showResult(parse("f<int>(-2.5 + x);"));
+// => program( statement( expression_statement( call( name( f ) type_args( < type( named_type( path( int ) ) ) > ) +( -( literal( 2.5 ) ) name( x ) ) ) ; ) ) end )
+showResult(parse("f(x: \"y\");"));
+// => program( statement( expression_statement( call( name( f ) none( ) named_arg( x : literal( y ) ) ) ; ) ) end )
 
-println(showSource(parseFile("modules/ping.jz")));
+// Files
+showResult(parseFile("packages/empty.jz")); // => program( package( package empty ; ) end )
+showResult(parseFile("missing.jz")); // => 0:0 Can't read missing.jz
 println(tokenizeFile("missing.jz"));
-println(showSource(parseFile("missing.jz")));
-println(showSource(parseFile("../fail/modules/string.jz")));
+// => {"Failed":{"error":{"message":"Can't read missing.jz","line":0,"column":0}}}
 
-// It can read itself
-println(match parseFile("syntax.jz") {
-  Ok(_) => "ok",
-  Failed(error) => error.message,
-});
+// Mistakes in the grammar
+showResult(parse("let = 2;")); // => 1:5 Unexpected token `=`
+showResult(parse("let a = 2")); // => 1:10 Unexpected end
+showResult(parse("let \"a\\n\\\"\\\\é\";")); // => 1:5 Unexpected token `"a\n\"\\é"`
+showResult(parse("let a = 1.5 as int;")); // => 1:13 Unexpected token `as`
+showResult(parse("import std\nprintln(1);")); // => 2:1 Unexpected token `println`
+showResult(parse("let a = 1;\npackage late;")); // => 2:1 Unexpected token `package`
+showResult(parse("f() { export let a = 1; }")); // => 1:7 Unexpected token `export`
+showResult(parse("export struct A impl {}")); // => 1:17 Unexpected token `impl`
+showResult(parse("match a { A => {} B => {} }")); // => 1:19 Unexpected token `B`
+showResult(parse("let a = match b { A => 1, else => 2 };")); // => 1:27 Unexpected token `else`
+
+// Mistakes in the tokens
+showResult(parse("let #")); // => 1:5 Unexpected character
+showResult(parse("1 € 2;")); // => 1:3 Unexpected character
+showResult(parse("99999999999;")); // => 1:12 Invalid number literal
+showResult(parse("\"first\nsecond\";")); // => 1:7 Unterminated string
+showResult(parse("\"text\\\";")); // => 1:9 Unterminated string
+showResult(parse("\"é C:\\games\";"));
+// => 1:6 Unknown escape sequence `\g`, use `\\` for a backslash
+showResult(parse("\"\\u0041\";")); // => 1:2 Expected `\u{...}` with 1 to 6 hex digits
+showResult(parse("\"\\u{110000}\";")); // => 1:2 Invalid character in `\u{...}`

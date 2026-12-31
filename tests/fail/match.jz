@@ -6,50 +6,86 @@ enum Event {
 
 enum Bad {
   Empty(),
+  // error 3: `Empty` has no values, remove the `()`
   Twice(a: int, a: int),
+  // error 17: The parameter `a` is already declared
+  Empty,
+  // error 3: `Empty` is already declared
   Missing(value: Unknown),
-  Any(value: Missing),
+  // error 18: Unknown type `Unknown`
 }
 
-nothing() {
-}
-
+// Values
 let event = Event.Hit(1, true);
-let maybe: ?Event = null;
-
 let a = Event.Hit;
+// error 15: `Event.Hit` needs its values in parentheses
 let b = Event.Hit(1);
+// error 15: Expected 2 arguments, not 1
 let c = Event.Hit(1, 2);
+// error 22: The argument `critical` must be bool, not int
 let d = Event.Hit(amount: 1, wrong: true);
+// error 30: `Event.Hit` has no parameter `wrong`
 let e = Event.Died();
-let f = Event.Gone(unknown);
+// error 15: `Event.Died` has no values, remove the `()`
+let f = Event.Gone(1);
+// error 15: The enum `Event` has no member `Gone`
+Event.Hit<int>(1, true);
+// error 7: `Event.Hit` is not generic
 let g = [event: 1];
-let h = cast<[Event: int]>([:]);
+// error 10: Dictionary keys can't be Event, because its members have values
 
+// Every member needs exactly one arm
+let maybe: ?Event = null;
 match 1 { _ => {} }
+// error 7: `match` needs an enum, not int
 match event { Hit(_, _) => {} }
+// error 1: `match` doesn't handle `Heal`, `Died`
 match maybe { Hit(_, _) => {}, Heal(_) => {}, Died => {} }
-match maybe { Hit(_, _) => {} }
-match event { Hit(_) => {}, Heal => {}, Died() => {} }
+// error 1: `match` doesn't handle `null`
 match event { Died => {}, Died => {}, _ => {} }
+// error 27: `Died` is already handled
 match event { _ => {}, Died => {} }
+// error 24: Nothing can come after `_`
 match event { Hit(_, _) => {}, Heal(_) => {}, Died => {}, _ => {} }
-match event { Gone(x) => {}, null => {}, _(x) => {} }
+// error 59: `_` is never reached
+match event { Gone(x) => {}, null => {}, _ => {} }
+// error 15: The enum `Event` has no member `Gone`
+// error 30: Event is never null
+
+match maybe { null => {}, null => {}, _ => {} }
+// error 27: `null` is already handled
+
+// The names for the values
+match event { Hit(_) => {}, Heal => {}, Died() => {} }
+// error 15: `Hit` has 2 values, not 1
+// error 29: `Heal` has 1 value, not 0
+// error 41: `Died` has no values, remove the `()`
+match maybe { null(x) => {}, _(x) => {} }
+// error 15: `null` has no values
+// error 30: `_` has no values
 match event { Hit(x, x) => {}, _ => {} }
-match event { Heal(amount) => { amount = "a"; }, _ => {} }
-match event { Heal(amount) => {}, _ => { println(amount); } }
+// error 22: `x` is already declared in this block
+match event { Heal(amount) => { amount = "a"; }, _ => { println(amount); } }
+// error 42: The new value of `amount` must be int, not string
+// error 65: Unknown name `amount`
 
-let i = match event { Died => 1, _ => "a" };
-let j = match event { Died => nothing(), _ => 1 };
-let k = match event {};
-let l = match event { _ => null };
+// As an expression
+let h = match event { Died => 1, _ => "a" };
+// error 39: Arms must have the same type, not int and string
+nothing() {}
+let i = match event { Died => nothing(), _ => 1 };
+// error 31: The expression has no value
+let j = match event { _ => null };
+// error 9: The type of null is not known here, add one like in `let j: ?int`
 
+// Paths without a value
 missing(event: Event) -> int {
   match event {
     Died => { return 1; },
     _ => {},
   }
 }
+// error 1: `missing` must return a value on every path
 
 stuck(event: Event) -> int {
   while true {
@@ -59,5 +95,4 @@ stuck(event: Event) -> int {
     }
   }
 }
-
-match maybe { null(x) => {}, _ => {} }
+// error 1: `stuck` must return a value on every path

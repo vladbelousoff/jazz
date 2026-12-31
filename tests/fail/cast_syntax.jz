@@ -1,2 +1,0 @@
-// `as` was replaced by `cast<int>(x)`
-let x = 1.5 as int;

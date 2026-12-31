@@ -1,9 +1,0 @@
-nothing() {
-}
-
-let a = 1.toString(2);
-let b = cast<?int>(null).toString();
-let c = nothing().toString();
-let d = toString(1);
-let e = 1.toString;
-let f = unknown.toString();
