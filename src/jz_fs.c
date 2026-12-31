@@ -1,4 +1,4 @@
-#include "jz_files.h"
+#include "jz_fs.h"
 
 #include "jz_memory.h"
 #include "jz_system.h"
@@ -11,15 +11,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The host can load another files.jz, so nothing here trusts its declarations */
+/* The host can load another fs.jz, so nothing here trusts its declarations */
 
 static bool
-jz_files_fail(jz_vm* vm,
-              const char* type,
-              const char* action,
-              const char* path,
-              const char* reason,
-              jz_value* result)
+jz_fs_fail(jz_vm* vm,
+           const char* type,
+           const char* action,
+           const char* path,
+           const char* reason,
+           jz_value* result)
 {
   char message[1024];
   size_t length = jz_utf8_format(message, sizeof(message), "Can't %s %s: %s",
@@ -32,11 +32,11 @@ jz_files_fail(jz_vm* vm,
 
 /* Takes over the value */
 static bool
-jz_files_succeed(jz_vm* vm,
-                 const char* type,
-                 const char* field,
-                 jz_value value,
-                 jz_value* result)
+jz_fs_succeed(jz_vm* vm,
+              const char* type,
+              const char* field,
+              jz_value value,
+              jz_value* result)
 {
   if (!jz_new_enum(vm, jz_id_of(type), jz_id_of("Ok"), result)) {
     jz_release(value);
@@ -51,7 +51,7 @@ jz_files_succeed(jz_vm* vm,
  * out. It can be there even after an error, so free it unless it is NULL.
  */
 static int
-jz_files_load(const char* path, char** text, size_t* length)
+jz_fs_load(const char* path, char** text, size_t* length)
 {
   FILE* file = jz_system_open(path, "rb");
   if (!file) {
@@ -81,14 +81,14 @@ jz_files_load(const char* path, char** text, size_t* length)
 }
 
 bool
-jz_files_read(jz_vm* vm,
-              const jz_value* args,
-              size_t arg_count,
-              jz_value* result,
-              void* user)
+jz_fs_read(jz_vm* vm,
+           const jz_value* args,
+           size_t arg_count,
+           jz_value* result,
+           void* user)
 {
   (void)user;
-  static const char type[] = "files.ReadResult";
+  static const char type[] = "fs.ReadResult";
   const char* path;
   if (arg_count != 1 || !jz_get_string(args[0], &path, NULL)) {
     return false;
@@ -96,16 +96,16 @@ jz_files_read(jz_vm* vm,
 
   char* text = NULL;
   size_t length = 0;
-  int error = jz_files_load(path, &text, &length);
+  int error = jz_fs_load(path, &text, &length);
   bool ok;
   if (error) {
-    ok = jz_files_fail(vm, type, "read", path, strerror(error), result);
+    ok = jz_fs_fail(vm, type, "read", path, strerror(error), result);
   } else if (!jz_utf8_is_text(text, length)) {
-    ok = jz_files_fail(vm, type, "read", path, "It isn't UTF-8 text", result);
+    ok = jz_fs_fail(vm, type, "read", path, "It isn't UTF-8 text", result);
   } else {
     jz_value string;
     ok = jz_new_string(text, length, &string)
-      && jz_files_succeed(vm, type, "text", string, result);
+      && jz_fs_succeed(vm, type, "text", string, result);
   }
 
   jz_free(text);
@@ -113,23 +113,23 @@ jz_files_read(jz_vm* vm,
 }
 
 static bool
-jz_files_finish(jz_vm* vm,
-                const char* action,
-                const char* path,
-                int error,
-                jz_value* result)
+jz_fs_finish(jz_vm* vm,
+             const char* action,
+             const char* path,
+             int error,
+             jz_value* result)
 {
-  static const char type[] = "files.Result";
-  return error ? jz_files_fail(vm, type, action, path, strerror(error), result)
+  static const char type[] = "fs.Result";
+  return error ? jz_fs_fail(vm, type, action, path, strerror(error), result)
                : jz_new_enum(vm, jz_id_of(type), jz_id_of("Ok"), result);
 }
 
 static bool
-jz_files_store(jz_vm* vm,
-               const jz_value* args,
-               size_t arg_count,
-               const char* mode,
-               jz_value* result)
+jz_fs_store(jz_vm* vm,
+            const jz_value* args,
+            size_t arg_count,
+            const char* mode,
+            jz_value* result)
 {
   const char* path;
   const char* text;
@@ -151,37 +151,37 @@ jz_files_store(jz_vm* vm,
     }
   }
 
-  return jz_files_finish(vm, "write", path, error, result);
+  return jz_fs_finish(vm, "write", path, error, result);
 }
 
 bool
-jz_files_write(jz_vm* vm,
-               const jz_value* args,
-               size_t arg_count,
-               jz_value* result,
-               void* user)
+jz_fs_write(jz_vm* vm,
+            const jz_value* args,
+            size_t arg_count,
+            jz_value* result,
+            void* user)
 {
   (void)user;
-  return jz_files_store(vm, args, arg_count, "wb", result);
+  return jz_fs_store(vm, args, arg_count, "wb", result);
 }
 
 bool
-jz_files_append(jz_vm* vm,
-                const jz_value* args,
-                size_t arg_count,
-                jz_value* result,
-                void* user)
+jz_fs_append(jz_vm* vm,
+             const jz_value* args,
+             size_t arg_count,
+             jz_value* result,
+             void* user)
 {
   (void)user;
-  return jz_files_store(vm, args, arg_count, "ab", result);
+  return jz_fs_store(vm, args, arg_count, "ab", result);
 }
 
 bool
-jz_files_exists(jz_vm* vm,
-                const jz_value* args,
-                size_t arg_count,
-                jz_value* result,
-                void* user)
+jz_fs_exists(jz_vm* vm,
+             const jz_value* args,
+             size_t arg_count,
+             jz_value* result,
+             void* user)
 {
   (void)vm;
   (void)user;
@@ -202,11 +202,11 @@ jz_files_exists(jz_vm* vm,
 }
 
 bool
-jz_files_remove(jz_vm* vm,
-                const jz_value* args,
-                size_t arg_count,
-                jz_value* result,
-                void* user)
+jz_fs_remove(jz_vm* vm,
+             const jz_value* args,
+             size_t arg_count,
+             jz_value* result,
+             void* user)
 {
   (void)user;
   const char* path;
@@ -215,17 +215,17 @@ jz_files_remove(jz_vm* vm,
   }
 
   int error = jz_system_remove(path) ? 0 : errno;
-  return jz_files_finish(vm, "remove", path, error, result);
+  return jz_fs_finish(vm, "remove", path, error, result);
 }
 
 typedef struct
 {
   jz_vm* vm;
   jz_value entries;
-} jz_files_listing;
+} jz_fs_listing;
 
 static bool
-jz_files_add_entry(const char* name, bool is_directory, void* user)
+jz_fs_add_entry(const char* name, bool is_directory, void* user)
 {
   size_t length = strlen(name);
   if (!jz_utf8_is_text(name, length)) {
@@ -233,14 +233,16 @@ jz_files_add_entry(const char* name, bool is_directory, void* user)
     return false;
   }
 
-  jz_files_listing* listing = user;
+  jz_fs_listing* listing = user;
   jz_value entry = jz_null();
   jz_value text;
-  bool ok = jz_new_struct(listing->vm, jz_id_of("files.Entry"), &entry)
+  jz_value kind;
+  bool ok = jz_new_struct(listing->vm, jz_id_of("fs.Entry"), &entry)
          && jz_new_string(name, length, &text)
          && jz_set_field(&entry, jz_id_of("name"), text)
-         && jz_set_field(&entry, jz_id_of("isDirectory"),
-                         jz_bool(is_directory));
+         && jz_new_enum(listing->vm, jz_id_of("fs.EntryKind"),
+                        jz_id_of(is_directory ? "Directory" : "File"), &kind)
+         && jz_set_field(&entry, jz_id_of("kind"), kind);
   ok = jz_array_push(&listing->entries, entry) && ok;
   if (!ok) {
     errno = ENOMEM;
@@ -249,7 +251,7 @@ jz_files_add_entry(const char* name, bool is_directory, void* user)
 }
 
 static const char*
-jz_files_entry_name(const jz_value* entry)
+jz_fs_entry_name(const jz_value* entry)
 {
   jz_value name;
   const char* text;
@@ -260,47 +262,47 @@ jz_files_entry_name(const jz_value* entry)
 }
 
 static int
-jz_files_compare(const void* a, const void* b)
+jz_fs_compare(const void* a, const void* b)
 {
-  return strcmp(jz_files_entry_name(a), jz_files_entry_name(b));
+  return strcmp(jz_fs_entry_name(a), jz_fs_entry_name(b));
 }
 
 bool
-jz_files_list(jz_vm* vm,
-              const jz_value* args,
-              size_t arg_count,
-              jz_value* result,
-              void* user)
+jz_fs_list(jz_vm* vm,
+           const jz_value* args,
+           size_t arg_count,
+           jz_value* result,
+           void* user)
 {
   (void)user;
-  static const char type[] = "files.ListResult";
+  static const char type[] = "fs.ListResult";
   const char* path;
-  jz_files_listing listing = {.vm = vm};
+  jz_fs_listing listing = {.vm = vm};
   if (arg_count != 1 || !jz_get_string(args[0], &path, NULL)
       || !jz_new_array(&listing.entries)) {
     return false;
   }
 
-  if (!jz_system_list(path, jz_files_add_entry, &listing)) {
+  if (!jz_system_list(path, jz_fs_add_entry, &listing)) {
     const char* reason = strerror(errno);
     jz_release(listing.entries);
-    return jz_files_fail(vm, type, "list", path, reason, result);
+    return jz_fs_fail(vm, type, "list", path, reason, result);
   }
 
   /* Every system has its own order */
   jz_array_object* array = jz_value_array(listing.entries);
   if (array->count > 1) {
-    qsort(array->items, array->count, sizeof(*array->items), jz_files_compare);
+    qsort(array->items, array->count, sizeof(*array->items), jz_fs_compare);
   }
-  return jz_files_succeed(vm, type, "entries", listing.entries, result);
+  return jz_fs_succeed(vm, type, "entries", listing.entries, result);
 }
 
 bool
-jz_files_create_directory(jz_vm* vm,
-                          const jz_value* args,
-                          size_t arg_count,
-                          jz_value* result,
-                          void* user)
+jz_fs_create_directory(jz_vm* vm,
+                       const jz_value* args,
+                       size_t arg_count,
+                       jz_value* result,
+                       void* user)
 {
   (void)user;
   const char* path;
@@ -309,5 +311,5 @@ jz_files_create_directory(jz_vm* vm,
   }
 
   int error = jz_system_create_directory(path) ? 0 : errno;
-  return jz_files_finish(vm, "create", path, error, result);
+  return jz_fs_finish(vm, "create", path, error, result);
 }

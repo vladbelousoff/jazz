@@ -257,7 +257,7 @@ that your files don't get in their way.
 Only the files in its directory can use the name of a package. Otherwise, a script could
 declare the functions of the library again, with the wrong types.
 
-Paths that a script passes to `files` or `syntax` stay relative to the working directory.
+Paths that a script passes to `fs` or `syntax` stay relative to the working directory.
 
 ### When something is wrong
 

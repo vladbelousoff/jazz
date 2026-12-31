@@ -98,14 +98,14 @@ the path. If you don't trust your scripts, check the path in your loader, or don
 
 ### Access to files
 
-With [files.jz](../lib/files.jz), scripts can use any file and directory that your program
+With [fs.jz](../lib/fs.jz), scripts can use any file and directory that your program
 can. It works on the disk directly and ignores your loader.
 
 If you don't trust your scripts, don't ship it. And if your loader also reads files from
-users, like mods or plugins, make it refuse `files.jz`, because they could bring their own
+users, like mods or plugins, make it refuse `fs.jz`, because they could bring their own
 copy.
 
-You can also limit what scripts can reach by replacing the functions, like `"files.read"`,
+You can also limit what scripts can reach by replacing the functions, like `"fs.read"`,
 with your own that check the path. Make sure to replace all of them.
 
 ### Arguments

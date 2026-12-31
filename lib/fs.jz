@@ -1,4 +1,4 @@
-package files;
+package fs;
 
 export enum ReadResult {
   Ok(text: string),
@@ -6,9 +6,14 @@ export enum ReadResult {
 }
 
 // A link counts as what it points to
+export enum EntryKind {
+  File, // Everything that isn't a directory
+  Directory,
+}
+
 export struct Entry {
   name: string, // Without the path
-  isDirectory: bool,
+  kind: EntryKind,
 }
 
 export enum ListResult {

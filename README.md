@@ -76,7 +76,7 @@ library has to be imported:
 
 - [`console`](lib/console.jz) prints to `stderr`, or without a new line at the end
   ([example](examples/builtins.jz)).
-- [`files`](lib/files.jz) reads and writes text files, and works with directories
+- [`fs`](lib/fs.jz) reads and writes text files, and works with directories
   ([example](examples/files.jz)).
 - [`json`](lib/json.jz) turns any value into JSON.
 - [`process`](lib/process.jz) gives you the script's arguments
@@ -138,7 +138,7 @@ main()
 
 If your scripts import `console`, `json`, `process` or `syntax`, ship those files from
 [lib](lib) with your program. Jazz looks for them in the working directory, unless you [load
-them yourself](docs/embedding.md#imports). Think twice before you ship `files.jz`, since it lets
+them yourself](docs/embedding.md#imports). Think twice before you ship `fs.jz`, since it lets
 scripts [read and write anything](docs/embedding.md#access-to-files) that your program can.
 
 The [embedding guide](docs/embedding.md) covers the rest, including how to share structs,

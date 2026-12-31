@@ -1,49 +1,49 @@
 // Reading and writing files
 import console;
-import files;
+import fs;
 
 // Paths start in the directory you run `jazz` from
 let path = "scores.txt";
 
 // This replaces the file if there is one
-match files.write(path, "Ada: 10\n") {
+match fs.write(path, "Ada: 10\n") {
   Ok => { print("saved"); },
   Failed(message) => { print(message); },
 }
 
 // This keeps what is there. You can ignore the result
-files.append(path, "Bob: 7\n");
+fs.append(path, "Bob: 7\n");
 
-match files.read(path) {
+match fs.read(path) {
   Ok(text) => { console.write(text); }, // Unlike `print`, adds no new line
   Failed(message) => { print(message); },
 }
 
 // Problems don't stop the script
-let settings = match files.read("missing.txt") {
+let settings = match fs.read("missing.txt") {
   Ok(text) => text,
   Failed(_) => "volume: 5",
 };
 print(settings); // volume: 5
 
-print(files.exists(path)); // true
-files.remove(path);
-print(files.exists(path)); // false
+print(fs.exists(path)); // true
+fs.remove(path);
+print(fs.exists(path)); // false
 
 // Directories
-files.createDirectory("saves"); // Fine if it is already there
-files.write("saves/ada.txt", "level 3");
-files.write("saves/bob.txt", "level 1");
+fs.createDirectory("saves"); // Fine if it is already there
+fs.write("saves/ada.txt", "level 3");
+fs.write("saves/bob.txt", "level 1");
 
-match files.list("saves") {
+match fs.list("saves") {
   Ok(entries) => {
     for entry in entries {
-      if !entry.isDirectory {
+      if entry.kind == fs.EntryKind.File {
         print(entry.name); // ada.txt and bob.txt
-        files.remove("saves/" + entry.name);
+        fs.remove("saves/" + entry.name);
       }
     }
   },
   Failed(message) => { print(message); },
 }
-files.remove("saves"); // Only works when it is empty
+fs.remove("saves"); // Only works when it is empty

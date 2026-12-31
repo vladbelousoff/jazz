@@ -1,4 +1,4 @@
-import files;
+import fs;
 import json;
 import syntax;
 
@@ -15,12 +15,12 @@ let encode = json.encode;
 json.Indent.Tabs;
 // error 13: The enum `json.Indent` has no member `Tabs`
 
-files.read("a").text;
-// error 17: files.ReadResult has no field `text`
-files.delete("a");
-// error 7: The package `files` has no name `delete`
-let saved: string = files.write("a", "b");
-// error 27: The value of `saved` must be string, not files.Result
+fs.read("a").text;
+// error 14: fs.ReadResult has no field `text`
+fs.delete("a");
+// error 4: The package `fs` has no name `delete`
+let saved: string = fs.write("a", "b");
+// error 24: The value of `saved` must be string, not fs.Result
 
 syntax.parse(1);
 // error 14: The argument `source` must be string, not int

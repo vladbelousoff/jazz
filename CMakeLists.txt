@@ -35,7 +35,7 @@ add_library(jz STATIC
   src/jz_bytecode.c
   src/jz_check.c
   src/jz_compile.c
-  src/jz_files.c
+  src/jz_fs.c
   src/jz_host.c
   src/jz_lexer.c
   src/jz_library.c

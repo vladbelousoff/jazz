@@ -790,7 +790,7 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   }
 
   library = R"(
-    package files;
+    package fs;
     export enum ReadResult { Ok, Failed }
     export external read(path: string) -> ReadResult;
     export external write(path: string) -> int;
@@ -803,7 +803,7 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
                            "exists()", R"(remove(""))", R"(list("."))", R"(list("missing"))",
                            "createDirectory()"}) {
     CAPTURE(call);
-    CHECK_FALSE(vm.exec("import files; files."s + call + ";"));
+    CHECK_FALSE(vm.exec("import fs; fs."s + call + ";"));
   }
 }
 

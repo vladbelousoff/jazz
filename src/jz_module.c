@@ -22,7 +22,7 @@ typedef struct
   jz_names* known;
 } jz_module_loader;
 
-static const char* const jz_libraries[] = {"files", "json", "process", "syntax"};
+static const char* const jz_libraries[] = {"fs", "json", "process", "syntax"};
 
 bool
 jz_source_set(jz_source* source, const char* text, size_t length)

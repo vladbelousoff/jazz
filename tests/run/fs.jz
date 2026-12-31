@@ -1,0 +1,65 @@
+import fs;
+
+let path = "files.tmp";
+
+print(fs.write(path, "a\n")); // => fs.Result.Ok
+print(fs.append(path, "é\r\n")); // => fs.Result.Ok
+print(fs.read(path)); // => {"Ok":{"text":"a\né\r\n"}}
+print(fs.exists(path)); // => true
+
+// Writing replaces the old text
+print(fs.write(path, "")); // => fs.Result.Ok
+print(fs.read(path)); // => {"Ok":{"text":""}}
+
+// This is longer than a buffer, which can end in the middle of a character
+let long = reduce(range(0, 3000), "", (text: string, i: int) => text + "a🎮é");
+fs.write(path, long);
+print(fs.read(path) == fs.ReadResult.Ok(long)); // => true
+
+print(fs.remove(path)); // => fs.Result.Ok
+print(fs.exists(path)); // => false
+
+// Directories
+let directory = "files_tmp";
+print(fs.createDirectory(directory)); // => fs.Result.Ok
+print(fs.createDirectory(directory)); // => fs.Result.Ok
+print(fs.list(directory)); // => {"Ok":{"entries":[]}}
+
+fs.write("files_tmp/b", "");
+fs.write("files_tmp/é", "");
+fs.createDirectory("files_tmp/a");
+print(match fs.list("files_tmp/") {
+  Ok(entries) => map(entries, (entry: fs.Entry) => "{} {}".format(entry.name, entry.kind)),
+  Failed(message) => [message],
+});
+// => ["a fs.EntryKind.Directory","b fs.EntryKind.File","é fs.EntryKind.File"]
+print(match fs.remove(directory) {
+  Ok => "removed",
+  Failed(_) => "it still has files",
+});
+// => it still has files
+print(fs.createDirectory("files_tmp/b"));
+// => {"Failed":{"message":"Can't create files_tmp/b: File exists"}}
+
+for name in ["a", "b", "é"] {
+  fs.remove("files_tmp/" + name);
+}
+print(fs.remove(directory)); // => fs.Result.Ok
+
+// Failures
+print(fs.read(path));
+// => {"Failed":{"message":"Can't read files.tmp: No such file or directory"}}
+print(fs.remove(path));
+// => {"Failed":{"message":"Can't remove files.tmp: No such file or directory"}}
+print(fs.write("missing/a", ""));
+// => {"Failed":{"message":"Can't write missing/a: No such file or directory"}}
+print(fs.createDirectory("missing/a"));
+// => {"Failed":{"message":"Can't create missing/a: No such file or directory"}}
+print(fs.list(""));
+// => {"Failed":{"message":"Can't list : No such file or directory"}}
+print(fs.read("../fail/encoding.jz"));
+// => {"Failed":{"message":"Can't read ../fail/encoding.jz: It isn't UTF-8 text"}}
+
+// The message is different on every system
+print(fs.exists("modules")); // => false
+print(match fs.read("modules") { Ok(_) => "read", Failed(_) => "failed" }); // => failed
