@@ -57,6 +57,7 @@ typedef struct jz_struct_decl
 typedef struct jz_enum_decl
 {
   jz_enum_info* info;
+  size_t index; /* In the program */
   const jz_type* type;
   const jz_module* module;
   const jz_ast_node* node;
@@ -4281,6 +4282,7 @@ jz_check_declare_enum(jz_checker* checker, const jz_ast_node* node)
   decl->info = info;
   decl->type =
     jz_check_require(checker, jz_type_enum(checker->types_table, info));
+  decl->index = checker->program->enum_count++;
   decl->module = checker->module;
   decl->node = node;
   decl->constructors = jz_check_new(checker, jz_hir_function*, count);
@@ -5207,8 +5209,11 @@ jz_check_program(jz_checker* checker,
     checker->module = struct_decl->module;
     jz_check_fields(checker, struct_decl);
   }
+  program->enums =
+    jz_check_new_static(checker, const jz_enum_info*, program->enum_count);
   jz_enum_decl* enum_decl = checker->enums;
   for (; enum_decl; enum_decl = enum_decl->next) {
+    program->enums[enum_decl->index] = enum_decl->info;
     checker->module = enum_decl->module;
     jz_check_enum_values(checker, enum_decl);
   }

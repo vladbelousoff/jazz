@@ -165,13 +165,36 @@ functions, because that ends the process.
 | `string` | `std::string` or `std::string_view`, and `const char*` for results |
 | `?T` | `std::optional<T>` |
 | `[T]` | `std::vector<T>` |
-| `struct` | Your type, with [`jz::as_struct`](#structs) |
+| `[K: V]` | `std::unordered_map<K, V>` |
+| `struct` | Your type, or a `std::shared_ptr` to it, with [`jz::as_struct`](#structs) |
 | `enum` | A C++ `enum` or a `std::variant`, with [`jz::as_enum`](#enums) |
 | `external struct` | Your type, with [`jz::as_handle`](#handles) |
 | Anything | [`jz::value`](#values-of-any-type) |
 
-If you take a `std::string_view`, it is only valid until your function returns. To support a
-type that isn't listed here, specialize `jz::converter<T>`.
+If you take a `std::string_view`, it is only valid until your function returns.
+
+If your function returns something big that your program keeps, return a `const&`. Then it is
+converted directly, without copying it first. A lambda needs `-> const auto&` for that.
+
+Dictionaries remember the order of their keys, but a `std::unordered_map` doesn't. A script
+that loops over a dictionary from your program can get the entries in any order.
+
+To support a type that isn't listed here, specialize `jz::converter<T>` with functions of
+[the C API](#values):
+
+```cpp
+template <>
+struct jz::converter<celsius> {
+  static bool load(jz_value from, celsius& out) { return jz_get_float(from, &out.degrees); }
+
+  static bool save(jz_vm*, const celsius& from, jz_value* out) {
+    *out = jz_float(from.degrees);
+    return true;
+  }
+};
+```
+
+You can leave out the direction that you don't need.
 
 ### Structs
 
@@ -203,6 +226,25 @@ struct Vec2 impl { external scaled(factor: float) -> Vec2; }
 
 If your functions return a struct, list all of its fields. The defaults in the script don't
 apply to structs that come from your program.
+
+You can also take and return a `std::shared_ptr` to the struct, where `nullptr` is `null`.
+It is still copied, so the script doesn't see it when you change the original later. To
+share one object, use a [handle](#handles).
+
+With a `std::shared_ptr`, a struct can have a field of its own type, like in a list or a
+tree. The pointers must not form a cycle, because copying it would never end.
+
+```cpp
+struct node { int32_t number; std::shared_ptr<node> next; };
+
+template <>
+inline constexpr auto jz::type_of<node> = jz::as_struct(
+  "Node", jz::field("number", &node::number), jz::field("next", &node::next));
+```
+
+```
+struct Node { number: int, next: ?Node }
+```
 
 ### Enums
 
@@ -259,12 +301,20 @@ struct Texture impl { external width() -> int; }
 external loadTexture(path: string) -> Texture;
 ```
 
-Who owns the object depends on what you return. With a `std::unique_ptr<T>`, the script owns
-it, and it is deleted after its last use. With a plain `T*`, your program owns it and has to
-keep it alive.
+Who owns the object depends on what you return:
+
+| Return type | Owner |
+| --- | --- |
+| `std::unique_ptr<T>` | The script. The object is deleted after its last use |
+| `std::shared_ptr<T>` | Both. The object lives until neither the script nor your program uses it |
+| `T*` | Your program, which has to keep the object alive |
 
 To use a handle in a function, take a `T&`. For a `?T`, take a `T*`, which is `nullptr` when
 the script passes `null`.
+
+If you want to keep the object after your function returns, take a `std::shared_ptr<T>`. It
+is also `nullptr` for `null`. This only works for objects that you returned as a
+`std::shared_ptr<T>`, and stops the script for others.
 
 Give every handle type its own name. The name is the only thing that is checked before the
 pointer is cast, so two types with the same name would be mixed up.
@@ -432,9 +482,10 @@ Every `name`, `member` and `field` in this table is an [id](#names-are-ids), lik
 | `float` | `jz_float(value)` | `jz_get_float(value, &out)` |
 | `string` | `jz_new_string(text, length, &out)` | `jz_get_string(value, &text, &length)` |
 | `[T]` | `jz_new_array(&out)`<br>`jz_array_push(&array, value)` | `jz_get_length(array, &out)`<br>`jz_get_item(array, index, &out)` |
+| `[K: V]` | `jz_new_dict(&out)`<br>`jz_dict_put(&dict, key, value)` | `jz_get_entry_count(dict, &out)`<br>`jz_get_entry(dict, index, &key, &value)` |
 | `struct` | `jz_new_struct(vm, name, &out)`<br>`jz_set_field(&target, field, value)` | `jz_get_field(value, field, &out)` |
 | `enum` | `jz_new_enum(vm, name, member, &out)`<br>`jz_set_field(&target, value_name, value)` | `jz_get_enum(value, name, &member)`<br>`jz_get_field(value, value_name, &out)` |
-| `external struct` | `jz_new_handle(vm, name, pointer, release, &out)` | `jz_get_handle(value, name, &out)` |
+| `external struct` | `jz_new_handle(vm, name, pointer, release, &out)`<br>`jz_new_shared_handle(vm, name, pointer, owner, release, &out)` | `jz_get_handle(value, name, &out)`<br>`jz_get_handle_owner(value, name, &out)` |
 
 Nothing is converted when you read a value. `jz_get_float` fails for an `int`, for example.
 
@@ -445,7 +496,11 @@ Strings are UTF-8, and their length is in bytes. The text you read ends with a n
 character, so you can pass `NULL` for the length if you don't need it. The text you get from
 `jz_get_member_name` is valid until the script ends.
 
-You can't read dictionaries or functions. All you can do is retain, store and return them.
+The keys of a dictionary must all have the same type, which is `int`, `bool`, `string` or an
+enum without values. `jz_dict_put` fails for others. The entries stay in the order in which
+their keys were added.
+
+You can't read functions. All you can do is retain, store and return them.
 
 ### Handles in C
 
@@ -501,6 +556,11 @@ The release function, which is `free` here, runs once, when nothing uses the han
 Pass `NULL` if your program keeps the object. If `jz_new_handle` fails, the release function
 doesn't run, so you have to clean up yourself.
 
+If the object counts its references, use `jz_new_shared_handle`. It takes a second pointer,
+the owner, which stands for the reference of the script. The release function gets the owner
+instead of the object, and `jz_get_handle_owner` returns it. The C++ API uses this for
+`std::shared_ptr`.
+
 ### Ownership
 
 Values are reference-counted. `jz_retain(value)` adds a reference and returns the value, and
@@ -508,11 +568,11 @@ Values are reference-counted. `jz_retain(value)` adds a reference and returns th
 
 You own what you create with `jz_new_...`, so you have to release it, store it or return it.
 
-`jz_array_push` and `jz_set_field` take over the value you pass to them. You don't have to
-release it afterwards, even if the call fails.
+`jz_array_push`, `jz_dict_put` and `jz_set_field` take over what you pass to them, including
+the key. You don't have to release it afterwards, even if the call fails.
 
 What you get from `args` or `jz_get_...` belongs to someone else. Retain it before you store
 or return it.
 
-If you change an array, struct or enum that has other references, it is copied first, so
-nobody else sees the change.
+If you change an array, dictionary, struct or enum that has other references, it is copied
+first, so nobody else sees the change.

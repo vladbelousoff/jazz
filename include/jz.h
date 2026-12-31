@@ -172,6 +172,9 @@ jz_new_string(const char* text, size_t length, jz_value* out);
 bool
 jz_new_array(jz_value* out);
 
+bool
+jz_new_dict(jz_value* out);
+
 /* The host must set every field, defaults do not apply */
 bool
 jz_new_struct(jz_vm* vm, jz_id name, jz_value* out);
@@ -187,9 +190,29 @@ jz_new_handle(jz_vm* vm,
               void (*release)(void* pointer),
               jz_value* out);
 
+/*
+ * For an object with several owners. The owner is what keeps the object alive
+ * for the script, like a counted reference, and is released instead of the
+ * pointer. It can't be NULL.
+ */
+bool
+jz_new_shared_handle(jz_vm* vm,
+                     jz_id name,
+                     void* pointer,
+                     void* owner,
+                     void (*release)(void* owner),
+                     jz_value* out);
+
 /* These take over the value, even when they fail */
 bool
 jz_array_push(jz_value* array, jz_value value);
+
+/*
+ * Replaces the value when the key exists. Takes over the key too, which must be
+ * an int, a bool, a string or a member of an enum, like all others in there.
+ */
+bool
+jz_dict_put(jz_value* dict, jz_value key, jz_value value);
 
 /* For the fields of a struct, and the values of a member of an enum */
 bool
@@ -214,6 +237,10 @@ jz_get_string(jz_value value, const char** text, size_t* length);
 bool
 jz_get_handle(jz_value value, jz_id name, void** out);
 
+/* Only for a handle that was made with jz_new_shared_handle */
+bool
+jz_get_handle_owner(jz_value value, jz_id name, void** out);
+
 bool
 jz_get_enum(jz_value value, jz_id name, jz_id* member);
 
@@ -230,6 +257,13 @@ jz_get_length(jz_value array, size_t* out);
 
 bool
 jz_get_item(jz_value array, size_t index, jz_value* out);
+
+bool
+jz_get_entry_count(jz_value dict, size_t* out);
+
+/* The entries are in the order in which their keys were added */
+bool
+jz_get_entry(jz_value dict, size_t index, jz_value* key, jz_value* value);
 
 jz_value
 jz_retain(jz_value value);

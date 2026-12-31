@@ -114,6 +114,85 @@ TEST_CASE_FIXTURE(machine, "a released handle is noticed")
   CHECK(exec("external struct Texture; external load(); load();"));
 }
 
+TEST_CASE_FIXTURE(machine, "the owner of a shared handle is released")
+{
+  int releases = 0;
+  auto load = [](jz_vm* vm, const jz_value*, size_t, jz_value* out, void* user) {
+    const jz_id texture = jz_id_of("Texture");
+    auto release = [](void* owner) { ++*static_cast<int*>(owner); };
+    void* found;
+    CHECK_FALSE(jz_new_shared_handle(vm, texture, vm, nullptr, release, out));
+    REQUIRE(jz_new_handle(vm, texture, vm, nullptr, out));
+    CHECK_FALSE(jz_get_handle_owner(*out, texture, &found));
+    jz_release(*out);
+
+    REQUIRE(jz_new_shared_handle(vm, texture, vm, user, release, out));
+    CHECK(jz_get_handle(*out, texture, &found));
+    CHECK(found == vm);
+    CHECK(jz_get_handle_owner(*out, texture, &found));
+    CHECK(found == user);
+    CHECK_FALSE(jz_get_handle_owner(*out, jz_id_of("Sound"), &found));
+    return true;
+  };
+  jz_vm_register(vm, "load", load, &releases);
+
+  CHECK(exec(R"(
+    external struct Texture;
+    external load() -> Texture;
+    expect(load() == load());
+  )"));
+  CHECK(releases == 2);
+}
+
+TEST_CASE("dictionaries are made and read")
+{
+  auto string = [](const char* text) {
+    jz_value out;
+    REQUIRE(jz_new_string(text, std::strlen(text), &out));
+    return out;
+  };
+  jz_value dict, key, value;
+  size_t count;
+  REQUIRE(jz_new_dict(&dict));
+  CHECK_FALSE(jz_get_entry(dict, 0, &key, &value));
+  CHECK(jz_dict_put(&dict, string("b"), jz_int(1)));
+  CHECK(jz_dict_put(&dict, string("a"), string("old")));
+
+  /* A shared one is copied, and a key keeps its place */
+  jz_value old = jz_retain(dict);
+  CHECK(jz_dict_put(&dict, string("b"), jz_int(2)));
+  int32_t number;
+  const char* text;
+  CHECK(jz_get_entry_count(dict, &count));
+  CHECK(count == 2);
+  REQUIRE(jz_get_entry(dict, 0, &key, &value));
+  CHECK(jz_get_string(key, &text, nullptr));
+  CHECK(std::string(text) == "b");
+  CHECK(jz_get_int(value, &number));
+  CHECK(number == 2);
+  REQUIRE(jz_get_entry(old, 0, &key, &value));
+  CHECK(jz_get_int(value, &number));
+  CHECK(number == 1);
+  CHECK_FALSE(jz_get_entry(dict, 2, &key, &value));
+  jz_release(old);
+
+  /* Keys of another type, which also must not leak the value */
+  CHECK_FALSE(jz_dict_put(&dict, jz_int(1), string("value")));
+  jz_release(dict);
+  REQUIRE(jz_new_dict(&dict));
+  CHECK_FALSE(jz_dict_put(&dict, jz_null(), string("value")));
+  CHECK_FALSE(jz_dict_put(&dict, jz_float(1), string("value")));
+  jz_release(dict);
+
+  /* Arrays and dictionaries are not the same */
+  jz_value array;
+  REQUIRE(jz_new_array(&array));
+  CHECK_FALSE(jz_dict_put(&array, string("a"), string("value")));
+  CHECK_FALSE(jz_get_entry_count(array, &count));
+  CHECK_FALSE(jz_get_entry(array, 0, &key, &value));
+  jz_release(array);
+}
+
 TEST_CASE_FIXTURE(machine, "changing a shared enum makes a copy")
 {
   auto change = [](jz_vm*, const jz_value* args, size_t, jz_value* out, void*) {

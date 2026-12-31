@@ -113,6 +113,7 @@ typedef struct
 {
   jz_instance base;
   void* pointer;
+  void* owner; /* What `release` gets instead of the pointer, or NULL */
   void (*release)(void* pointer);
 } jz_external_object;
 
@@ -396,6 +397,7 @@ jz_struct_make_unique(jz_value* value);
 bool
 jz_external_new(const jz_struct_info* info,
                 void* pointer,
+                void* owner,
                 void (*release)(void* pointer),
                 jz_value* out);
 

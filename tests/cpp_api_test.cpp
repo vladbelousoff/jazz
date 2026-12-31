@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -44,6 +45,29 @@ public:
 
 private:
   std::string path_;
+};
+
+/* Can contain itself, which is `?Node` in a script */
+struct node
+{
+  int32_t number;
+  std::shared_ptr<node> next;
+};
+
+/* Can't be copied, so a reference to it must be enough */
+struct track
+{
+  explicit track(std::string track_title) : title(std::move(track_title)) {}
+
+  track(track&&) = default;
+
+  std::string title;
+};
+
+/* Has a converter of its own */
+struct celsius
+{
+  float degrees;
 };
 
 struct sound
@@ -89,6 +113,28 @@ inline constexpr auto jz::type_of<player> = jz::as_struct(
   jz::field("scores", &player::scores), jz::field("target", &player::target));
 
 template <>
+inline constexpr auto jz::type_of<node> = jz::as_struct(
+  "Node", jz::field("number", &node::number), jz::field("next", &node::next));
+
+template <>
+inline constexpr auto jz::type_of<track> =
+  jz::as_struct("Track", jz::field("title", &track::title));
+
+template <>
+struct jz::converter<celsius>
+{
+  static bool
+  load(jz_value from, celsius& out) { return jz_get_float(from, &out.degrees); }
+
+  static bool
+  save(jz_vm*, const celsius& from, jz_value* out)
+  {
+    *out = jz_float(from.degrees);
+    return true;
+  }
+};
+
+template <>
 inline constexpr auto jz::type_of<texture> = jz::as_handle("Texture");
 
 template <>
@@ -113,6 +159,14 @@ static_assert(jz::readable<std::vector<std::optional<event>>>);
 static_assert(!jz::readable<std::variant<int32_t>>);
 static_assert(jz::readable<const texture*> && !jz::writable<const texture*>);
 static_assert(!jz::readable<texture> && !jz::readable<std::unique_ptr<texture>>);
+static_assert(jz::readable<std::shared_ptr<const texture>>
+              && !jz::writable<std::shared_ptr<const texture>>);
+static_assert(jz::writable<std::shared_ptr<const vec2>>);
+static_assert(jz::writable<std::vector<std::unique_ptr<texture>>>
+              && !jz::writable<const std::vector<std::unique_ptr<texture>>&>);
+static_assert(jz::writable<const std::vector<track>&> && !jz::readable<track>);
+static_assert(!jz::readable<std::shared_ptr<int32_t>>);
+static_assert(jz::readable<std::unordered_map<state, std::vector<vec2>>>);
 static_assert(!jz::readable<char>);
 static_assert(jz::id("Hit") == std::string_view("Hits").substr(0, 3));
 
@@ -245,6 +299,113 @@ TEST_CASE_FIXTURE(machine, "optionals and vectors are converted")
   )"));
 }
 
+TEST_CASE_FIXTURE(machine, "dictionaries are converted")
+{
+  using ages = std::unordered_map<std::string, int32_t>;
+  ages seen;
+  vm.bind("older", [&](const ages& people) {
+    seen = people;
+    ages result = people;
+    for (auto& [name, age] : result) {
+      ++age;
+    }
+    return result;
+  });
+  vm.bind("count", [](std::unordered_map<std::string_view, jz::value> any) {
+    return any.size();
+  });
+  vm.bind("flip", [](std::unordered_map<bool, state> states) {
+    std::unordered_map<state, bool> result;
+    for (auto [key, item] : states) {
+      result[item] = key;
+    }
+    return result;
+  });
+  vm.bind("nested", [](std::unordered_map<int32_t, std::vector<ages>> all) { return all; });
+
+  CHECK(exec(R"(
+    enum State { Idle, Running }
+    external older(people: [string: int]) -> [string: int];
+    external count<T>(items: [string: T]) -> int;
+    external flip(states: [bool: State]) -> [State: bool];
+    external nested(groups: [int: [[string: int]]]) -> [int: [[string: int]]];
+    let people = ["Ada": 36, "Bob": 20];
+    expect(older(people) == ["Bob": 21, "Ada": 37]);
+    expect(people == ["Ada": 36, "Bob": 20]);
+    expect(count(["a": 1.5, "b": 2.5]) == 2);
+    expect(count<int>([:]) == 0);
+    expect(flip([true: State.Idle, false: State.Running])
+           == [State.Idle: true, State.Running: false]);
+    expect(nested([1: [["a": 1], [:]], 2: []]) == [1: [["a": 1], [:]], 2: []]);
+  )"));
+  CHECK(seen == ages{{"Ada", 36}, {"Bob", 20}});
+
+  CHECK(exec(R"(
+    external older(people: [string: int]) -> [string: int];
+    expect(older([:]) == [:]);
+  )"));
+  CHECK(seen.empty());
+}
+
+TEST_CASE_FIXTURE(machine, "a dictionary that doesn't fit is reported")
+{
+  vm.bind("read", [](std::unordered_map<uint8_t, int32_t>) {});
+  vm.bind("readItems", [](std::vector<int32_t>) {});
+  CHECK(exec("external read(items: [int: int]); read([255: 1]);"));
+  CHECK_FALSE(exec("external read(items: [int: int]); read([256: 1]);"));
+  CHECK_FALSE(exec("external read(items: [string: int]); read([\"a\": 1]);"));
+  CHECK_FALSE(exec("external read(items: [int]); read([]);"));
+  CHECK_FALSE(exec("external readItems(items: [int: int]); readItems([:]);"));
+
+  vm.bind("badKey", [] { return std::unordered_map<float, int32_t>{{1.0f, 1}}; });
+  vm.bind("badItem", [] {
+    return std::unordered_map<std::string, int64_t>{{"a", int64_t(1) << 40}};
+  });
+  CHECK_FALSE(exec("external badKey() -> [int: int]; badKey();"));
+  CHECK_FALSE(exec("external badItem() -> [string: int]; badItem();"));
+}
+
+TEST_CASE_FIXTURE(machine, "references are converted without a copy")
+{
+  std::vector<track> tracks;
+  tracks.emplace_back("One");
+  tracks.emplace_back("Two");
+  std::vector<bool> flags = {true, false};
+  jz::result<std::string> title = std::string("a title that is not short");
+  vm.bind("tracks", [&]() -> const std::vector<track>& { return tracks; });
+  vm.bind("first", [&]() -> track& { return tracks[0]; });
+  vm.bind("flags", [&]() -> std::vector<bool>& { return flags; });
+  vm.bind("title", [&]() -> jz::result<std::string>& { return title; });
+
+  CHECK(exec(R"(
+    struct Track { title: string }
+    external tracks() -> [Track];
+    external first() -> Track;
+    external flags() -> [bool];
+    external title() -> string;
+    expect(tracks() == [Track { title: "One" }, Track { title: "Two" }]);
+    expect(first().title == "One");
+    expect(flags() == [true, false]);
+    expect(title() == title());
+  )"));
+  CHECK(tracks[0].title == "One");
+  CHECK(*title == "a title that is not short");
+}
+
+TEST_CASE_FIXTURE(machine, "a type can have a converter of its own")
+{
+  vm.bind("warmer", [](std::vector<celsius> all) {
+    for (celsius& one : all) {
+      one.degrees += 1;
+    }
+    return all;
+  });
+  CHECK(exec(R"(
+    external warmer(degrees: [float]) -> [float];
+    expect(warmer([1.0, 2.0]) == [2.0, 3.0]);
+  )"));
+}
+
 TEST_CASE_FIXTURE(machine, "a value can have any type")
 {
   jz::value value;
@@ -317,6 +478,60 @@ TEST_CASE_FIXTURE(machine, "structs are converted")
       name: "Ada", position: Vec2 { x: 2.0, y: 3.0 }, scores: [7, 8], target: null
     });
     expect(ada.position.x == 1.0);
+  )"));
+}
+
+TEST_CASE_FIXTURE(machine, "structs can be behind a shared_ptr")
+{
+  auto origin = std::make_shared<vec2>(vec2{1, 2});
+  std::shared_ptr<const vec2> kept;
+  vm.bind("origin", [&] { return origin; });
+  vm.bind("readOnly", [&]() -> std::shared_ptr<const vec2> { return origin; });
+  vm.bind("keep", [&](std::shared_ptr<const vec2> any) { kept = std::move(any); });
+
+  const std::string script = R"(
+    struct Vec2 { x: float, y: float }
+    external origin() -> Vec2;
+    external readOnly() -> ?Vec2;
+    external keep(point: ?Vec2);
+  )";
+  CHECK(exec(script + R"(
+    expect(origin() == Vec2 { x: 1.0, y: 2.0 });
+    expect(readOnly() == origin());
+    keep(Vec2 { ..origin(), x: 5.0 });
+  )"));
+
+  /* The script got copies, and what the host keeps outlives the script */
+  CHECK(origin.use_count() == 1);
+  CHECK(origin->x == 1);
+  CHECK((kept && kept->x == 5));
+
+  origin = nullptr;
+  CHECK(exec(script + "expect(readOnly() == null); keep(null);"));
+  CHECK_FALSE(kept);
+  CHECK_FALSE(exec(script + "origin();"));
+}
+
+TEST_CASE_FIXTURE(machine, "a struct can contain itself")
+{
+  vm.bind("push", [](std::shared_ptr<node> list, int32_t number) {
+    return node{number, std::move(list)};
+  });
+  vm.bind("sum", [](const node& list) {
+    int32_t sum = list.number;
+    for (auto next = list.next; next; next = next->next) {
+      sum += next->number;
+    }
+    return sum;
+  });
+
+  CHECK(exec(R"(
+    struct Node { number: int, next: ?Node }
+    external push(list: ?Node, number: int) -> Node;
+    external sum(list: Node) -> int;
+    let list = push(push(null, 1), 2);
+    expect(list == Node { number: 2, next: Node { number: 1, next: null } });
+    expect(sum(push(list, 3)) == 6);
   )"));
 }
 
@@ -433,8 +648,75 @@ TEST_CASE_FIXTURE(machine, "a script owns the handles that it gets as unique_ptr
   )"));
   CHECK(texture::live == 0);
 
+  /* Also inside of other types */
+  vm.bind("loadAll", [] {
+    std::unordered_map<std::string, std::vector<std::unique_ptr<texture>>> all;
+    all["images"].push_back(std::make_unique<texture>("a.png"));
+    all["images"].push_back(std::make_unique<texture>("b.png"));
+    return all;
+  });
+  CHECK(exec(R"(
+    external struct Texture;
+    struct Texture impl { external path() -> string; }
+    external loadAll() -> [string: [Texture]];
+    expect(loadAll()["images"] != null);
+  )"));
+  CHECK(texture::live == 0);
+
   /* Nothing leaks when the script can't take it */
   CHECK_FALSE(exec(R"(external load(path: string) -> int; load("a.png");)"));
+  CHECK(texture::live == 0);
+}
+
+TEST_CASE_FIXTURE(machine, "a script shares the handles that it gets as shared_ptr")
+{
+  std::shared_ptr<texture> cached = std::make_shared<texture>("a.png");
+  std::shared_ptr<const texture> kept;
+  vm.bind("load", [&] { return cached; });
+  vm.bind("create", [] { return std::make_shared<texture>("b.png"); });
+  vm.bind("unique", [] { return std::make_unique<texture>("c.png"); });
+  vm.bind("none", [] { return std::shared_ptr<texture>(); });
+  vm.bind("same", [](std::shared_ptr<texture> image) { return image; });
+  vm.bind("keep", [&](const std::shared_ptr<const texture>& image) { kept = image; });
+  vm.bind("owners", [](const std::shared_ptr<texture>& image) { return image.use_count(); });
+  vm.bind("Texture.path", &texture::path);
+
+  const std::string script = R"(
+    external struct Texture;
+    struct Texture impl { external path() -> string; }
+    external load() -> Texture;
+    external create() -> Texture;
+    external unique() -> Texture;
+    external none() -> ?Texture;
+    external same(image: ?Texture) -> ?Texture;
+    external keep(image: ?Texture);
+    external owners(image: Texture) -> int;
+  )";
+  CHECK(exec(script + R"(
+    let image = load();
+    expect(image.path() == "a.png");
+    expect(same(image) == image && load() == image);
+    expect(none() == null && same(null) == null);
+    expect(owners(image) == 3); // The host, the script and the argument
+    keep(create());
+  )"));
+  CHECK(cached.use_count() == 1);
+
+  /* The host still has it after the script ends */
+  CHECK((kept && kept->path() == "b.png"));
+  CHECK(kept.use_count() == 1);
+  CHECK(exec(script + "keep(null);"));
+  CHECK_FALSE(kept);
+
+  /* There is nothing to share when the script is the only owner */
+  CHECK(exec(script + "unique();"));
+  CHECK_FALSE(exec(script + "keep(unique());"));
+
+  /* Nothing leaks when the script can't take it */
+  CHECK_FALSE(exec("external load() -> int; load();"));
+  CHECK_FALSE(exec("external struct Texture; external load() -> int; load();"));
+  CHECK(cached.use_count() == 1);
+  cached = nullptr;
   CHECK(texture::live == 0);
 }
 

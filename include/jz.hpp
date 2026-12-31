@@ -28,6 +28,7 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -113,17 +114,20 @@ public:
           && (!std::same_as<std::remove_cvref_t<U>, result>)
   result(U&& value) : value_(std::in_place, std::forward<U>(value)) {}
 
-  result(jz::error error) : message_(error.message()) {}
+  result(const jz::error& error) : message_(error.message()) {}
 
   explicit
   operator bool() const { return value_.has_value(); }
 
   /* Only when there is a value */
   T&
-  operator*() { return *value_; }
+  operator*() & { return *value_; }
 
   const T&
-  operator*() const { return *value_; }
+  operator*() const& { return *value_; }
+
+  T&&
+  operator*() && { return *std::move(value_); }
 
   /* Empty when there is a value */
   const std::string&
@@ -140,7 +144,7 @@ class result<void>
 public:
   result() = default;
 
-  result(jz::error error) : ok_(false), message_(error.message()) {}
+  result(const jz::error& error) : ok_(false), message_(error.message()) {}
 
   explicit
   operator bool() const { return ok_; }
@@ -276,12 +280,13 @@ as_enum(const char* name, Members... members)
 /*
  * Converts values of one type, and can be specialized for others:
  *
- *   static bool read(jz_value from, T& out);
- *   static bool write(jz_vm* vm, T&& from, jz_value* out);
+ *   static bool load(jz_value from, T& out);
+ *   static bool save(jz_vm* vm, const T& from, jz_value* out);
  *
- * `read` borrows the value, and `write` creates one that `out` owns. Both only
- * set `out` when they succeed, and `write` can explain a failure with
- * jz_vm_error. Either can be left out.
+ * `load` borrows the value, and can leave anything in `out` when it fails.
+ * `save` creates a value that `out` owns, and only sets it when it succeeds.
+ * It can explain a failure with jz_vm_error, and take a T&& when T can't be
+ * copied. Either can be left out.
  */
 template <class T>
 struct converter;
@@ -289,12 +294,15 @@ struct converter;
 template <class T>
 concept readable = std::default_initializable<T>
                 && requires(jz_value from, T& out) {
-                     { converter<T>::read(from, out) } -> std::same_as<bool>;
+                     { converter<T>::load(from, out) } -> std::same_as<bool>;
                    };
 
+/* A `const T&` needs a copy, which a std::unique_ptr doesn't have */
 template <class T>
 concept writable = requires(jz_vm* vm, T&& from, jz_value* out) {
-  { converter<T>::write(vm, std::move(from), out) } -> std::same_as<bool>;
+  {
+    converter<std::remove_cvref_t<T>>::save(vm, std::forward<T>(from), out)
+  } -> std::same_as<bool>;
 };
 
 /*
@@ -402,8 +410,8 @@ private:
   static std::optional<T>
   read(jz_value from)
   {
-    std::optional<T> out(std::in_place);
-    if (!converter<T>::read(from, *out)) {
+    std::optional<T> out;
+    if (!converter<T>::load(from, out.emplace())) {
       out.reset();
     }
     return out;
@@ -432,20 +440,26 @@ template <class T>
 concept handle =
   std::same_as<const handle_info, decltype(type_of<std::remove_cv_t<T>>)>;
 
+/* How to pass on a T inside of From, which is moved when From is a temporary */
+template <class From, class T>
+using part_of = std::conditional_t<std::is_lvalue_reference_v<From>
+                                     || std::is_const_v<From>,
+                                   const T&, T&&>;
+
 } // namespace detail
 
 template <>
 struct converter<value>
 {
   static bool
-  read(jz_value from, value& out)
+  load(jz_value from, value& out)
   {
     out = value::retain(from);
     return true;
   }
 
   static bool
-  write(jz_vm*, value&& from, jz_value* out)
+  save(jz_vm*, value from, jz_value* out)
   {
     *out = from.release();
     return true;
@@ -456,10 +470,10 @@ template <>
 struct converter<bool>
 {
   static bool
-  read(jz_value from, bool& out) { return jz_get_bool(from, &out); }
+  load(jz_value from, bool& out) { return jz_get_bool(from, &out); }
 
   static bool
-  write(jz_vm*, bool&& from, jz_value* out)
+  save(jz_vm*, bool from, jz_value* out)
   {
     *out = jz_bool(from);
     return true;
@@ -471,7 +485,7 @@ template <detail::integer T>
 struct converter<T>
 {
   static bool
-  read(jz_value from, T& out)
+  load(jz_value from, T& out)
   {
     int32_t number;
     if (!jz_get_int(from, &number) || !std::in_range<T>(number)) {
@@ -483,7 +497,7 @@ struct converter<T>
   }
 
   static bool
-  write(jz_vm* vm, T&& from, jz_value* out)
+  save(jz_vm* vm, T from, jz_value* out)
   {
     if (!std::in_range<int32_t>(from)) {
       jz_vm_error(vm, "The number %s doesn't fit into an int",
@@ -502,7 +516,7 @@ template <class T>
 struct converter<T>
 {
   static bool
-  read(jz_value from, T& out)
+  load(jz_value from, T& out)
   {
     float number;
     if (!jz_get_float(from, &number)) {
@@ -514,7 +528,7 @@ struct converter<T>
   }
 
   static bool
-  write(jz_vm*, T&& from, jz_value* out)
+  save(jz_vm*, T from, jz_value* out)
   {
     *out = jz_float(static_cast<float>(from));
     return true;
@@ -526,7 +540,7 @@ template <>
 struct converter<std::string_view>
 {
   static bool
-  read(jz_value from, std::string_view& out)
+  load(jz_value from, std::string_view& out)
   {
     const char* text;
     size_t length;
@@ -539,7 +553,7 @@ struct converter<std::string_view>
   }
 
   static bool
-  write(jz_vm*, std::string_view&& from, jz_value* out)
+  save(jz_vm*, std::string_view from, jz_value* out)
   {
     return jz_new_string(from.empty() ? "" : from.data(), from.size(), out);
   }
@@ -549,10 +563,10 @@ template <>
 struct converter<std::string>
 {
   static bool
-  read(jz_value from, std::string& out)
+  load(jz_value from, std::string& out)
   {
     std::string_view text;
-    if (!converter<std::string_view>::read(from, text)) {
+    if (!converter<std::string_view>::load(from, text)) {
       return false;
     }
 
@@ -561,7 +575,7 @@ struct converter<std::string>
   }
 
   static bool
-  write(jz_vm*, std::string&& from, jz_value* out)
+  save(jz_vm*, const std::string& from, jz_value* out)
   {
     return jz_new_string(from.data(), from.size(), out);
   }
@@ -571,14 +585,14 @@ template <>
 struct converter<const char*>
 {
   static bool
-  write(jz_vm* vm, const char*&& from, jz_value* out)
+  save(jz_vm* vm, const char* from, jz_value* out)
   {
     if (!from) {
       *out = jz_null();
       return true;
     }
 
-    return converter<std::string_view>::write(vm, from, out);
+    return converter<std::string_view>::save(vm, from, out);
   }
 };
 
@@ -586,7 +600,7 @@ template <class T>
 struct converter<std::optional<T>>
 {
   static bool
-  read(jz_value from, std::optional<T>& out)
+  load(jz_value from, std::optional<T>& out)
     requires readable<T>
   {
     if (jz_is_null(from)) {
@@ -594,25 +608,21 @@ struct converter<std::optional<T>>
       return true;
     }
 
-    T item{};
-    if (!converter<T>::read(from, item)) {
-      return false;
-    }
-
-    out = std::move(item);
-    return true;
+    return converter<T>::load(from, out.emplace());
   }
 
+  template <class From>
   static bool
-  write(jz_vm* vm, std::optional<T>&& from, jz_value* out)
-    requires writable<T>
+  save(jz_vm* vm, From&& from, jz_value* out)
+    requires writable<detail::part_of<From, T>>
   {
     if (!from) {
       *out = jz_null();
       return true;
     }
 
-    return converter<T>::write(vm, std::move(*from), out);
+    return converter<T>::save(
+      vm, static_cast<detail::part_of<From, T>>(*from), out);
   }
 };
 
@@ -620,7 +630,7 @@ template <class T>
 struct converter<std::vector<T>>
 {
   static bool
-  read(jz_value from, std::vector<T>& out)
+  load(jz_value from, std::vector<T>& out)
     requires readable<T>
   {
     size_t length;
@@ -628,24 +638,23 @@ struct converter<std::vector<T>>
       return false;
     }
 
-    std::vector<T> items;
-    items.reserve(length);
+    out.clear();
+    out.reserve(length);
     for (size_t i = 0; i < length; ++i) {
       jz_value raw;
       T item{};
-      if (!jz_get_item(from, i, &raw) || !converter<T>::read(raw, item)) {
+      if (!jz_get_item(from, i, &raw) || !converter<T>::load(raw, item)) {
         return false;
       }
-      items.push_back(std::move(item));
+      out.push_back(std::move(item));
     }
-
-    out = std::move(items);
     return true;
   }
 
+  template <class From>
   static bool
-  write(jz_vm* vm, std::vector<T>&& from, jz_value* out)
-    requires writable<T>
+  save(jz_vm* vm, From&& from, jz_value* out)
+    requires writable<detail::part_of<From, T>>
   {
     jz_value array;
     if (!jz_new_array(&array)) {
@@ -654,7 +663,8 @@ struct converter<std::vector<T>>
 
     for (auto&& item : from) {
       jz_value raw;
-      if (!converter<T>::write(vm, T(std::move(item)), &raw)
+      if (!converter<T>::save(
+            vm, static_cast<detail::part_of<From, T>>(item), &raw)
           || !jz_array_push(&array, raw)) {
         jz_release(array);
         return false;
@@ -662,6 +672,80 @@ struct converter<std::vector<T>>
     }
 
     *out = array;
+    return true;
+  }
+};
+
+/* The order of the entries is lost, because the map has none */
+template <class K, class V, class... Options>
+struct converter<std::unordered_map<K, V, Options...>>
+{
+  static bool
+  load(jz_value from, std::unordered_map<K, V, Options...>& out)
+    requires readable<K> && readable<V>
+  {
+    size_t count;
+    if (!jz_get_entry_count(from, &count)) {
+      return false;
+    }
+
+    out.clear();
+    out.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+      jz_value raw_key;
+      jz_value raw_item;
+      K key{};
+      V item{};
+      if (!jz_get_entry(from, i, &raw_key, &raw_item)
+          || !converter<K>::load(raw_key, key)
+          || !converter<V>::load(raw_item, item)) {
+        return false;
+      }
+      out.insert_or_assign(std::move(key), std::move(item));
+    }
+    return true;
+  }
+
+  template <class From>
+  static bool
+  save(jz_vm* vm, From&& from, jz_value* out)
+    requires writable<const K&> && writable<detail::part_of<From, V>>
+  {
+    jz_value dict;
+    if (!jz_new_dict(&dict)) {
+      return false;
+    }
+
+    for (auto&& [key, item] : from) {
+      if (!put(vm, dict, key, static_cast<detail::part_of<From, V>>(item))) {
+        jz_release(dict);
+        return false;
+      }
+    }
+
+    *out = dict;
+    return true;
+  }
+
+private:
+  template <class Item>
+  static bool
+  put(jz_vm* vm, jz_value& dict, const K& key, Item&& item)
+  {
+    jz_value raw_key;
+    jz_value raw_item;
+    if (!converter<K>::save(vm, key, &raw_key)) {
+      return false;
+    }
+    if (!converter<V>::save(vm, std::forward<Item>(item), &raw_item)) {
+      jz_release(raw_key);
+      return false;
+    }
+    if (!jz_dict_put(&dict, raw_key, raw_item)) {
+      jz_vm_error(vm, "Can't add a key to the dictionary, it must be int, "
+                      "bool, string or an enum");
+      return false;
+    }
     return true;
   }
 };
@@ -677,24 +761,26 @@ read_fields(jz_value from, T& out, const std::tuple<Fields...>& fields)
     static_assert(readable<type>, "This field can't be read from Jazz");
     jz_value raw;
     return jz_get_field(from, field.name.id, &raw)
-        && converter<type>::read(raw, out.*field.member);
+        && converter<type>::load(raw, out.*field.member);
   };
   return std::apply(
     [&](const auto&... all) { return (read_field(all) && ...); }, fields);
 }
 
 /* Takes over the target, and only sets `out` when it succeeds */
-template <class T, class... Fields>
+template <class From, class... Fields>
 bool
-write_fields(jz_vm* vm, const name& name, T& from,
+write_fields(jz_vm* vm, const name& name, From&& from,
              const std::tuple<Fields...>& fields, jz_value target,
              jz_value* out)
 {
   auto write_field = [&](const auto& field) {
     using type = std::remove_cvref_t<decltype(from.*field.member)>;
-    static_assert(writable<type>, "This field can't be written to Jazz");
+    using part = part_of<From, type>;
+    static_assert(writable<part>, "This field can't be written to Jazz");
     jz_value raw;
-    if (!converter<type>::write(vm, std::move(from.*field.member), &raw)) {
+    if (!converter<type>::save(vm, static_cast<part>(from.*field.member),
+                                &raw)) {
       return false;
     }
     if (!jz_set_field(&target, field.name.id, raw)) {
@@ -731,13 +817,14 @@ template <detail::structure T>
 struct converter<T>
 {
   static bool
-  read(jz_value from, T& out)
+  load(jz_value from, T& out)
   {
     return detail::read_fields(from, out, type_of<T>.fields);
   }
 
+  template <class From>
   static bool
-  write(jz_vm* vm, T&& from, jz_value* out)
+  save(jz_vm* vm, From&& from, jz_value* out)
   {
     const name& name = type_of<T>.name;
     jz_value target;
@@ -747,7 +834,49 @@ struct converter<T>
       return false;
     }
 
-    return detail::write_fields(vm, name, from, type_of<T>.fields, target, out);
+    return detail::write_fields(vm, name, std::forward<From>(from),
+                                type_of<T>.fields, target, out);
+  }
+};
+
+/*
+ * A copy of a struct like any other, but nullptr is null, and a struct can have
+ * a field of its own type. Pointers that form a cycle never end.
+ */
+template <class T>
+  requires detail::structure<std::remove_cv_t<T>>
+struct converter<std::shared_ptr<T>>
+{
+  using type = std::remove_cv_t<T>;
+
+  static bool
+  load(jz_value from, std::shared_ptr<T>& out)
+    requires readable<type>
+  {
+    if (jz_is_null(from)) {
+      out.reset();
+      return true;
+    }
+
+    auto copy = std::make_shared<type>();
+    if (!converter<type>::load(from, *copy)) {
+      return false;
+    }
+
+    out = std::move(copy);
+    return true;
+  }
+
+  static bool
+  save(jz_vm* vm, const std::shared_ptr<T>& from, jz_value* out)
+    requires writable<const type&>
+  {
+    if (!from) {
+      *out = jz_null();
+      return true;
+    }
+
+    return converter<type>::save(vm, std::as_const(*from), out);
   }
 };
 
@@ -756,7 +885,7 @@ template <detail::enumeration T>
 struct converter<T>
 {
   static bool
-  read(jz_value from, T& out)
+  load(jz_value from, T& out)
   {
     jz_id name;
     if (!jz_get_enum(from, type_of<T>.name.id, &name)) {
@@ -776,7 +905,7 @@ struct converter<T>
   }
 
   static bool
-  write(jz_vm* vm, T&& from, jz_value* out)
+  save(jz_vm* vm, T from, jz_value* out)
   {
     const name* name = nullptr;
     auto find_member = [&](const auto& member) {
@@ -805,7 +934,7 @@ struct converter<std::variant<Ts...>>
   using type = std::variant<Ts...>;
 
   static bool
-  read(jz_value from, type& out)
+  load(jz_value from, type& out)
   {
     jz_id name;
     if (!jz_get_enum(from, type_of<type>.name.id, &name)) {
@@ -828,16 +957,18 @@ struct converter<std::variant<Ts...>>
       type_of<type>.members);
   }
 
+  template <class From>
   static bool
-  write(jz_vm* vm, type&& from, jz_value* out)
+  save(jz_vm* vm, From&& from, jz_value* out)
   {
     const name& name = type_of<type>.name;
     auto write_member = [&]<class M>(const M& member) {
+      using part = detail::part_of<From, typename M::type>;
       auto* values = std::get_if<typename M::type>(&from);
       jz_value target;
       return values && detail::new_member(vm, name, member.name, &target)
-          && detail::write_fields(vm, member.name, *values, member.fields,
-                                  target, out);
+          && detail::write_fields(vm, member.name, static_cast<part>(*values),
+                                  member.fields, target, out);
     };
     return std::apply(
       [&]<class... M>(const M&... all) {
@@ -856,6 +987,12 @@ private:
 
 namespace detail {
 
+inline void
+report_missing(jz_vm* vm, const name& name)
+{
+  jz_vm_error(vm, "Can't create `%s`, the script has to declare it", name.text);
+}
+
 inline bool
 write_handle(jz_vm* vm, const name& name, void* pointer,
              void (*release)(void*), jz_value* out)
@@ -866,8 +1003,7 @@ write_handle(jz_vm* vm, const name& name, void* pointer,
   }
 
   if (!jz_new_handle(vm, name.id, pointer, release, out)) {
-    jz_vm_error(vm, "Can't create `%s`, the script has to declare it",
-                name.text);
+    report_missing(vm, name);
     return false;
   }
   return true;
@@ -880,7 +1016,7 @@ template <detail::handle T>
 struct converter<T*>
 {
   static bool
-  read(jz_value from, T*& out)
+  load(jz_value from, T*& out)
   {
     if (jz_is_null(from)) {
       out = nullptr;
@@ -898,7 +1034,7 @@ struct converter<T*>
   }
 
   static bool
-  write(jz_vm* vm, T*&& from, jz_value* out)
+  save(jz_vm* vm, T* from, jz_value* out)
     requires(!std::is_const_v<T>)
   {
     return detail::write_handle(vm, type_of<T>.name, from, nullptr, out);
@@ -911,7 +1047,7 @@ template <detail::handle T>
 struct converter<std::unique_ptr<T>>
 {
   static bool
-  write(jz_vm* vm, std::unique_ptr<T>&& from, jz_value* out)
+  save(jz_vm* vm, std::unique_ptr<T>&& from, jz_value* out)
   {
     auto release = [](void* pointer) { delete static_cast<T*>(pointer); };
     if (!detail::write_handle(vm, type_of<T>.name, from.get(), release, out)) {
@@ -919,6 +1055,61 @@ struct converter<std::unique_ptr<T>>
     }
 
     static_cast<void>(from.release());
+    return true;
+  }
+};
+
+/*
+ * The script and the host own the object together. Only handles that were
+ * written as a std::shared_ptr can be read as one.
+ */
+template <detail::handle T>
+struct converter<std::shared_ptr<T>>
+{
+  using type = std::remove_cv_t<T>;
+
+  static bool
+  load(jz_value from, std::shared_ptr<T>& out)
+  {
+    if (jz_is_null(from)) {
+      out.reset();
+      return true;
+    }
+
+    void* owner;
+    if (!jz_get_handle_owner(from, type_of<type>.name.id, &owner)) {
+      return false;
+    }
+
+    out = *static_cast<std::shared_ptr<type>*>(owner);
+    return true;
+  }
+
+  static bool
+  save(jz_vm* vm, std::shared_ptr<T> from, jz_value* out)
+    requires(!std::is_const_v<T>)
+  {
+    if (!from) {
+      *out = jz_null();
+      return true;
+    }
+
+    void* pointer = from.get();
+    auto release = [](void* owner) {
+      delete static_cast<std::shared_ptr<T>*>(owner);
+    };
+    std::unique_ptr<std::shared_ptr<T>> owner(
+      new (std::nothrow) std::shared_ptr<T>(std::move(from)));
+    if (!owner) {
+      return false;
+    }
+    if (!jz_new_shared_handle(vm, type_of<T>.name.id, pointer, owner.get(),
+                              release, out)) {
+      detail::report_missing(vm, type_of<T>.name);
+      return false;
+    }
+
+    static_cast<void>(owner.release());
     return true;
   }
 };
@@ -998,7 +1189,7 @@ class argument
 
 public:
   bool
-  read(jz_value from) { return converter<type>::read(from, value_); }
+  read(jz_value from) { return converter<type>::load(from, value_); }
 
   P&&
   get() { return static_cast<P&&>(value_); }
@@ -1015,7 +1206,7 @@ public:
   bool
   read(jz_value from)
   {
-    return converter<T*>::read(from, pointer_) && pointer_;
+    return converter<T*>::load(from, pointer_) && pointer_;
   }
 
   T&
@@ -1035,16 +1226,17 @@ template <class T>
 bool
 write_result(jz_vm* vm, T&& from, jz_value* out)
 {
-  if constexpr (!is_result<T>) {
+  using type = std::remove_cvref_t<T>;
+  if constexpr (!is_result<type>) {
     static_assert(writable<T>, "This return type can't be written to Jazz");
-    return converter<T>::write(vm, std::move(from), out);
+    return converter<type>::save(vm, std::forward<T>(from), out);
   } else if (!from) {
     jz_vm_error(vm, "%s", from.message().c_str());
     return false;
-  } else if constexpr (std::same_as<T, result<void>>) {
+  } else if constexpr (std::same_as<type, result<void>>) {
     return true;
   } else {
-    return write_result(vm, std::move(*from), out);
+    return write_result(vm, *std::forward<T>(from), out);
   }
 }
 
@@ -1088,9 +1280,8 @@ private:
       std::invoke(function, std::get<I>(arguments).get()...);
       return true;
     } else {
-      std::remove_cvref_t<R> returned =
-        std::invoke(function, std::get<I>(arguments).get()...);
-      return write_result(vm, std::move(returned), out);
+      return write_result(
+        vm, std::invoke(function, std::get<I>(arguments).get()...), out);
     }
   }
 };
@@ -1131,36 +1322,20 @@ public:
   bool
   bind(const std::string& name, F&& function)
   {
-    using type = std::decay_t<F>;
     if (!raw_) {
       return false;
     }
 
-    closure state(new (std::nothrow) type(std::forward<F>(function)),
-                  [](void* pointer) { delete static_cast<type*>(pointer); });
-    if (!state) {
+    closure state = make_closure(std::forward<F>(function));
+    closure& bound = bindings_.try_emplace(id(name.c_str())).first->second;
+    if (!state
+        || !jz_vm_register(get(), name.c_str(),
+                           detail::external<std::decay_t<F>>::call,
+                           state.get())) {
       return false;
     }
 
-    void* user = state.get();
-    const id bound = name.c_str();
-    for (binding& other : bindings_) {
-      if (other.name == bound) {
-        if (!jz_vm_register(get(), name.c_str(),
-                            detail::external<type>::call, user)) {
-          return false;
-        }
-        other.state = std::move(state);
-        return true;
-      }
-    }
-
-    bindings_.push_back({bound, std::move(state)});
-    if (!jz_vm_register(get(), name.c_str(), detail::external<type>::call,
-                        user)) {
-      bindings_.pop_back();
-      return false;
-    }
+    bound = std::move(state);
     return true;
   }
 
@@ -1174,15 +1349,16 @@ public:
   bool
   set_loader(F&& loader)
   {
-    using type = std::decay_t<F>;
-    closure state(raw_ ? new (std::nothrow) type(std::forward<F>(loader))
-                       : nullptr,
-                  [](void* pointer) { delete static_cast<type*>(pointer); });
+    if (!raw_) {
+      return false;
+    }
+
+    closure state = make_closure(std::forward<F>(loader));
     if (!state) {
       return false;
     }
 
-    jz_vm_set_loader(get(), detail::load<type>, state.get());
+    jz_vm_set_loader(get(), detail::load<std::decay_t<F>>, state.get());
     loader_ = std::move(state);
     return true;
   }
@@ -1213,13 +1389,26 @@ public:
   }
 
 private:
-  using closure = std::unique_ptr<void, void (*)(void*)>;
-
-  struct binding
+  struct closure_deleter
   {
-    id name;
-    closure state;
+    void (*release)(void* pointer);
+
+    void
+    operator()(void* pointer) const { release(pointer); }
   };
+
+  /* Owns a function of any type, which the machine only points to */
+  using closure = std::unique_ptr<void, closure_deleter>;
+
+  template <class F>
+  static closure
+  make_closure(F&& function)
+  {
+    using type = std::decay_t<F>;
+    auto release = [](void* pointer) { delete static_cast<type*>(pointer); };
+    return closure(new (std::nothrow) type(std::forward<F>(function)),
+                   closure_deleter{release});
+  }
 
   struct deleter
   {
@@ -1227,8 +1416,8 @@ private:
     operator()(jz_vm* raw) const { jz_vm_free(raw); }
   };
 
-  std::vector<binding> bindings_;
-  closure loader_{nullptr, [](void*) {}};
+  std::unordered_map<jz_id, closure> bindings_;
+  closure loader_;
   std::unique_ptr<jz_vm, deleter> raw_;
 };
 

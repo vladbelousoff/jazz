@@ -210,6 +210,8 @@ typedef struct
   size_t main;
   const jz_struct_info** structs;
   size_t struct_count;
+  const jz_enum_info** enums;
+  size_t enum_count;
   const char** global_names;
   size_t global_count;
 } jz_program;

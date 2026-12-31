@@ -168,7 +168,8 @@ jz_object_destroy(jz_object* object)
         if (instance->info->external) {
           const jz_external_object* external = (jz_external_object*)object;
           if (external->release) {
-            external->release(external->pointer);
+            external->release(external->owner ? external->owner
+                                              : external->pointer);
           }
           break;
         }
@@ -815,6 +816,7 @@ jz_struct_make_unique(jz_value* value)
 bool
 jz_external_new(const jz_struct_info* info,
                 void* pointer,
+                void* owner,
                 void (*release)(void* pointer),
                 jz_value* out)
 {
@@ -825,6 +827,7 @@ jz_external_new(const jz_struct_info* info,
   }
 
   external->pointer = pointer;
+  external->owner = owner;
   external->release = release;
   return true;
 }

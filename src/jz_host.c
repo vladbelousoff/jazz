@@ -35,6 +35,12 @@ jz_new_array(jz_value* out)
   return jz_array_new(0, out);
 }
 
+bool
+jz_new_dict(jz_value* out)
+{
+  return jz_dict_new(out);
+}
+
 static const jz_struct_info*
 jz_host_find_struct(const jz_vm* vm, jz_id name, bool external)
 {
@@ -60,10 +66,9 @@ static const jz_enum_info*
 jz_host_find_enum(const jz_vm* vm, jz_id name)
 {
   const jz_program* program = jz_vm_program(vm);
-  const jz_type* type = program ? program->types.types : NULL;
-  for (; type; type = type->next) {
-    if (type->kind == JZ_TYPE_ENUM && type->enum_info->name.id == name) {
-      return type->enum_info;
+  for (size_t i = 0; program && i < program->enum_count; ++i) {
+    if (program->enums[i]->name.id == name) {
+      return program->enums[i];
     }
   }
 
@@ -97,15 +102,57 @@ jz_new_handle(jz_vm* vm,
               jz_value* out)
 {
   const jz_struct_info* info = jz_host_find_struct(vm, name, true);
-  return info && jz_external_new(info, pointer, release, out);
+  return info && jz_external_new(info, pointer, NULL, release, out);
+}
+
+bool
+jz_new_shared_handle(jz_vm* vm,
+                     jz_id name,
+                     void* pointer,
+                     void* owner,
+                     void (*release)(void* owner),
+                     jz_value* out)
+{
+  const jz_struct_info* info = jz_host_find_struct(vm, name, true);
+  return info && owner && jz_external_new(info, pointer, owner, release, out);
+}
+
+static bool
+jz_host_is_gone(jz_value value)
+{
+  return value.tag == JZ_TAG_STRUCT && !jz_value_instance(value);
 }
 
 bool
 jz_array_push(jz_value* array, jz_value value)
 {
-  bool is_gone = value.tag == JZ_TAG_STRUCT && !jz_value_instance(value);
-  if (array->tag != JZ_TAG_ARRAY || is_gone
+  if (array->tag != JZ_TAG_ARRAY || jz_host_is_gone(value)
       || !jz_array_append(array, value)) {
+    jz_value_clear(&value);
+    return false;
+  }
+
+  return true;
+}
+
+/* Keys are compared without looking at their tags, so all need the same one */
+static bool
+jz_host_fits_key(const jz_dict_object* dict, jz_value key)
+{
+  if (dict->count > 0) {
+    return key.tag == dict->entries[0].key.tag;
+  }
+
+  return key.tag == JZ_TAG_BOOL || key.tag == JZ_TAG_INT
+      || key.tag == JZ_TAG_ENUM || key.tag == JZ_TAG_STRING;
+}
+
+bool
+jz_dict_put(jz_value* dict, jz_value key, jz_value value)
+{
+  if (dict->tag != JZ_TAG_DICT || !jz_host_fits_key(jz_value_dict(*dict), key)
+      || jz_host_is_gone(value) || !jz_dict_set(dict, key, value)) {
+    jz_value_clear(&key);
     jz_value_clear(&value);
     return false;
   }
@@ -229,20 +276,44 @@ jz_get_string(jz_value value, const char** text, size_t* length)
   return true;
 }
 
-bool
-jz_get_handle(jz_value value, jz_id name, void** out)
+/* Returns NULL when the value is something else */
+static const jz_external_object*
+jz_host_find_handle(jz_value value, jz_id name)
 {
   if (value.tag != JZ_TAG_STRUCT) {
-    return false;
+    return NULL;
   }
 
   const jz_external_object* external = jz_value_external(value);
   if (!external || !external->base.info->external
       || external->base.info->name.id != name) {
+    return NULL;
+  }
+
+  return external;
+}
+
+bool
+jz_get_handle(jz_value value, jz_id name, void** out)
+{
+  const jz_external_object* external = jz_host_find_handle(value, name);
+  if (!external) {
     return false;
   }
 
   *out = external->pointer;
+  return true;
+}
+
+bool
+jz_get_handle_owner(jz_value value, jz_id name, void** out)
+{
+  const jz_external_object* external = jz_host_find_handle(value, name);
+  if (!external || !external->owner) {
+    return false;
+  }
+
+  *out = external->owner;
   return true;
 }
 
@@ -300,6 +371,30 @@ jz_get_item(jz_value array, size_t index, jz_value* out)
   }
 
   *out = jz_value_array(array)->items[index];
+  return true;
+}
+
+bool
+jz_get_entry_count(jz_value dict, size_t* out)
+{
+  if (dict.tag != JZ_TAG_DICT) {
+    return false;
+  }
+
+  *out = jz_value_dict(dict)->count;
+  return true;
+}
+
+bool
+jz_get_entry(jz_value dict, size_t index, jz_value* key, jz_value* value)
+{
+  if (dict.tag != JZ_TAG_DICT || index >= jz_value_dict(dict)->count) {
+    return false;
+  }
+
+  const jz_dict_entry* entry = &jz_value_dict(dict)->entries[index];
+  *key = entry->key;
+  *value = entry->value;
   return true;
 }
 
