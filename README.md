@@ -41,7 +41,8 @@ still uses the old value.
 
 There are no classes. You work with structs, enums, traits, generics and closures. The
 [examples](examples/README.md) go through all of them and are the best place to learn the
-language.
+language. You can run and change them in the
+[playground](https://vladbelousoff.github.io/jazz/), without installing anything.
 
 Jazz itself is written in plain C. It depends only on
 [yyjson](https://github.com/ibireme/yyjson), which CMake downloads for you.
@@ -80,6 +81,24 @@ library has to be imported:
   ([example](examples/arguments.jz)).
 - [`syntax`](lib/syntax.jz) gives you the tokens and the syntax tree of Jazz code, in case
   you want to write your own tools ([example](examples/parsing.jz)).
+
+## The playground
+
+The playground is Jazz compiled to WebAssembly, with an editor around it. Besides the
+output, it shows the syntax tree and the bytecode of your script. Scripts run and stay in
+your browser, and the files they write are gone after each run.
+
+To build it yourself, install [Emscripten](https://emscripten.org/docs/getting_started/downloads.html):
+
+```sh
+emcmake cmake -S . -B build/web
+cmake --build build/web
+```
+
+This makes a single file, `build/web/site/index.html`, which you can open without a server.
+On Windows, `emcmake` also needs [Ninja](https://ninja-build.org) or Make.
+
+Every push to `main` [publishes](.github/workflows/playground.yml) the page on GitHub Pages.
 
 ## Embedding Jazz
 

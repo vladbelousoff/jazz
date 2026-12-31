@@ -76,6 +76,10 @@ add_custom_target(jazz_library COMMAND ${CMAKE_COMMAND} -E copy_directory
 add_dependencies(jazz jazz_library)
 
 if(PROJECT_IS_TOP_LEVEL)
-  enable_testing()
-  add_subdirectory(tests)
+  if(EMSCRIPTEN)
+    add_subdirectory(web)
+  else()
+    enable_testing()
+    add_subdirectory(tests)
+  endif()
 endif()

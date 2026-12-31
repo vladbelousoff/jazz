@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Jazz playground</title>
+<meta name="description" content="Write and run Jazz scripts in the browser">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231f1f23'/%3E%3Cpath fill='%23fff' d='M8 3h3v7a3.5 3.5 0 0 1-7 0h2.6a.9.9 0 0 0 1.4 0z'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: dark;
+  --page: light-dark(#ffffff, #1b1b1f);
+  --bar: light-dark(#f7f7f8, #222227);
+  --line: light-dark(#e3e3e6, #34343b);
+  --control: light-dark(#ffffff, #2b2b31);
+  --control-line: light-dark(#cfcfd4, #45454e);
+  --ink: light-dark(#1f1f23, #dcdce0);
+  --quiet: light-dark(#6b6b74, #9696a0);
+  --accent: light-dark(#0b62c4, #78b0f5);
+  --error: light-dark(#b42318, #f2938c);
+  --error-line: light-dark(#fdeceb, #46282a);
+  --keyword: light-dark(#a3268c, #cf93d6);
+  --type: light-dark(#0b6e75, #6cc5c9);
+  --string: light-dark(#2f6f1f, #a5c98b);
+  --number: light-dark(#9a4d00, #dba671);
+  --call: light-dark(#0b56ab, #8ab8ee);
+  /* The first three have ligatures */
+  --mono: "Cascadia Code", "Fira Code", "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace;
+}
+:root[data-theme=light] { color-scheme: light; }
+* { box-sizing: border-box; min-width: 0; scrollbar-width: thin; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--page);
+  color: var(--ink);
+  font: 14px/20px system-ui, sans-serif;
+}
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+button, select, input {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--control);
+  color: inherit;
+  font: inherit;
+}
+button, select { cursor: pointer; }
+button:hover, select:hover { border-color: var(--quiet); }
+
+header {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+}
+h1 { margin: 0 8px 0 0; font-size: 15px; font-weight: 600; }
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover { text-decoration: underline; }
+#scripts { width: 190px; }
+#args { width: 170px; margin-inline-start: auto; }
+#run { min-width: 64px; background: var(--ink); border-color: var(--ink); color: var(--page); font-weight: 600; }
+#theme { display: grid; place-items: center; padding: 0 7px; }
+
+section { display: flex; flex-direction: column; }
+section + section { border-inline-start: 1px solid var(--line); }
+
+/* The colored text lies exactly under the transparent one of the textarea */
+.editor {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  font: 14px/21px var(--mono);
+  tab-size: 2;
+}
+#lines {
+  flex: none;
+  min-width: 48px;
+  padding-block: 10px;
+  text-align: end;
+  color: var(--quiet);
+  user-select: none;
+}
+#lines div { padding-inline: 8px 12px; }
+#lines .bad { background: var(--error-line); color: var(--error); }
+.text { position: relative; flex: 1; overflow: hidden; }
+.text pre, .text textarea {
+  position: absolute;
+  margin: 0;
+  padding: 10px 16px 10px 4px;
+  border: 0;
+  font: inherit;
+  letter-spacing: 0;
+  white-space: pre;
+}
+.text pre { inset: 0 auto auto 0; pointer-events: none; }
+.text textarea {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: auto;
+  outline: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+}
+.text textarea::selection { background: light-dark(#0b62c430, #78b0f540); }
+.comment { color: var(--quiet); }
+.keyword { color: var(--keyword); }
+.type { color: var(--type); }
+.string { color: var(--string); }
+.number { color: var(--number); }
+.call { color: var(--call); }
+
+.tabs {
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+#views { display: flex; }
+#views button {
+  height: 36px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+#views button:hover { color: var(--ink); }
+#views button[aria-pressed=true] { color: var(--ink); box-shadow: inset 0 -2px var(--ink); }
+#views button:focus-visible { outline-offset: -3px; }
+#status { margin-inline-start: auto; padding-inline-start: 12px; color: var(--quiet); font-size: 13px; text-align: end; }
+#output {
+  flex: 1;
+  margin: 0;
+  padding: 10px 14px;
+  overflow: auto;
+  font: 14px/21px var(--mono);
+  font-variant-ligatures: none; /* Shows exactly what was printed */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#output:focus-visible { outline-offset: -2px; }
+#output .err { color: var(--error); }
+#output button {
+  display: inline;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: start;
+  white-space: inherit;
+}
+#output button:hover { text-decoration: underline; }
+
+@media (max-width: 760px) {
+  body { grid-template: auto minmax(0, 3fr) minmax(0, 2fr) / minmax(0, 1fr); }
+  section + section { border-inline-start: 0; border-top: 1px solid var(--line); }
+  #scripts { flex: 1 0 110px; }
+  #args { flex: 1 0 200px; margin: 0; }
+}
+/* Fingers need larger controls, and iPhones zoom into smaller text */
+@media (pointer: coarse) {
+  button, select, input, #views button { height: 44px; }
+  select, input, .editor { font-size: 16px; }
+}
+</style>
+<script>
+// Up here, so that the page doesn't start in the wrong colors
+try {
+  document.documentElement.dataset.theme = localStorage.getItem("jazz-playground-theme") ?? "dark";
+} catch {
+  // Without storage it stays dark
+}
+</script>
+</head>
+<body>
+<header>
+  <h1><a href="https://github.com/vladbelousoff/jazz" title="Jazz on GitHub">Jazz</a></h1>
+  <select id="scripts" aria-label="Script"></select>
+  <button id="new">New</button>
+  <button id="discard" hidden></button>
+  <input id="args" aria-label="Arguments of the script" placeholder="Arguments" autocomplete="off" spellcheck="false">
+  <button id="run" title="Ctrl+Enter">Run</button>
+  <button id="theme" aria-label="Switch between dark and light" title="Switch between dark and light">
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<section aria-label="Editor">
+  <div class="editor">
+    <div id="lines" aria-hidden="true"></div>
+    <div class="text">
+      <pre id="paint" aria-hidden="true"></pre>
+      <textarea id="code" aria-label="Code. Press Escape and then Tab to leave" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+    </div>
+  </div>
+</section>
+
+<section aria-label="Result">
+  <div class="tabs">
+    <div id="views">
+      <button data-view="run" aria-pressed="true">Output</button>
+      <button data-view="--ast" aria-pressed="false">Syntax tree</button>
+      <button data-view="--bytecode" aria-pressed="false">Bytecode</button>
+    </div>
+    <span id="status" role="status"></span>
+  </div>
+  <pre id="output" tabindex="0" aria-label="Output"></pre>
+</section>
+
+{{files}}
+<script type="text/plain" id="engine">{{engine}}</script>
+<script type="text/plain" id="worker">{{worker}}</script>
+<script>
+{{page}}
+</script>
+</body>
+</html>
