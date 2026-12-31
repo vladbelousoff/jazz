@@ -156,7 +156,7 @@ jz_live_match(jz_liveness* liveness, const jz_match* match)
     } else {
       jz_live_block(liveness, arm->body);
     }
-    size_t value_count = arm->member ? arm->member->value_count : 0;
+    size_t value_count = arm->member ? arm->member->values.count : 0;
     for (size_t j = 0; j < value_count; ++j) {
       if (arm->locals[j]) {
         jz_live_end(liveness, arm->locals[j]);
@@ -389,7 +389,7 @@ bool
 jz_mark_last_uses(const jz_hir_function* function)
 {
   jz_liveness liveness = {.marking = true};
-  for (size_t i = 0; i < function->param_count; ++i) {
+  for (size_t i = 0; i < function->type->function.params.count; ++i) {
     function->params[i].index = liveness.local_count++;
   }
   for (size_t i = 0; i < function->capture_count; ++i) {
@@ -401,7 +401,7 @@ jz_mark_last_uses(const jz_hir_function* function)
     ++match_count;
     for (size_t i = 0; i < match->arm_count; ++i) {
       const jz_match_arm* arm = &match->arms[i];
-      size_t value_count = arm->member ? arm->member->value_count : 0;
+      size_t value_count = arm->member ? arm->member->values.count : 0;
       for (size_t j = 0; j < value_count; ++j) {
         if (arm->locals[j]) {
           arm->locals[j]->index = liveness.local_count++;

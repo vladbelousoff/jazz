@@ -14,6 +14,22 @@ const jz_type jz_type_string = {.kind = JZ_TYPE_STRING};
 const jz_type jz_type_empty_array = {.kind = JZ_TYPE_EMPTY_ARRAY};
 const jz_type jz_type_empty_dict = {.kind = JZ_TYPE_EMPTY_DICT};
 
+bool
+jz_type_list_same(jz_type_list a, jz_type_list b)
+{
+  if (a.count != b.count) {
+    return false;
+  }
+
+  for (size_t i = 0; i < a.count; ++i) {
+    if (a.items[i] != b.items[i]) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 static bool
 jz_type_same(const jz_type* a, const jz_type* b)
 {
@@ -28,16 +44,8 @@ jz_type_same(const jz_type* a, const jz_type* b)
     case JZ_TYPE_DICT:
       return a->dict.key == b->dict.key && a->dict.value == b->dict.value;
     case JZ_TYPE_FUNCTION:
-      if (a->function.result != b->function.result
-          || a->function.param_count != b->function.param_count) {
-        return false;
-      }
-      for (size_t i = 0; i < a->function.param_count; ++i) {
-        if (a->function.params[i] != b->function.params[i]) {
-          return false;
-        }
-      }
-      return true;
+      return a->function.result == b->function.result
+          && jz_type_list_same(a->function.params, b->function.params);
     case JZ_TYPE_STRUCT:
       return a->struct_info == b->struct_info;
     case JZ_TYPE_ENUM:
@@ -62,14 +70,14 @@ jz_type_intern(jz_type_table* table, const jz_type* wanted)
   }
 
   *type = *wanted;
-  if (type->kind == JZ_TYPE_FUNCTION && type->function.param_count > 0) {
-    size_t size = type->function.param_count * sizeof(jz_type*);
+  if (type->kind == JZ_TYPE_FUNCTION && type->function.params.count > 0) {
+    size_t size = type->function.params.count * sizeof(jz_type*);
     const jz_type** params = jz_arena_alloc(table->arena, size);
     if (!params) {
       return NULL;
     }
-    memcpy(params, wanted->function.params, size);
-    type->function.params = params;
+    memcpy(params, wanted->function.params.items, size);
+    type->function.params.items = params;
   }
 
   type->next = table->types;
@@ -116,17 +124,12 @@ jz_type_optional(jz_type_table* table, const jz_type* element)
 
 const jz_type*
 jz_type_function(jz_type_table* table,
-                 const jz_type* const* params,
-                 size_t param_count,
+                 jz_type_list params,
                  const jz_type* result)
 {
   const jz_type wanted = {
     .kind = JZ_TYPE_FUNCTION,
-    .function = {
-      .params = params,
-      .param_count = param_count,
-      .result = result,
-    },
+    .function = {.params = params, .result = result},
   };
   return jz_type_intern(table, &wanted);
 }
@@ -347,11 +350,11 @@ jz_type_write(jz_type_writer* writer, const jz_type* type)
       break;
     case JZ_TYPE_FUNCTION:
       jz_type_put(writer, "(");
-      for (size_t i = 0; i < type->function.param_count; ++i) {
+      for (size_t i = 0; i < type->function.params.count; ++i) {
         if (i > 0) {
           jz_type_put(writer, ", ");
         }
-        jz_type_write(writer, type->function.params[i]);
+        jz_type_write(writer, type->function.params.items[i]);
       }
       jz_type_put(writer, ") -> ");
       jz_type_write(writer, type->function.result);

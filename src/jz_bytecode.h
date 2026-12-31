@@ -190,7 +190,7 @@ typedef struct jz_function
   const char* file; /* NULL for the script itself */
   const jz_type* type;
   bool external;
-  size_t param_count;
+  size_t param_count;   /* The same as in the type, but closer for calls */
   size_t capture_count; /* They follow the parameters in the registers */
   size_t register_count;
   jz_instruction* code;

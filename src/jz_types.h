@@ -11,12 +11,29 @@ typedef struct jz_type jz_type;
 
 typedef struct
 {
+  const jz_type** items;
+  size_t count;
+} jz_type_list;
+
+/* Of a struct, or a value of an enum member */
+typedef struct
+{
+  jz_name name;
+  const jz_type* type;
+} jz_field;
+
+typedef struct
+{
+  jz_field* items;
+  size_t count;
+} jz_field_list;
+
+typedef struct
+{
   jz_name name;
   size_t index;
   bool external;
-  size_t field_count;
-  jz_name* field_names;
-  const jz_type** field_types;
+  jz_field_list fields;
 } jz_struct_info;
 
 typedef struct jz_enum_info jz_enum_info;
@@ -26,9 +43,7 @@ typedef struct
 {
   const jz_enum_info* info;
   jz_name name;
-  size_t value_count;
-  jz_name* value_names;
-  const jz_type** value_types;
+  jz_field_list values;
 } jz_enum_member;
 
 struct jz_enum_info
@@ -73,8 +88,7 @@ struct jz_type
     } dict;
     struct
     {
-      const jz_type* const* params;
-      size_t param_count;
+      jz_type_list params;
       const jz_type* result;
     } function;
     const jz_struct_info* struct_info;
@@ -114,8 +128,7 @@ jz_type_optional(jz_type_table* table, const jz_type* element);
 
 const jz_type*
 jz_type_function(jz_type_table* table,
-                 const jz_type* const* params,
-                 size_t param_count,
+                 jz_type_list params,
                  const jz_type* result);
 
 const jz_type*
@@ -123,6 +136,10 @@ jz_type_struct(jz_type_table* table, const jz_struct_info* info);
 
 const jz_type*
 jz_type_enum(jz_type_table* table, const jz_enum_info* info);
+
+/* Whether both have the same types in the same order */
+bool
+jz_type_list_same(jz_type_list a, jz_type_list b);
 
 /* Values are immutable, so arrays and dictionaries are covariant */
 bool

@@ -896,7 +896,7 @@ jz_compile_new_struct(jz_compiler* compiler, const jz_expr* expr, int dest)
   const jz_field_init* inits = expr->structure.inits;
   size_t count = expr->structure.init_count;
   if (count == 0 || count > JZ_DEFERRED_FIELDS_MAX
-      || count != expr->type->struct_info->field_count) {
+      || count != expr->type->struct_info->fields.count) {
     return false;
   }
 
@@ -1141,14 +1141,15 @@ jz_compile_arm(jz_compiler* compiler,
 
   if (arm->kind == JZ_PATTERN_WILDCARD) {
     jz_emit_clear(compiler, arm->line, match->subject->type, top - 1);
-  } else if (arm->member && arm->member->value_count > 0) {
+  } else if (arm->member && arm->member->values.count > 0) {
     jz_emit_abc(compiler, arm->line, JZ_OP_UNPACK, top - 1, 0, 0);
-    for (size_t i = 0; i < arm->member->value_count; ++i) {
+    for (size_t i = 0; i < arm->member->values.count; ++i) {
       int reg = jz_alloc_register(compiler);
       if (arm->locals[i]) {
         jz_add_local(compiler, arm->locals[i], reg);
       } else {
-        jz_emit_clear(compiler, arm->line, arm->member->value_types[i], reg);
+        const jz_type* type = arm->member->values.items[i].type;
+        jz_emit_clear(compiler, arm->line, type, reg);
       }
     }
   }
@@ -1612,16 +1613,17 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   function->file = source->file;
   function->type = source->type;
   function->external = source->external;
-  function->param_count = source->param_count;
+  function->param_count = source->type->function.params.count;
   function->capture_count = source->capture_count;
 
   compiler->source = source;
-  if (source->param_count > JZ_MAX_REGISTERS) {
+  if (function->param_count > JZ_MAX_REGISTERS) {
     jz_compile_fail(compiler, "It has more than 256 parameters");
   }
 
   if (source->external) {
-    function->register_count = source->param_count ? source->param_count : 1;
+    function->register_count =
+      function->param_count ? function->param_count : 1;
     return;
   }
 
@@ -1637,7 +1639,7 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   compiler->region = (jz_region){.id = 1};
   compiler->region_count = 1;
 
-  for (size_t i = 0; i < source->param_count; ++i) {
+  for (size_t i = 0; i < function->param_count; ++i) {
     jz_variable* param = &source->params[i];
     jz_add_local(compiler, param, jz_alloc_register(compiler));
   }

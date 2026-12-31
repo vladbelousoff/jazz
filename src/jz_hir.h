@@ -251,8 +251,7 @@ struct jz_hir_function
   uint32_t line;
   bool external;
   const jz_type* type;
-  jz_variable* params;
-  size_t param_count;
+  jz_variable* params;    /* As many as its type has */
   jz_variable** captures; /* Only closures have them */
   size_t capture_count;
   jz_stmt* body;

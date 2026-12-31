@@ -157,7 +157,7 @@ jz_object_destroy(jz_object* object)
       }
       case JZ_TAG_VARIANT: {
         const jz_variant_object* variant = (jz_variant_object*)object;
-        for (size_t i = 0; i < variant->member->value_count; ++i) {
+        for (size_t i = 0; i < variant->member->values.count; ++i) {
           jz_object_drop(&pending, variant->values[i]);
         }
         break;
@@ -174,7 +174,7 @@ jz_object_destroy(jz_object* object)
           break;
         }
         const jz_struct_object* fields = (jz_struct_object*)object;
-        for (size_t i = 0; i < instance->info->field_count; ++i) {
+        for (size_t i = 0; i < instance->info->fields.count; ++i) {
           jz_object_drop(&pending, fields->fields[i]);
         }
         break;
@@ -686,7 +686,7 @@ jz_closure_new(const jz_function* function, jz_value* captures, jz_value* out)
 bool
 jz_variant_new(const jz_enum_member* member, jz_value* out)
 {
-  size_t size = member->value_count * sizeof(jz_value);
+  size_t size = member->values.count * sizeof(jz_value);
   jz_variant_object* variant =
     jz_object_new(sizeof(*variant) + size, JZ_TAG_VARIANT, out);
   if (!variant) {
@@ -694,7 +694,7 @@ jz_variant_new(const jz_enum_member* member, jz_value* out)
   }
 
   variant->member = member;
-  for (size_t i = 0; i < member->value_count; ++i) {
+  for (size_t i = 0; i < member->values.count; ++i) {
     variant->values[i] = (jz_value){.tag = JZ_TAG_UNSET};
   }
 
@@ -709,7 +709,7 @@ jz_variant_make(const jz_enum_member* member, jz_value* values, jz_value* out)
     return false;
   }
 
-  for (size_t i = 0; i < member->value_count; ++i) {
+  for (size_t i = 0; i < member->values.count; ++i) {
     jz_value_variant(value)->values[i] = jz_value_take(&values[i]);
   }
 
@@ -721,7 +721,7 @@ void
 jz_variant_unpack(jz_value* value, jz_value* values)
 {
   jz_variant_object* variant = jz_value_variant(*value);
-  size_t count = variant->member->value_count;
+  size_t count = variant->member->values.count;
   value->tag = JZ_TAG_NULL;
   if (variant->object.count == 1) {
     memcpy(values, variant->values, count * sizeof(*values));
@@ -748,7 +748,7 @@ jz_variant_make_unique(jz_value* value)
     return false;
   }
 
-  for (size_t i = 0; i < variant->member->value_count; ++i) {
+  for (size_t i = 0; i < variant->member->values.count; ++i) {
     jz_value_variant(copy)->values[i] = jz_value_copy(variant->values[i]);
   }
 
@@ -761,13 +761,13 @@ bool
 jz_struct_new(const jz_struct_info* info, jz_value* out)
 {
   size_t size = sizeof(jz_struct_object)
-              + info->field_count * sizeof(jz_value);
+              + info->fields.count * sizeof(jz_value);
   jz_struct_object* instance = jz_instance_new(size, info, out);
   if (!instance) {
     return false;
   }
 
-  for (size_t i = 0; i < info->field_count; ++i) {
+  for (size_t i = 0; i < info->fields.count; ++i) {
     instance->fields[i] = (jz_value){.tag = JZ_TAG_UNSET};
   }
 
@@ -777,14 +777,14 @@ jz_struct_new(const jz_struct_info* info, jz_value* out)
 bool
 jz_struct_make(const jz_struct_info* info, jz_value* fields, jz_value* out)
 {
-  size_t size = info->field_count * sizeof(jz_value);
+  size_t size = info->fields.count * sizeof(jz_value);
   jz_struct_object* instance =
     jz_instance_new(sizeof(jz_struct_object) + size, info, out);
   if (!instance) {
     return false;
   }
 
-  for (size_t i = 0; i < info->field_count; ++i) {
+  for (size_t i = 0; i < info->fields.count; ++i) {
     instance->fields[i] = jz_value_take(&fields[i]);
   }
 
@@ -804,7 +804,7 @@ jz_struct_make_unique(jz_value* value)
     return false;
   }
 
-  for (size_t i = 0; i < instance->base.info->field_count; ++i) {
+  for (size_t i = 0; i < instance->base.info->fields.count; ++i) {
     jz_value_struct(copy)->fields[i] = jz_value_copy(instance->fields[i]);
   }
 
@@ -923,7 +923,7 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
       const jz_variant_object* right = jz_value_variant(b);
       return left->member != right->member
           || jz_values_equal_at(left->values, right->values,
-                                left->member->value_count, equal, depth + 1);
+                                left->member->values.count, equal, depth + 1);
     }
     case JZ_TAG_STRUCT: {
       const jz_struct_info* info = jz_value_instance(a)->info;
@@ -936,7 +936,7 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
         return true;
       }
       return jz_values_equal_at(jz_value_struct(a)->fields,
-                                jz_value_struct(b)->fields, info->field_count,
+                                jz_value_struct(b)->fields, info->fields.count,
                                 equal, depth + 1);
     }
     default:
@@ -988,7 +988,7 @@ jz_value_fits(jz_value value, const jz_type* type)
       }
       return value.tag == JZ_TAG_ENUM
           || jz_values_are_set(jz_value_variant(value)->values,
-                               jz_value_enum(value)->value_count);
+                               jz_value_enum(value)->values.count);
     case JZ_TYPE_FUNCTION:
       return (value.tag == JZ_TAG_FUNCTION || value.tag == JZ_TAG_CLOSURE)
           && jz_value_function(value)->type == type;
@@ -1026,7 +1026,7 @@ jz_value_fits(jz_value value, const jz_type* type)
         return false;
       }
       return jz_values_are_set(((const jz_struct_object*)base)->fields,
-                               base->info->field_count);
+                               base->info->fields.count);
     }
     default:
       return false;

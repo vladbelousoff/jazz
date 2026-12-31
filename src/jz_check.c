@@ -41,14 +41,20 @@ typedef struct jz_bound
   struct jz_bound* next;
 } jz_bound;
 
+/* Empty for a field without one */
+typedef struct
+{
+  const jz_ast_node* value;
+  jz_hir_function* function; /* NULL for literals */
+} jz_field_default;
+
 typedef struct jz_struct_decl
 {
   jz_struct_info* info;
   const jz_type* type;
   const jz_module* module;
   const jz_ast_node* node;
-  const jz_ast_node** defaults;
-  jz_hir_function** default_functions; /* NULL for literals */
+  jz_field_default* defaults; /* One for each field */
   jz_method* methods;
   jz_bound* traits;
   struct jz_struct_decl* next;
@@ -146,14 +152,14 @@ typedef struct jz_generic_call
 {
   const jz_token* token;
   struct jz_generic* generic;
-  const jz_type** types; /* With the parameters of the function around it */
+  jz_type_list types; /* With the parameters of the function around it */
   struct jz_generic_call* next;
 } jz_generic_call;
 
 /* A generic function for certain types, which is an ordinary function */
 typedef struct jz_copy
 {
-  const jz_type** types;
+  jz_type_list types;
   jz_hir_function* function;
   struct jz_copy* next;
 } jz_copy;
@@ -167,9 +173,8 @@ typedef struct jz_copy
 typedef struct jz_generic
 {
   jz_hir_function* pattern; /* The parameters are part of its type */
-  const jz_type** params;
+  jz_type_list params;
   jz_bound** bounds; /* A list for each parameter */
-  size_t param_count;
   const jz_token* token;
   const jz_module* module;
   const jz_ast_node* body; /* NULL for external functions */
@@ -190,7 +195,7 @@ typedef struct jz_pending_body
   const jz_type* self;
   bool is_default;
   jz_generic* generic; /* NULL for other functions */
-  const jz_type** types;
+  jz_type_list types;
   struct jz_pending_body* next;
 } jz_pending_body;
 
@@ -276,9 +281,9 @@ typedef struct
   jz_state state;
   jz_state* loop_exit; /* After the loop, joined from each `break` */
 
-  jz_generic* generic;   /* The function being checked, if it is generic */
-  const jz_type** types; /* What its parameters stand for */
-  bool is_pattern;       /* They stand for themselves */
+  jz_generic* generic; /* The function being checked, if it is generic */
+  jz_type_list types;  /* What its parameters stand for */
+  bool is_pattern;     /* They stand for themselves */
 } jz_checker;
 
 static void*
@@ -313,6 +318,13 @@ jz_check_alloc_in(jz_checker* checker,
 #define jz_check_new_static(checker, type, count)                  \
   ((type*)jz_check_alloc_in((checker), &(checker)->program->arena, \
                             (count), sizeof(type)))
+
+static jz_type_list
+jz_check_new_types(jz_checker* checker, size_t count)
+{
+  const jz_type** items = jz_check_new(checker, const jz_type*, count);
+  return (jz_type_list){items, count};
+}
 
 static jz_name
 jz_check_name(jz_checker* checker, const jz_token* token)
@@ -973,8 +985,8 @@ jz_find_method(const jz_struct_decl* decl, const jz_token* name)
 static bool
 jz_find_field(const jz_struct_info* info, const jz_token* name, size_t* out)
 {
-  for (size_t i = 0; i < info->field_count; ++i) {
-    if (info->field_names[i].id == name->ident.id) {
+  for (size_t i = 0; i < info->fields.count; ++i) {
+    if (info->fields.items[i].name.id == name->ident.id) {
       *out = i;
       return true;
     }
@@ -1015,10 +1027,9 @@ jz_find_simple_type(const jz_checker* checker, const jz_token* name)
     return checker->self;
   }
   const jz_generic* generic = checker->generic;
-  size_t param_count = generic ? generic->param_count : 0;
-  for (size_t i = 0; i < param_count; ++i) {
-    if (generic->params[i]->param.id == id) {
-      return checker->types[i];
+  for (size_t i = 0; generic && i < generic->params.count; ++i) {
+    if (generic->params.items[i]->param.id == id) {
+      return checker->types.items[i];
     }
   }
 
@@ -1105,19 +1116,19 @@ static const jz_type*
 jz_check_function_type(jz_checker* checker, const jz_ast_node* node)
 {
   size_t count = jz_node_count(node, JZ_RULE_TYPE);
-  const jz_type** params = jz_check_new(checker, const jz_type*, count);
+  jz_type_list params = jz_check_new_types(checker, count);
 
   size_t i = 0;
   const jz_ast_node* child = node->children.first;
   for (; child; child = child->next) {
     if (jz_node_is(child, JZ_RULE_TYPE)) {
-      params[i++] = jz_check_type(checker, child);
+      params.items[i++] = jz_check_type(checker, child);
     }
   }
 
   const jz_type* result = jz_check_return_type(checker, node);
   return jz_check_require(
-    checker, jz_type_function(checker->types_table, params, count, result));
+    checker, jz_type_function(checker->types_table, params, result));
 }
 
 static const jz_type*
@@ -1219,7 +1230,7 @@ static const jz_type*
 jz_check_replace(jz_checker* checker,
                  const jz_type* type,
                  const jz_generic* generic,
-                 const jz_type* const* types);
+                 jz_type_list types);
 
 /* The type of a variable where it is used */
 static const jz_type*
@@ -1812,7 +1823,7 @@ jz_check_field_of(jz_checker* checker, jz_expr* object, const jz_token* name)
   bool is_struct = type->kind == JZ_TYPE_STRUCT;
   size_t field;
   if (is_struct && jz_find_field(type->struct_info, name, &field)) {
-    const jz_type* field_type = type->struct_info->field_types[field];
+    const jz_type* field_type = type->struct_info->fields.items[field].type;
     jz_expr* expr = jz_expr_new(checker, JZ_EXPR_FIELD, name, field_type);
     expr->field.object = object;
     expr->field.field = field;
@@ -1967,7 +1978,7 @@ jz_check_arg_types(jz_checker* checker,
   size_t i = first_slot;
   const jz_ast_node* item = node->call.args.first;
   for (; item; item = item->next) {
-    if (i == type->function.param_count || !args[i].value) {
+    if (i == type->function.params.count || !args[i].value) {
       return;
     }
 
@@ -1986,7 +1997,7 @@ jz_check_arg_types(jz_checker* checker,
     }
 
     jz_check_assignable(checker, jz_node_token(arg), args[i].value->type,
-                        type->function.params[slot], what);
+                        type->function.params.items[slot], what);
     ++i;
   }
 }
@@ -1996,14 +2007,14 @@ static const jz_type*
 jz_check_replace(jz_checker* checker,
                  const jz_type* type,
                  const jz_generic* generic,
-                 const jz_type* const* types)
+                 jz_type_list types)
 {
   jz_type_table* table = checker->types_table;
   switch (type->kind) {
     case JZ_TYPE_PARAM:
-      for (size_t i = 0; i < generic->param_count; ++i) {
-        if (generic->params[i] == type) {
-          return types[i];
+      for (size_t i = 0; i < generic->params.count; ++i) {
+        if (generic->params.items[i] == type) {
+          return types.items[i];
         }
       }
       return type;
@@ -2021,16 +2032,16 @@ jz_check_replace(jz_checker* checker,
       return jz_check_require(checker, jz_type_dict(table, key, value));
     }
     case JZ_TYPE_FUNCTION: {
-      size_t count = type->function.param_count;
-      const jz_type** params = jz_check_new(checker, const jz_type*, count);
-      for (size_t i = 0; i < count; ++i) {
-        params[i] =
-          jz_check_replace(checker, type->function.params[i], generic, types);
+      jz_type_list from = type->function.params;
+      jz_type_list params = jz_check_new_types(checker, from.count);
+      for (size_t i = 0; i < from.count; ++i) {
+        params.items[i] =
+          jz_check_replace(checker, from.items[i], generic, types);
       }
       const jz_type* result =
         jz_check_replace(checker, type->function.result, generic, types);
       return jz_check_require(
-        checker, jz_type_function(table, params, count, result));
+        checker, jz_type_function(table, params, result));
     }
     default:
       return type;
@@ -2047,25 +2058,26 @@ jz_check_infer(jz_checker* checker,
                const jz_type* pattern,
                const jz_type* type,
                bool allow_unknown,
-               const jz_type** types)
+               jz_type_list types)
 {
   switch (pattern->kind) {
     case JZ_TYPE_PARAM: {
       size_t i = 0;
-      while (i < generic->param_count && generic->params[i] != pattern) {
+      while (i < generic->params.count && generic->params.items[i] != pattern) {
         ++i;
       }
-      if (i == generic->param_count
+      if (i == generic->params.count
           || (!allow_unknown && !jz_type_is_known(type))) {
         return;
       }
 
+      const jz_type* known = types.items[i];
       const jz_type* joined = type;
-      if (types[i]) {
-        bool ok = jz_type_join(checker->types_table, types[i], type, &joined);
+      if (known) {
+        bool ok = jz_type_join(checker->types_table, known, type, &joined);
         jz_check_require(checker, ok ? type : NULL);
       }
-      types[i] = joined ? joined : types[i];
+      types.items[i] = joined ? joined : known;
       return;
     }
     case JZ_TYPE_OPTIONAL:
@@ -2090,14 +2102,14 @@ jz_check_infer(jz_checker* checker,
       }
       return;
     case JZ_TYPE_FUNCTION: {
-      size_t count = pattern->function.param_count;
+      size_t count = pattern->function.params.count;
       if (type->kind != JZ_TYPE_FUNCTION
-          || type->function.param_count != count) {
+          || type->function.params.count != count) {
         return;
       }
       for (size_t i = 0; i < count; ++i) {
-        jz_check_infer(checker, generic, pattern->function.params[i],
-                       type->function.params[i], allow_unknown, types);
+        jz_check_infer(checker, generic, pattern->function.params.items[i],
+                       type->function.params.items[i], allow_unknown, types);
       }
       jz_check_infer(checker, generic, pattern->function.result,
                      type->function.result, allow_unknown, types);
@@ -2108,47 +2120,45 @@ jz_check_infer(jz_checker* checker,
   }
 }
 
-/* Returns NULL when they can't be known */
-static const jz_type**
+/* Fills in the types. Returns false when they can't be known */
+static bool
 jz_check_infer_types(jz_checker* checker,
                      const jz_token* token,
                      const jz_generic* generic,
-                     const jz_call_arg* args)
+                     const jz_call_arg* args,
+                     jz_type_list types)
 {
   const jz_hir_function* pattern = generic->pattern;
-  const jz_type** types =
-    jz_check_new(checker, const jz_type*, generic->param_count);
+  jz_type_list params = pattern->type->function.params;
 
   /* The host gets the value itself, so it doesn't matter what null could be */
   for (int pass = 0; pass < (pattern->external ? 2 : 1); ++pass) {
-    const jz_type** found =
-      jz_check_new(checker, const jz_type*, generic->param_count);
-    for (size_t i = 0; i < pattern->param_count; ++i) {
+    jz_type_list found = jz_check_new_types(checker, types.count);
+    for (size_t i = 0; i < params.count; ++i) {
       if (jz_expr_failed(args[i].value)) {
-        return NULL;
+        return false;
       }
-      jz_check_infer(checker, generic,
-                     pattern->type->function.params[args[i].slot],
+      jz_check_infer(checker, generic, params.items[args[i].slot],
                      args[i].value->type, pass > 0, found);
     }
-    for (size_t i = 0; i < generic->param_count; ++i) {
-      types[i] = types[i] ? types[i] : found[i];
+    for (size_t i = 0; i < types.count; ++i) {
+      types.items[i] = types.items[i] ? types.items[i] : found.items[i];
     }
   }
 
-  for (size_t i = 0; i < generic->param_count; ++i) {
-    const char* name = generic->params[i]->param.text;
-    if (!types[i]) {
+  for (size_t i = 0; i < types.count; ++i) {
+    const char* name = generic->params.items[i]->param.text;
+    if (!types.items[i]) {
       jz_check_error(checker, token,
                      "The type `%s` of `%s` is not known here, add it like in "
                      "`%s<...>(...)`",
                      name, pattern->name, pattern->name);
-      return NULL;
+      return false;
     }
-    if (types[i]->kind == JZ_TYPE_VOID) {
+    if (types.items[i]->kind == JZ_TYPE_VOID) {
       jz_check_error(checker, token, "The type `%s` of `%s` can't be nothing",
                      name, pattern->name);
-      return NULL;
+      return false;
     }
   }
 
@@ -2160,39 +2170,39 @@ jz_check_infer_types(jz_checker* checker,
                    "`%s` would return %s, add a type like in `%s<...>(...)`",
                    pattern->name, jz_type_format(result, text, sizeof(text)),
                    pattern->name);
-    return NULL;
+    return false;
   }
 
-  return types;
+  return true;
 }
 
-/* The types between `<` and `>` */
-static const jz_type**
+/* Fills in the types between `<` and `>`. Returns false after an error */
+static bool
 jz_check_type_args(jz_checker* checker,
                    const jz_ast_node* node,
                    const jz_token* token,
-                   const jz_generic* generic)
+                   const jz_generic* generic,
+                   jz_type_list types)
 {
   size_t count = jz_node_count(node, JZ_RULE_TYPE);
-  if (count != generic->param_count) {
+  if (count != types.count) {
     jz_check_error(checker, token, "`%s` has %zu type parameter%s, not %zu",
-                   generic->pattern->name, generic->param_count,
-                   generic->param_count == 1 ? "" : "s", count);
-    return NULL;
+                   generic->pattern->name, types.count,
+                   types.count == 1 ? "" : "s", count);
+    return false;
   }
 
-  const jz_type** types = jz_check_new(checker, const jz_type*, count);
   size_t i = 0;
   bool ok = true;
   const jz_ast_node* child = node->children.first;
   for (; child; child = child->next) {
     if (jz_node_is(child, JZ_RULE_TYPE)) {
-      types[i] = jz_check_type(checker, child);
-      ok &= types[i++]->kind != JZ_TYPE_ERROR;
+      types.items[i] = jz_check_type(checker, child);
+      ok &= types.items[i++]->kind != JZ_TYPE_ERROR;
     }
   }
 
-  return ok ? types : NULL;
+  return ok;
 }
 
 /* Returns NULL when the text is too long */
@@ -2249,11 +2259,10 @@ static const jz_hir_function*
 jz_check_copy(jz_checker* checker,
               const jz_token* token,
               jz_generic* generic,
-              const jz_type** types)
+              jz_type_list types)
 {
-  size_t count = generic->param_count;
   for (const jz_copy* copy = generic->copies; copy; copy = copy->next) {
-    if (memcmp(copy->types, types, count * sizeof(*types)) == 0) {
+    if (jz_type_list_same(copy->types, types)) {
       return copy->function;
     }
   }
@@ -2264,10 +2273,10 @@ jz_check_copy(jz_checker* checker,
     function = jz_check_new(checker, jz_hir_function, 1);
     function->name = pattern->name;
   } else {
-    jz_name* type_args = jz_check_new_static(checker, jz_name, count);
+    jz_name* type_args = jz_check_new_static(checker, jz_name, types.count);
     bool ok = generic->copy_count < JZ_MAX_COPIES;
-    for (size_t i = 0; i < count && ok; ++i) {
-      const char* text = jz_check_type_text(checker, types[i]);
+    for (size_t i = 0; i < types.count && ok; ++i) {
+      const char* text = jz_check_type_text(checker, types.items[i]);
       ok = text != NULL;
       type_args[i] = ok ? jz_name_of(text) : (jz_name){0};
     }
@@ -2280,11 +2289,11 @@ jz_check_copy(jz_checker* checker,
       generic->has_errors = true;
       return NULL;
     }
-    function = jz_check_add_function(
-      checker, jz_check_copy_name(checker, pattern->name, type_args, count),
-      generic->token);
+    const char* name =
+      jz_check_copy_name(checker, pattern->name, type_args, types.count);
+    function = jz_check_add_function(checker, name, generic->token);
     function->type_args = type_args;
-    function->type_arg_count = count;
+    function->type_arg_count = types.count;
 
     jz_copy* copy = jz_check_new(checker, jz_copy, 1);
     *copy = (jz_copy){types, function, generic->copies};
@@ -2295,12 +2304,13 @@ jz_check_copy(jz_checker* checker,
   function->host_name = pattern->host_name;
   function->external = pattern->external;
   function->type = jz_check_replace(checker, pattern->type, generic, types);
-  function->param_count = pattern->param_count;
-  function->params = jz_check_new(checker, jz_variable, pattern->param_count);
-  for (size_t i = 0; i < pattern->param_count; ++i) {
+
+  jz_type_list params = function->type->function.params;
+  function->params = jz_check_new(checker, jz_variable, params.count);
+  for (size_t i = 0; i < params.count; ++i) {
     function->params[i] = (jz_variable){
       .name = pattern->params[i].name,
-      .type = function->type->function.params[i],
+      .type = params.items[i],
     };
   }
 
@@ -2323,13 +2333,13 @@ static bool
 jz_check_bounds(jz_checker* checker,
                 const jz_token* token,
                 const jz_generic* generic,
-                const jz_type* const* types)
+                jz_type_list types)
 {
   bool ok = true;
-  for (size_t i = 0; i < generic->param_count; ++i) {
+  for (size_t i = 0; i < types.count; ++i) {
     const jz_bound* needed = generic->bounds[i];
     for (; needed; needed = needed->next) {
-      const jz_bound* bound = jz_find_bounds(checker, types[i]);
+      const jz_bound* bound = jz_find_bounds(checker, types.items[i]);
       while (bound && bound->trait != needed->trait) {
         bound = bound->next;
       }
@@ -2339,7 +2349,7 @@ jz_check_bounds(jz_checker* checker,
                        "`%s` needs a type with the trait `%s`, but %s doesn't "
                        "implement it",
                        generic->pattern->name, needed->trait->name,
-                       jz_type_format(types[i], text, sizeof(text)));
+                       jz_type_format(types.items[i], text, sizeof(text)));
         ok = false;
       }
     }
@@ -2372,22 +2382,22 @@ jz_check_generic_call(jz_checker* checker,
                       jz_generic* generic,
                       const jz_call_arg* args)
 {
-  const jz_type** types;
+  jz_type_list types = jz_check_new_types(checker, generic->params.count);
   const jz_generic_call* known = jz_find_generic_call(checker, token);
   if (known) {
-    types = jz_check_new(checker, const jz_type*, generic->param_count);
-    for (size_t i = 0; i < generic->param_count; ++i) {
-      types[i] = jz_check_replace(checker, known->types[i], checker->generic,
-                                  checker->types);
+    for (size_t i = 0; i < types.count; ++i) {
+      types.items[i] = jz_check_replace(checker, known->types.items[i],
+                                        checker->generic, checker->types);
     }
-  } else if (node->call.type_args) {
-    types = jz_check_type_args(checker, node->call.type_args, token, generic);
   } else {
-    types = jz_check_infer_types(checker, token, generic, args);
-  }
-  if (!types
-      || (!known && !jz_check_bounds(checker, token, generic, types))) {
-    return NULL;
+    const jz_ast_node* type_args = node->call.type_args;
+    bool ok =
+      type_args
+        ? jz_check_type_args(checker, type_args, token, generic, types)
+        : jz_check_infer_types(checker, token, generic, args, types);
+    if (!ok || !jz_check_bounds(checker, token, generic, types)) {
+      return NULL;
+    }
   }
 
   if (checker->is_pattern) {
@@ -2407,8 +2417,8 @@ jz_find_bounds(const jz_checker* checker, const jz_type* type)
   }
 
   const jz_generic* generic = checker->generic;
-  for (size_t i = 0; generic && i < generic->param_count; ++i) {
-    if (generic->params[i] == type) {
+  for (size_t i = 0; generic && i < generic->params.count; ++i) {
+    if (generic->params.items[i] == type) {
       return generic->bounds[i];
     }
   }
@@ -2503,7 +2513,7 @@ jz_check_variant(jz_checker* checker,
     jz_check_error(checker, name, "`%s` is not generic", constructor->name);
   }
 
-  size_t count = constructor->param_count;
+  size_t count = constructor->type->function.params.count;
   jz_expr* expr = jz_expr_new(checker, JZ_EXPR_VARIANT, name, decl->type);
   expr->call.function = constructor;
   expr->call.member = &decl->info->members[member];
@@ -2559,7 +2569,7 @@ jz_check_format(jz_checker* checker,
 
   const jz_type* type = checker->format->type;
   jz_expr* values =
-    jz_expr_new(checker, JZ_EXPR_ARRAY, token, type->function.params[1]);
+    jz_expr_new(checker, JZ_EXPR_ARRAY, token, type->function.params.items[1]);
   values->collection.items = items;
   values->collection.item_count = count;
 
@@ -2667,7 +2677,7 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
     return jz_check_bad_call(checker, node);
   }
 
-  size_t count = type->function.param_count;
+  size_t count = type->function.params.count;
   jz_call_arg* args = jz_check_new(checker, jz_call_arg, count);
   if (self) {
     args[0] = (jz_call_arg){.value = self, .slot = 0};
@@ -2717,13 +2727,13 @@ jz_check_default(jz_checker* checker,
                  size_t field,
                  const jz_token* token)
 {
-  const jz_hir_function* function = decl->default_functions[field];
-  if (!function) {
-    return jz_check_expr(checker, decl->defaults[field]);
+  const jz_field_default* source = &decl->defaults[field];
+  if (!source->function) {
+    return jz_check_expr(checker, source->value);
   }
 
-  return jz_expr_new_call(checker, token, function,
-                          decl->info->field_types[field]);
+  return jz_expr_new_call(checker, token, source->function,
+                          decl->info->fields.items[field].type);
 }
 
 static const jz_type*
@@ -2755,7 +2765,7 @@ jz_check_field_path(jz_checker* checker,
     }
 
     path[i++] = (uint8_t)field;
-    type = type->struct_info->field_types[field];
+    type = type->struct_info->fields.items[field].type;
   }
 
   return type;
@@ -2799,10 +2809,10 @@ jz_check_struct_literal(jz_checker* checker, const jz_ast_node* node)
 
   jz_expr* expr = jz_expr_new(checker, JZ_EXPR_STRUCT, name, type);
   jz_field_init* inits =
-    jz_check_new(checker, jz_field_init, given_count + info->field_count);
+    jz_check_new(checker, jz_field_init, given_count + info->fields.count);
   size_t init_count = 0;
-  bool* ready = jz_check_new(checker, bool, info->field_count);
-  bool* whole = jz_check_new(checker, bool, info->field_count);
+  bool* ready = jz_check_new(checker, bool, info->fields.count);
+  bool* whole = jz_check_new(checker, bool, info->fields.count);
   bool ok = true;
 
   bool first = true;
@@ -2819,7 +2829,7 @@ jz_check_struct_literal(jz_checker* checker, const jz_ast_node* node)
       expr->structure.base = jz_check_expr(checker, jz_node_expression(child));
       ok &= jz_check_assignable(checker, token, expr->structure.base->type,
                                 type, "The spread");
-      memset(ready, true, info->field_count * sizeof(bool));
+      memset(ready, true, info->fields.count * sizeof(bool));
       first = false;
     } else if (jz_node_is(child, JZ_RULE_FIELD_INIT)) {
       const jz_ast_node* path = jz_node_child(child, JZ_RULE_PATH);
@@ -2832,9 +2842,9 @@ jz_check_struct_literal(jz_checker* checker, const jz_ast_node* node)
     }
   }
 
-  size_t default_count = expr->structure.base ? 0 : info->field_count;
+  size_t default_count = expr->structure.base ? 0 : info->fields.count;
   for (size_t i = 0; i < default_count; ++i) {
-    if (!whole[i] && decl->defaults[i]) {
+    if (!whole[i] && decl->defaults[i].value) {
       uint8_t* path = jz_check_new(checker, uint8_t, 1);
       path[0] = (uint8_t)i;
       inits[init_count++] = (jz_field_init){
@@ -2870,7 +2880,7 @@ jz_check_struct_literal(jz_checker* checker, const jz_ast_node* node)
     ok &= jz_check_field_order(checker, token, given, count, &init);
     if (init.path_length > 1 && !ready[init.path[0]]) {
       jz_check_error(checker, token, "`%s` needs a value before its fields",
-                     info->field_names[init.path[0]].text);
+                     info->fields.items[init.path[0]].name.text);
       ok = false;
     }
 
@@ -2878,10 +2888,10 @@ jz_check_struct_literal(jz_checker* checker, const jz_ast_node* node)
     given[count++] = init;
   }
 
-  for (size_t i = 0; i < info->field_count && ok; ++i) {
+  for (size_t i = 0; i < info->fields.count && ok; ++i) {
     if (!ready[i]) {
       jz_check_error(checker, name, "The field `%s` is missing",
-                     info->field_names[i].text);
+                     info->fields.items[i].name.text);
     }
   }
 
@@ -3040,11 +3050,11 @@ jz_check_collection(jz_checker* checker, const jz_ast_node* node)
   return expr;
 }
 
-static const jz_type**
+static jz_type_list
 jz_check_params(jz_checker* checker,
                 const jz_ast_node* node,
                 const jz_type* self,
-                jz_variable* params);
+                jz_variable** out);
 
 static jz_hir_function*
 jz_check_add_function(jz_checker* checker,
@@ -3127,20 +3137,18 @@ static jz_expr*
 jz_check_closure(jz_checker* checker, const jz_ast_node* node)
 {
   const jz_token* token = jz_node_token(node);
-  size_t param_count = jz_node_count(node, JZ_RULE_PARAM);
-  jz_variable* params = jz_check_new(checker, jz_variable, param_count);
-  const jz_type** types = jz_check_params(checker, node, NULL, params);
+  jz_variable* params;
+  jz_type_list types = jz_check_params(checker, node, NULL, &params);
   jz_hir_function* function = jz_check_add_function(checker, "closure", token);
   function->params = params;
-  function->param_count = param_count;
 
   jz_closure closure = {0};
   closure.last_capture = &closure.captures;
   jz_scope outside = {.parent = checker->scope, .closure = &closure};
   jz_scope scope = {.parent = &outside};
   bool ok = true;
-  for (size_t i = 0; i < param_count; ++i) {
-    ok &= types[i]->kind != JZ_TYPE_ERROR;
+  for (size_t i = 0; i < types.count; ++i) {
+    ok &= types.items[i]->kind != JZ_TYPE_ERROR;
     jz_check_bind(checker, &scope, &params[i]);
   }
 
@@ -3169,7 +3177,7 @@ jz_check_closure(jz_checker* checker, const jz_ast_node* node)
 
   function->type = jz_check_require(
     checker,
-    jz_type_function(checker->types_table, types, param_count, closure.result));
+    jz_type_function(checker->types_table, types, closure.result));
   if (!ok || closure.result->kind == JZ_TYPE_ERROR) {
     return jz_expr_error(checker, token);
   }
@@ -3892,7 +3900,7 @@ jz_check_pattern_values(jz_checker* checker,
 {
   const jz_token* token = jz_node_token(pattern);
   const jz_ast_node* values = jz_node_child(pattern, JZ_RULE_PATTERN_VALUES);
-  size_t expected = member ? member->value_count : 0;
+  size_t expected = member ? member->values.count : 0;
   size_t count = 0;
   arm->locals = jz_check_new(checker, jz_variable*, expected);
 
@@ -3909,8 +3917,9 @@ jz_check_pattern_values(jz_checker* checker,
         continue;
       }
 
-      jz_variable* local = jz_check_declare_local(
-        checker, name, i < expected ? member->value_types[i] : &jz_type_error);
+      const jz_type* type =
+        i < expected ? member->values.items[i].type : &jz_type_error;
+      jz_variable* local = jz_check_declare_local(checker, name, type);
       if (i < expected) {
         arm->locals[i] = local;
       }
@@ -4328,10 +4337,8 @@ jz_check_fields(jz_checker* checker, jz_struct_decl* decl)
   }
 
   jz_struct_info* info = decl->info;
-  info->field_names = jz_check_new_static(checker, jz_name, count);
-  info->field_types = jz_check_new_static(checker, const jz_type*, count);
-  decl->defaults = jz_check_new(checker, const jz_ast_node*, count);
-  decl->default_functions = jz_check_new(checker, jz_hir_function*, count);
+  info->fields.items = jz_check_new_static(checker, jz_field, count);
+  decl->defaults = jz_check_new(checker, jz_field_default, count);
 
   const jz_ast_node* node = decl->node->children.first;
   for (; node; node = node->next) {
@@ -4346,14 +4353,13 @@ jz_check_fields(jz_checker* checker, jz_struct_decl* decl)
                      jz_ident_args(name));
     }
 
-    i = info->field_count;
+    i = info->fields.count;
     const jz_ast_node* annotation =
       jz_node_child(node, JZ_RULE_TYPE_ANNOTATION);
     const jz_type* type =
       jz_check_type(checker, jz_node_child(annotation, JZ_RULE_TYPE));
-    info->field_names[i] = jz_check_name(checker, name);
-    info->field_types[i] = type;
-    ++info->field_count;
+    info->fields.items[i] = (jz_field){jz_check_name(checker, name), type};
+    ++info->fields.count;
 
     const jz_ast_node* value = jz_node_child(node, JZ_RULE_FIELD_DEFAULT);
     if (!value) {
@@ -4361,7 +4367,7 @@ jz_check_fields(jz_checker* checker, jz_struct_decl* decl)
     }
 
     value = jz_node_expression(value);
-    decl->defaults[i] = value;
+    decl->defaults[i].value = value;
 
     /* Literals are inlined, but one body still checks their type */
     jz_hir_function* function;
@@ -4370,29 +4376,35 @@ jz_check_fields(jz_checker* checker, jz_struct_decl* decl)
     } else {
       const char* full_name =
         jz_check_join_name(checker, info->name.text,
-                           info->field_names[i].text);
+                           info->fields.items[i].name.text);
       function = jz_check_add_function(checker, full_name, name);
-      decl->default_functions[i] = function;
+      decl->defaults[i].function = function;
     }
     function->type = jz_check_require(
-      checker, jz_type_function(checker->types_table, NULL, 0, type));
+      checker,
+      jz_type_function(checker->types_table, (jz_type_list){0}, type));
     jz_check_add_body(checker, function, value, NULL, true);
   }
 }
 
-/* Returns the types, and fills in the parameters unless they are NULL */
-static const jz_type**
+/* Returns the types, and makes the parameters unless `out` is NULL */
+static jz_type_list
 jz_check_params(jz_checker* checker,
                 const jz_ast_node* node,
                 const jz_type* self,
-                jz_variable* params)
+                jz_variable** out)
 {
   size_t count = jz_node_count(node, JZ_RULE_PARAM) + (self ? 1 : 0);
-  const jz_type** types = jz_check_new(checker, const jz_type*, count);
+  jz_type_list types = jz_check_new_types(checker, count);
+  jz_variable* params = NULL;
+  if (out) {
+    *out = params = jz_check_new(checker, jz_variable, count);
+  }
+
   bool is_enum = node->rule == JZ_RULE_ENUM_VALUES;
   size_t i = 0;
   if (self) {
-    types[i] = self;
+    types.items[i] = self;
     if (params) {
       params[i] = (jz_variable){.name = jz_name_of("self"), .type = self};
     }
@@ -4407,7 +4419,8 @@ jz_check_params(jz_checker* checker,
 
     const jz_ast_node* annotation =
       jz_node_child(param, JZ_RULE_TYPE_ANNOTATION);
-    types[i] = jz_check_type(checker, jz_node_child(annotation, JZ_RULE_TYPE));
+    types.items[i] =
+      jz_check_type(checker, jz_node_child(annotation, JZ_RULE_TYPE));
     if (params) {
       const jz_token* name = jz_node_ident(param);
       if (!is_enum) {
@@ -4422,7 +4435,7 @@ jz_check_params(jz_checker* checker,
       }
       params[i] = (jz_variable){
         .name = jz_check_name(checker, name),
-        .type = types[i],
+        .type = types.items[i],
       };
     }
     ++i;
@@ -4449,8 +4462,7 @@ jz_check_enum_values(jz_checker* checker, jz_enum_decl* decl)
       continue;
     }
 
-    size_t count = jz_node_count(values, JZ_RULE_PARAM);
-    if (count == 0) {
+    if (jz_node_count(values, JZ_RULE_PARAM) == 0) {
       jz_check_error(checker, jz_node_ident(node),
                      "`%s` has no values, remove the `()`",
                      member->name.text);
@@ -4460,21 +4472,20 @@ jz_check_enum_values(jz_checker* checker, jz_enum_decl* decl)
     jz_hir_function* constructor = jz_check_new(checker, jz_hir_function, 1);
     constructor->name =
       jz_check_join_name(checker, decl->info->name.text, member->name.text);
-    constructor->params = jz_check_new(checker, jz_variable, count);
-    constructor->param_count = count;
-    const jz_type** types =
-      jz_check_params(checker, values, NULL, constructor->params);
+    jz_type_list types =
+      jz_check_params(checker, values, NULL, &constructor->params);
     constructor->type = jz_check_require(
       checker,
-      jz_type_function(checker->types_table, types, count, decl->type));
+      jz_type_function(checker->types_table, types, decl->type));
     decl->constructors[index] = constructor;
 
-    member->value_count = count;
-    member->value_names = jz_check_new_static(checker, jz_name, count);
-    member->value_types = jz_check_new_static(checker, const jz_type*, count);
-    for (size_t j = 0; j < count; ++j) {
-      member->value_names[j] = constructor->params[j].name;
-      member->value_types[j] = types[j];
+    member->values = (jz_field_list){
+      .items = jz_check_new_static(checker, jz_field, types.count),
+      .count = types.count,
+    };
+    for (size_t j = 0; j < types.count; ++j) {
+      member->values.items[j] =
+        (jz_field){constructor->params[j].name, types.items[j]};
     }
   }
 }
@@ -4483,14 +4494,12 @@ static const jz_type*
 jz_check_signature(jz_checker* checker,
                    const jz_ast_node* node,
                    const jz_type* self,
-                   jz_variable* params)
+                   jz_variable** params)
 {
-  size_t count = jz_node_count(node, JZ_RULE_PARAM) + (self ? 1 : 0);
-  const jz_type** types =
-    jz_check_params(checker, node, self, params);
+  jz_type_list types = jz_check_params(checker, node, self, params);
   const jz_type* result = jz_check_return_type(checker, node);
   return jz_check_require(
-    checker, jz_type_function(checker->types_table, types, count, result));
+    checker, jz_type_function(checker->types_table, types, result));
 }
 
 static const jz_type*
@@ -4529,11 +4538,8 @@ jz_check_bound_methods(jz_checker* checker,
     jz_hir_function* function = jz_check_new(checker, jz_hir_function, 1);
     function->name =
       jz_check_join_name(checker, trait->name, method->name.text);
-    function->param_count = jz_node_count(signature, JZ_RULE_PARAM) + 1;
-    function->params =
-      jz_check_new(checker, jz_variable, function->param_count);
     function->type =
-      jz_check_signature(checker, signature, param, function->params);
+      jz_check_signature(checker, signature, param, &function->params);
     method->function = function;
   }
 
@@ -4610,7 +4616,7 @@ jz_check_type_params(jz_checker* checker, const jz_ast_node* signature)
 
   size_t count = jz_node_count(node, JZ_RULE_TYPE_PARAM);
   jz_generic* generic = jz_check_new(checker, jz_generic, 1);
-  generic->params = jz_check_new(checker, const jz_type*, count);
+  generic->params.items = jz_check_new(checker, const jz_type*, count);
   generic->bounds = jz_check_new(checker, jz_bound*, count);
   if (count == 0) {
     jz_check_error(checker, jz_node_ident(signature),
@@ -4626,17 +4632,17 @@ jz_check_type_params(jz_checker* checker, const jz_ast_node* signature)
 
     const jz_token* name = jz_node_ident(child);
     jz_check_type_name(checker, name);
-    for (size_t i = 0; i < generic->param_count; ++i) {
-      if (generic->params[i]->param.id == name->ident.id) {
+    for (size_t i = 0; i < generic->params.count; ++i) {
+      if (generic->params.items[i]->param.id == name->ident.id) {
         jz_check_error(checker, name, "The type `%s` is already declared",
-                       generic->params[i]->param.text);
+                       generic->params.items[i]->param.text);
       }
     }
     const jz_type* param =
       jz_check_new_param(checker, jz_check_name(checker, name));
-    generic->params[generic->param_count] = param;
-    generic->bounds[generic->param_count++] =
+    generic->bounds[generic->params.count] =
       jz_check_type_bounds(checker, child, param);
+    generic->params.items[generic->params.count++] = param;
   }
 
   return generic;
@@ -4665,15 +4671,14 @@ jz_check_declare_function(jz_checker* checker,
                           const jz_type* self)
 {
   const jz_ast_node* signature = jz_node_child(node, JZ_RULE_SIGNATURE);
-  size_t count = jz_node_count(signature, JZ_RULE_PARAM) + (self ? 1 : 0);
-  jz_variable* params = jz_check_new(checker, jz_variable, count);
   bool external = node->rule == JZ_RULE_EXTERNAL_FUNCTION;
   const jz_token* token = jz_node_ident(signature);
   size_t error_count = checker->error_count;
   jz_generic* generic = jz_check_type_params(checker, signature);
   checker->generic = generic;
-  checker->types = generic ? generic->params : NULL;
-  const jz_type* type = jz_check_signature(checker, signature, self, params);
+  checker->types = generic ? generic->params : (jz_type_list){0};
+  jz_variable* params;
+  const jz_type* type = jz_check_signature(checker, signature, self, &params);
   checker->generic = NULL;
 
   jz_hir_function* function =
@@ -4681,7 +4686,6 @@ jz_check_declare_function(jz_checker* checker,
             : jz_check_add_function(checker, name, token);
   function->type = type;
   function->params = params;
-  function->param_count = count;
   function->external = external;
   function->host_name = jz_name_of(name);
   if (generic) {
@@ -4852,8 +4856,7 @@ jz_check_declare_builtin(jz_checker* checker,
   jz_hir_function* function;
   if (builtin->type_count > 0) {
     jz_generic* generic = jz_check_new(checker, jz_generic, 1);
-    generic->params = type_params;
-    generic->param_count = builtin->type_count;
+    generic->params = (jz_type_list){type_params, builtin->type_count};
     generic->bounds = jz_check_new(checker, jz_bound*, builtin->type_count);
     function = jz_check_add_generic(checker, generic, name, token);
   } else {
@@ -4874,10 +4877,10 @@ jz_check_declare_builtin(jz_checker* checker,
 
   function->host_name = jz_name_of(builtin->host_name);
   function->external = true;
-  function->param_count = count;
   function->type = jz_check_require(
     checker,
-    jz_type_function(checker->types_table, types, count, builtin->result));
+    jz_type_function(checker->types_table, (jz_type_list){types, count},
+                     builtin->result));
   return function;
 }
 
@@ -4887,10 +4890,10 @@ jz_check_callback_type(jz_checker* checker,
                        const jz_type* b,
                        const jz_type* result)
 {
-  const jz_type* params[] = {a, b};
+  const jz_type* items[] = {a, b};
+  jz_type_list params = {items, b ? 2 : 1};
   return jz_check_require(
-    checker,
-    jz_type_function(checker->types_table, params, b ? 2 : 1, result));
+    checker, jz_type_function(checker->types_table, params, result));
 }
 
 static void
@@ -4996,7 +4999,7 @@ jz_check_body(jz_checker* checker, const jz_pending_body* pending)
     jz_check_assignable(checker, token, value->type, result, "The default");
     function->body = jz_stmt_new_return(checker, token, value);
   } else {
-    for (size_t i = 0; i < function->param_count; ++i) {
+    for (size_t i = 0; i < function->type->function.params.count; ++i) {
       jz_check_bind(checker, &scope, &function->params[i]);
     }
 
@@ -5131,7 +5134,8 @@ jz_check_module(jz_checker* checker, const jz_module* module)
   jz_hir_function* function =
     jz_check_add_function(checker, name, jz_node_token(module->root));
   function->type = jz_check_require(
-    checker, jz_type_function(checker->types_table, NULL, 0, &jz_type_void));
+    checker, jz_type_function(checker->types_table, (jz_type_list){0},
+                              &jz_type_void));
   checker->matches = NULL;
   checker->state = (jz_state){0};
   function->body = jz_check_statements(checker, module->root);

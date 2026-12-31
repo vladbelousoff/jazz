@@ -84,7 +84,7 @@ jz_new_enum(jz_vm* vm, jz_id name, jz_id member, jz_value* out)
     if (found->name.id != member) {
       continue;
     }
-    if (found->value_count > 0) {
+    if (found->values.count > 0) {
       return jz_variant_new(found, out);
     }
     *out = jz_value_from_pointer(JZ_TAG_ENUM, found);
@@ -164,35 +164,28 @@ jz_dict_put(jz_value* dict, jz_value key, jz_value value)
 static jz_value*
 jz_host_find_field(jz_value value, jz_id name, const jz_type** type)
 {
-  size_t count;
-  const jz_name* names;
-  const jz_type* const* types;
-  jz_value* fields;
+  jz_field_list fields;
+  jz_value* values;
   if (value.tag == JZ_TAG_STRUCT) {
     jz_instance* instance = jz_value_instance(value);
     if (!instance || instance->info->external) {
       return NULL;
     }
-    count = instance->info->field_count;
-    names = instance->info->field_names;
-    types = instance->info->field_types;
-    fields = ((jz_struct_object*)instance)->fields;
+    fields = instance->info->fields;
+    values = ((jz_struct_object*)instance)->fields;
   } else if (value.tag == JZ_TAG_VARIANT) {
-    const jz_enum_member* member = jz_value_enum(value);
-    count = member->value_count;
-    names = member->value_names;
-    types = member->value_types;
-    fields = jz_value_variant(value)->values;
+    fields = jz_value_enum(value)->values;
+    values = jz_value_variant(value)->values;
   } else {
     return NULL;
   }
 
-  for (size_t i = 0; i < count; ++i) {
-    if (names[i].id == name) {
+  for (size_t i = 0; i < fields.count; ++i) {
+    if (fields.items[i].name.id == name) {
       if (type) {
-        *type = types[i];
+        *type = fields.items[i].type;
       }
-      return &fields[i];
+      return &values[i];
     }
   }
 

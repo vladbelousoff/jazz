@@ -150,13 +150,13 @@ jz_json_fill_dict(jz_json_builder* builder,
 static bool
 jz_json_fill_fields(jz_json_builder* builder,
                     yyjson_mut_val* container,
-                    const jz_name* names,
-                    const jz_value* fields,
-                    size_t count)
+                    jz_field_list fields,
+                    const jz_value* values)
 {
-  for (size_t i = 0; i < count; ++i) {
-    yyjson_mut_val* key = yyjson_mut_str(builder->doc, names[i].text);
-    yyjson_mut_val* value = jz_json_value(builder, fields[i]);
+  for (size_t i = 0; i < fields.count; ++i) {
+    const char* name = fields.items[i].name.text;
+    yyjson_mut_val* key = yyjson_mut_str(builder->doc, name);
+    yyjson_mut_val* value = jz_json_value(builder, values[i]);
     if (!yyjson_mut_obj_add(container, key, value)) {
       return false;
     }
@@ -176,20 +176,14 @@ jz_json_fill(jz_json_builder* builder, const jz_json_pending* pending)
     case JZ_TAG_DICT:
       return jz_json_fill_dict(builder, pending->container,
                                jz_value_dict(value));
-    case JZ_TAG_VARIANT: {
-      const jz_enum_member* member = jz_value_enum(value);
+    case JZ_TAG_VARIANT:
       return jz_json_fill_fields(builder, pending->container,
-                                 member->value_names,
-                                 jz_value_variant(value)->values,
-                                 member->value_count);
-    }
-    default: {
-      const jz_struct_info* info = jz_value_instance(value)->info;
+                                 jz_value_enum(value)->values,
+                                 jz_value_variant(value)->values);
+    default:
       return jz_json_fill_fields(builder, pending->container,
-                                 info->field_names,
-                                 jz_value_struct(value)->fields,
-                                 info->field_count);
-    }
+                                 jz_value_instance(value)->info->fields,
+                                 jz_value_struct(value)->fields);
   }
 }
 
