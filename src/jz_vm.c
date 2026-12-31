@@ -683,9 +683,9 @@ next:
     }
     NEXT;
   OP(MAKE_STRUCT) {
+    const jz_struct_info* info = vm->program->structs[jz_decode_bx(code)];
     jz_value* fields = &A + 1;
-    if (!jz_struct_make(vm->program->structs[jz_decode_bx(code)], fields,
-                        &A)) {
+    if (!jz_struct_make(info, fields, &A)) {
       OUT_OF_MEMORY;
     }
     NEXT;

@@ -142,7 +142,8 @@ jz_syntax_set_nodes(jz_vm* vm,
 {
   jz_value array = jz_null();
   bool ok = jz_new_array(&array);
-  for (const jz_ast_node* child = nodes->first; child; child = child->next) {
+  const jz_ast_node* child = nodes->first;
+  for (; child; child = child->next) {
     if (!ok) {
       break;
     }

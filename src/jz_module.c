@@ -81,8 +81,8 @@ jz_module_join(jz_arena* arena,
                const char* extension)
 {
   size_t size = strlen(extension) + 1;
-  for (const jz_ast_node* item = path->children.first; item;
-       item = item->next) {
+  const jz_ast_node* item = path->children.first;
+  for (; item; item = item->next) {
     const jz_ast_node* part = item;
     if (part->kind == JZ_AST_NODE_RULE) {
       part = part->children.last;
@@ -96,8 +96,7 @@ jz_module_join(jz_arena* arena,
   }
 
   char* out = joined;
-  for (const jz_ast_node* item = path->children.first; item;
-       item = item->next) {
+  for (item = path->children.first; item; item = item->next) {
     const jz_ast_node* part = item;
     if (part->kind == JZ_AST_NODE_RULE) {
       part = part->children.last;
@@ -182,8 +181,8 @@ jz_module_package(jz_module_loader* loader, const jz_module* module)
     return NULL;
   }
 
-  for (const jz_package* found = loader->packages; found;
-       found = found->next) {
+  const jz_package* found = loader->packages;
+  for (; found; found = found->next) {
     if (found->name.id == name.id) {
       return found;
     }
@@ -222,7 +221,8 @@ jz_module_import(jz_module_loader* loader, const jz_ast_node* node)
     return module;
   }
 
-  const char* input = jz_loader_read(loader->source_loader, loader->arena, file);
+  const char* input =
+    jz_loader_read(loader->source_loader, loader->arena, file);
   if (!input) {
     char location[JZ_LOCATION_MAX];
     jz_log(JZ_LOG_ERR, "Error at %s: Can't read the module `%s` from %s",
@@ -279,8 +279,8 @@ jz_module_load(jz_module_loader* loader,
   }
 
   if (ok) {
-    for (const jz_ast_node* item = module->root->children.first; item;
-         item = item->next) {
+    const jz_ast_node* item = module->root->children.first;
+    for (; item; item = item->next) {
       const jz_ast_node* node = item;
       if (node->kind != JZ_AST_NODE_RULE
           || node->rule != JZ_RULE_DECLARATION) {

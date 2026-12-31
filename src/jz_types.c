@@ -205,10 +205,9 @@ jz_type_join(jz_type_table* table,
 
   if (a->kind == JZ_TYPE_OPTIONAL || b->kind == JZ_TYPE_OPTIONAL) {
     const jz_type* element;
-    if (!jz_type_join(table,
-                      a->kind == JZ_TYPE_OPTIONAL ? a->element : a,
-                      b->kind == JZ_TYPE_OPTIONAL ? b->element : b,
-                      &element)) {
+    const jz_type* a_value = a->kind == JZ_TYPE_OPTIONAL ? a->element : a;
+    const jz_type* b_value = b->kind == JZ_TYPE_OPTIONAL ? b->element : b;
+    if (!jz_type_join(table, a_value, b_value, &element)) {
       return false;
     }
     if (element) {

@@ -119,7 +119,8 @@ texture_width(jz_vm* vm,
   (void)vm;
   (void)user;
   void* pointer;
-  if (arg_count != 1 || !jz_get_handle(args[0], jz_id_of("Texture"), &pointer)) {
+  if (arg_count != 1
+      || !jz_get_handle(args[0], jz_id_of("Texture"), &pointer)) {
     return false;
   }
 
@@ -262,11 +263,13 @@ double_hit(jz_vm* vm,
 
   /* The argument has another reference, so this changes a copy */
   *result = jz_retain(args[0]);
-  return jz_get_field(args[0], jz_id_of("amount"), &value) && jz_get_int(value, &amount)
+  return jz_get_field(args[0], jz_id_of("amount"), &value)
+      && jz_get_int(value, &amount)
       && jz_set_field(result, jz_id_of("amount"), jz_int(amount * 2))
       && !jz_set_field(result, jz_id_of("amount"), jz_bool(true))
       && !jz_set_field(result, jz_id_of("missing"), jz_int(1))
-      && jz_get_field(args[0], jz_id_of("amount"), &value) && jz_get_int(value, &amount)
+      && jz_get_field(args[0], jz_id_of("amount"), &value)
+      && jz_get_int(value, &amount)
       && amount == 21;
 }
 

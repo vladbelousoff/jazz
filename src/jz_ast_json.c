@@ -67,7 +67,8 @@ static yyjson_mut_val*
 jz_ast_json_list(yyjson_mut_doc* doc, const jz_ast_nodes* nodes)
 {
   yyjson_mut_val* array = yyjson_mut_arr(doc);
-  for (const jz_ast_node* node = nodes->first; node; node = node->next) {
+  const jz_ast_node* node = nodes->first;
+  for (; node; node = node->next) {
     if (!yyjson_mut_arr_add_val(array, jz_ast_json_node(doc, node))) {
       return NULL;
     }

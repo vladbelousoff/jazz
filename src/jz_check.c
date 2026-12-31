@@ -421,8 +421,8 @@ jz_node_is_ident(const jz_ast_node* node)
 static const jz_ast_node*
 jz_node_child(const jz_ast_node* node, jz_rule_name rule)
 {
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (jz_node_is(child, rule)) {
       return child;
     }
@@ -435,8 +435,8 @@ static size_t
 jz_node_count(const jz_ast_node* node, jz_rule_name rule)
 {
   size_t count = 0;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     count += jz_node_is(child, rule);
   }
 
@@ -446,8 +446,8 @@ jz_node_count(const jz_ast_node* node, jz_rule_name rule)
 static const jz_token*
 jz_node_ident(const jz_ast_node* node)
 {
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (jz_node_is_ident(child)) {
       return child->token;
     }
@@ -461,8 +461,8 @@ static const jz_ast_node*
 jz_node_expression(const jz_ast_node* node)
 {
   const jz_ast_node* found = NULL;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (child->kind != JZ_AST_NODE_TOKEN) {
       found = child;
     }
@@ -504,8 +504,8 @@ jz_find_symbol_in(const jz_checker* checker,
                   const jz_token* name)
 {
   const jz_symbol* found = NULL;
-  for (const jz_symbol* symbol = checker->symbols; symbol;
-       symbol = symbol->next) {
+  const jz_symbol* symbol = checker->symbols;
+  for (; symbol; symbol = symbol->next) {
     if (symbol->module->package != package || !jz_symbol_is_in(symbol, space)
         || name->ident.id != symbol->name) {
       continue;
@@ -547,8 +547,8 @@ jz_find_package(const jz_checker* checker, const jz_token* name)
     return package;
   }
 
-  for (const jz_import* import = checker->module->imports; import;
-       import = import->next) {
+  const jz_import* import = checker->module->imports;
+  for (; import; import = import->next) {
     package = import->module->package;
     if (package->name.id == name->ident.id) {
       return package;
@@ -616,8 +616,8 @@ jz_find_symbol(jz_checker* checker, jz_space space, jz_path path)
     return found;
   }
 
-  for (const jz_import* import = checker->module->imports; import;
-       import = import->next) {
+  const jz_import* import = checker->module->imports;
+  for (; import; import = import->next) {
     const jz_symbol* symbol = jz_find_symbol_in(
       checker, import->module->package, space, path.name);
     if (found && symbol && found->module->package != symbol->module->package) {
@@ -679,20 +679,21 @@ jz_find_function(jz_checker* checker, jz_path path)
 static const jz_symbol*
 jz_find_private(const jz_checker* checker, jz_path path)
 {
-  for (const jz_symbol* symbol = checker->symbols; symbol;
-       symbol = symbol->next) {
+  const jz_package* wanted =
+    path.package ? path.package : checker->module->package;
+  const jz_symbol* symbol = checker->symbols;
+  for (; symbol; symbol = symbol->next) {
     if (symbol->is_exported || symbol->module == checker->module
         || path.name->ident.id != symbol->name) {
       continue;
     }
 
     const jz_package* package = symbol->module->package;
-    if (path.package ? package == path.package
-                     : package == checker->module->package) {
+    if (package == wanted) {
       return symbol;
     }
-    for (const jz_import* import = checker->module->imports;
-         import && !path.package; import = import->next) {
+    const jz_import* import = checker->module->imports;
+    for (; import && !path.package; import = import->next) {
       if (import->module->package == package) {
         return symbol;
       }
@@ -727,8 +728,8 @@ jz_check_unknown(jz_checker* checker, const char* what, jz_path path)
       name->ident.id,
     };
   }
-  for (const jz_symbol* symbol = checker->symbols; symbol && !package.id;
-       symbol = symbol->next) {
+  const jz_symbol* symbol = checker->symbols;
+  for (; symbol && !package.id; symbol = symbol->next) {
     if (symbol->is_exported && name->ident.id == symbol->name) {
       package = symbol->module->package->name;
     }
@@ -972,9 +973,10 @@ jz_find_simple_type(const jz_checker* checker, const jz_token* name)
   if (id == jz_id_of("Self") && checker->self) {
     return checker->self;
   }
-  for (size_t i = 0; checker->generic && i < checker->generic->param_count;
-       ++i) {
-    if (checker->generic->params[i]->param.id == id) {
+  const jz_generic* generic = checker->generic;
+  size_t param_count = generic ? generic->param_count : 0;
+  for (size_t i = 0; i < param_count; ++i) {
+    if (generic->params[i]->param.id == id) {
       return checker->types[i];
     }
   }
@@ -1065,8 +1067,8 @@ jz_check_function_type(jz_checker* checker, const jz_ast_node* node)
   const jz_type** params = jz_check_new(checker, const jz_type*, count);
 
   size_t i = 0;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (jz_node_is(child, JZ_RULE_TYPE)) {
       params[i++] = jz_check_type(checker, child);
     }
@@ -1221,11 +1223,9 @@ jz_check_name_expr(jz_checker* checker, jz_path path, bool narrow)
       type = jz_check_narrow(checker, name, type,
                              jz_is_never_null(checker, variable));
     }
-    jz_expr* expr = jz_expr_new(checker,
-                                variable->flags & JZ_VARIABLE_GLOBAL
-                                  ? JZ_EXPR_GLOBAL
-                                  : JZ_EXPR_LOCAL,
-                                name, type);
+    bool is_global = variable->flags & JZ_VARIABLE_GLOBAL;
+    jz_expr_kind kind = is_global ? JZ_EXPR_GLOBAL : JZ_EXPR_LOCAL;
+    jz_expr* expr = jz_expr_new(checker, kind, name, type);
     expr->variable = variable;
     if (checker->assignment && checker->assignment->global == variable) {
       jz_global_read* read = jz_check_new(checker, jz_global_read, 1);
@@ -1261,6 +1261,12 @@ jz_check_name_expr(jz_checker* checker, jz_path path, bool narrow)
   return jz_expr_error(checker, name);
 }
 
+static bool
+jz_is_number_type(const jz_type* type)
+{
+  return type->kind == JZ_TYPE_INT || type->kind == JZ_TYPE_FLOAT;
+}
+
 static jz_expr*
 jz_check_unary(jz_checker* checker, const jz_token* op, jz_expr* operand)
 {
@@ -1281,8 +1287,7 @@ jz_check_unary(jz_checker* checker, const jz_token* op, jz_expr* operand)
     return expr;
   }
 
-  if (operand->type->kind != JZ_TYPE_INT
-      && operand->type->kind != JZ_TYPE_FLOAT) {
+  if (!jz_is_number_type(operand->type)) {
     jz_check_error(checker, op, "`-` needs a number, not %s",
                    jz_type_format(operand->type, text, sizeof(text)));
     return jz_expr_error(checker, op);
@@ -1416,6 +1421,8 @@ jz_check_operator(jz_checker* checker,
 
   jz_binary_op kind = jz_binary_op_of(op->punct);
   const jz_type* type = kind >= JZ_BINARY_EQ ? &jz_type_bool : lhs->type;
+  bool is_number = jz_is_number_type(lhs->type);
+  bool is_concat = kind == JZ_BINARY_ADD && lhs->type->kind == JZ_TYPE_STRING;
   if (kind == JZ_BINARY_EQ || kind == JZ_BINARY_NE) {
     if (lhs->type->kind == JZ_TYPE_VOID
         || (!jz_type_assignable(lhs->type, rhs->type)
@@ -1424,11 +1431,7 @@ jz_check_operator(jz_checker* checker,
                      spelling, lhs_text, rhs_text);
       return jz_expr_error(checker, op);
     }
-  } else if (lhs->type != rhs->type
-             || (lhs->type->kind != JZ_TYPE_INT
-                 && lhs->type->kind != JZ_TYPE_FLOAT
-                 && (kind != JZ_BINARY_ADD
-                     || lhs->type->kind != JZ_TYPE_STRING))) {
+  } else if (lhs->type != rhs->type || !(is_number || is_concat)) {
     jz_check_error(checker, op, "`%s` needs two %s, not %s and %s", spelling,
                    kind == JZ_BINARY_ADD ? "ints, two floats or two strings"
                                          : "ints or two floats",
@@ -1539,11 +1542,10 @@ jz_check_null_comparison(jz_checker* checker,
   jz_expr* rhs = jz_check_maybe_null_expr(checker, node->binary.rhs);
   jz_expr* expr = jz_check_operator(checker, op, lhs, rhs);
   if (!jz_expr_failed(expr)) {
-    jz_check_remember(checker,
-                      op->punct == JZ_TOKEN_PUNCT_EQUAL_EQUAL ? &out->no
-                                                              : &out->yes,
-                      jz_expr_variable(
-                        jz_node_is_null(node->binary.lhs) ? rhs : lhs));
+    bool is_equal = op->punct == JZ_TOKEN_PUNCT_EQUAL_EQUAL;
+    const jz_expr* value = jz_node_is_null(node->binary.lhs) ? rhs : lhs;
+    jz_check_remember(checker, is_equal ? &out->no : &out->yes,
+                      jz_expr_variable(value));
   }
 
   return expr;
@@ -1642,8 +1644,7 @@ jz_check_cast(jz_checker* checker, const jz_ast_node* node)
   }
 
   const jz_type* from = operand->type;
-  if ((from->kind == JZ_TYPE_INT && to->kind == JZ_TYPE_FLOAT)
-      || (from->kind == JZ_TYPE_FLOAT && to->kind == JZ_TYPE_INT)) {
+  if (jz_is_number_type(from) && jz_is_number_type(to)) {
     jz_expr* expr = jz_expr_new(checker, JZ_EXPR_CONVERT, token, to);
     expr->operand = operand;
     return expr;
@@ -1672,9 +1673,11 @@ jz_check_enum_name(jz_checker* checker, const jz_ast_node* node)
   /* A variable hides an enum, unless only the variable is imported */
   const jz_symbol* symbol = jz_find_symbol(checker, JZ_SPACE_TYPES, path);
   if (!symbol || symbol->kind != JZ_SYMBOL_ENUM
-      || jz_find_own_symbol(checker, JZ_SPACE_VALUES, path.name)
-      || (symbol->module->package != checker->module->package
-          && jz_find_global(checker, path))) {
+      || jz_find_own_symbol(checker, JZ_SPACE_VALUES, path.name)) {
+    return NULL;
+  }
+  bool is_imported = symbol->module->package != checker->module->package;
+  if (is_imported && jz_find_global(checker, path)) {
     return NULL;
   }
 
@@ -1756,20 +1759,20 @@ jz_check_field_of(jz_checker* checker, jz_expr* object, const jz_token* name)
   char text[JZ_TYPE_TEXT_MAX];
   jz_type_format(object->type, text, sizeof(text));
 
+  const jz_type* type = object->type;
+  bool is_struct = type->kind == JZ_TYPE_STRUCT;
   size_t field;
-  if (object->type->kind == JZ_TYPE_STRUCT
-      && jz_find_field(object->type->struct_info, name, &field)) {
-    const jz_type* type = object->type->struct_info->field_types[field];
-    jz_expr* expr = jz_expr_new(checker, JZ_EXPR_FIELD, name, type);
+  if (is_struct && jz_find_field(type->struct_info, name, &field)) {
+    const jz_type* field_type = type->struct_info->field_types[field];
+    jz_expr* expr = jz_expr_new(checker, JZ_EXPR_FIELD, name, field_type);
     expr->field.object = object;
     expr->field.field = field;
     return expr;
   }
 
-  if (object->type->kind == JZ_TYPE_OPTIONAL) {
+  if (type->kind == JZ_TYPE_OPTIONAL) {
     jz_check_maybe_null(checker, object, name);
-  } else if (object->type->kind == JZ_TYPE_STRUCT
-             && jz_find_method(jz_struct_of(checker, object->type), name)) {
+  } else if (is_struct && jz_find_method(jz_struct_of(checker, type), name)) {
     jz_check_error(checker, name, "The method `%.*s` can only be called",
                    jz_ident_args(name));
   } else {
@@ -1824,9 +1827,8 @@ jz_check_index(jz_checker* checker, const jz_ast_node* node)
                              object->type->dict.key, "The key")) {
       return jz_expr_error(checker, token);
     }
-    type = jz_check_require(checker,
-                            jz_type_optional(checker->types_table,
-                                             object->type->dict.value));
+    type = jz_type_optional(checker->types_table, object->type->dict.value);
+    jz_check_require(checker, type);
   } else {
     char text[JZ_TYPE_TEXT_MAX];
     jz_check_error(checker, token, "%s can't be indexed",
@@ -1852,8 +1854,8 @@ jz_check_args(jz_checker* checker,
 {
   size_t arg_count = first_slot;
 
-  for (const jz_ast_node* item = node->call.args.first; item;
-       item = item->next) {
+  const jz_ast_node* item = node->call.args.first;
+  for (; item; item = item->next) {
     const jz_ast_node* arg = item;
     size_t slot = arg_count;
 
@@ -1914,8 +1916,8 @@ jz_check_arg_types(jz_checker* checker,
                    size_t first_slot)
 {
   size_t i = first_slot;
-  for (const jz_ast_node* item = node->call.args.first; item;
-       item = item->next) {
+  const jz_ast_node* item = node->call.args.first;
+  for (; item; item = item->next) {
     if (i == type->function.param_count || !args[i].value) {
       return;
     }
@@ -2024,17 +2026,17 @@ jz_check_infer(jz_checker* checker,
       return;
     case JZ_TYPE_ARRAY:
       if (type->kind == JZ_TYPE_ARRAY || type->kind == JZ_TYPE_EMPTY_ARRAY) {
-        jz_check_infer(checker, generic, pattern->element,
-                       type->kind == JZ_TYPE_ARRAY ? type->element
-                                                   : &jz_type_null,
+        const jz_type* element =
+          type->kind == JZ_TYPE_ARRAY ? type->element : &jz_type_null;
+        jz_check_infer(checker, generic, pattern->element, element,
                        allow_unknown, types);
       }
       return;
     case JZ_TYPE_DICT:
       if (type->kind == JZ_TYPE_DICT || type->kind == JZ_TYPE_EMPTY_DICT) {
-        jz_check_infer(checker, generic, pattern->dict.value,
-                       type->kind == JZ_TYPE_DICT ? type->dict.value
-                                                  : &jz_type_null,
+        const jz_type* value =
+          type->kind == JZ_TYPE_DICT ? type->dict.value : &jz_type_null;
+        jz_check_infer(checker, generic, pattern->dict.value, value,
                        allow_unknown, types);
       }
       return;
@@ -2133,8 +2135,8 @@ jz_check_type_args(jz_checker* checker,
   const jz_type** types = jz_check_new(checker, const jz_type*, count);
   size_t i = 0;
   bool ok = true;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (jz_node_is(child, JZ_RULE_TYPE)) {
       types[i] = jz_check_type(checker, child);
       ok &= types[i++]->kind != JZ_TYPE_ERROR;
@@ -2148,7 +2150,8 @@ jz_check_type_args(jz_checker* checker,
 static const char*
 jz_check_type_text(jz_checker* checker, const jz_type* type)
 {
-  for (size_t size = JZ_TYPE_TEXT_MAX; size <= JZ_MAX_TYPE_TEXT; size *= 2) {
+  size_t size = JZ_TYPE_TEXT_MAX;
+  for (; size <= JZ_MAX_TYPE_TEXT; size *= 2) {
     char* text = jz_check_new_static(checker, char, size);
     /* Text that doesn't fit is cut before a character, which has 4 bytes */
     if (strlen(jz_type_format(type, text, size)) + 4 < size) {
@@ -2275,8 +2278,8 @@ jz_check_bounds(jz_checker* checker,
 {
   bool ok = true;
   for (size_t i = 0; i < generic->param_count; ++i) {
-    for (const jz_bound* needed = generic->bounds[i]; needed;
-         needed = needed->next) {
+    const jz_bound* needed = generic->bounds[i];
+    for (; needed; needed = needed->next) {
       const jz_bound* bound = jz_find_bounds(checker, types[i]);
       while (bound && bound->trait != needed->trait) {
         bound = bound->next;
@@ -2372,8 +2375,8 @@ jz_find_bound_method(const jz_checker* checker,
 {
   const jz_bound* bound = jz_find_bounds(checker, type);
   for (; bound; bound = bound->next) {
-    for (const jz_method* method = bound->methods; method;
-         method = method->next) {
+    const jz_method* method = bound->methods;
+    for (; method; method = method->next) {
       if (method->name.id == name->ident.id) {
         return method->function;
       }
@@ -2436,8 +2439,8 @@ jz_expr_new_call(jz_checker* checker,
 static jz_expr*
 jz_check_bad_call(jz_checker* checker, const jz_ast_node* node)
 {
-  for (const jz_ast_node* item = node->call.args.first; item;
-       item = item->next) {
+  const jz_ast_node* item = node->call.args.first;
+  for (; item; item = item->next) {
     const jz_ast_node* arg = item;
     if (jz_node_is(arg, JZ_RULE_NAMED_ARG)) {
       arg = jz_node_expression(arg);
@@ -2502,7 +2505,8 @@ jz_check_format(jz_checker* checker,
   }
 
   size_t count = 0;
-  for (const jz_ast_node* arg = node->call.args.first; arg; arg = arg->next) {
+  const jz_ast_node* arg = node->call.args.first;
+  for (; arg; arg = arg->next) {
     if (jz_node_is(arg, JZ_RULE_NAMED_ARG)) {
       jz_check_error(checker, jz_node_ident(arg),
                      "`format` has no named arguments");
@@ -2520,7 +2524,7 @@ jz_check_format(jz_checker* checker,
 
   jz_collection_item* items = jz_check_new(checker, jz_collection_item, count);
   size_t i = 0;
-  for (const jz_ast_node* arg = node->call.args.first; arg; arg = arg->next) {
+  for (arg = node->call.args.first; arg; arg = arg->next) {
     items[i].value = jz_check_expr(checker, arg);
     jz_check_has_value(checker, jz_node_token(arg), items[i++].value);
   }
@@ -2705,8 +2709,8 @@ jz_check_field_path(jz_checker* checker,
   init->path = path;
 
   size_t i = 0;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     const jz_token* name =
       child->kind == JZ_AST_NODE_TOKEN ? child->token : jz_node_ident(child);
 
@@ -2774,8 +2778,8 @@ jz_check_struct_literal(jz_checker* checker, const jz_ast_node* node)
   bool ok = true;
 
   bool first = true;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (jz_node_is(child, JZ_RULE_SPREAD)) {
       const jz_token* token = jz_node_token(child);
       if (!first) {
@@ -2800,7 +2804,8 @@ jz_check_struct_literal(jz_checker* checker, const jz_ast_node* node)
     }
   }
 
-  for (size_t i = 0; i < info->field_count && !expr->structure.base; ++i) {
+  size_t default_count = expr->structure.base ? 0 : info->field_count;
+  for (size_t i = 0; i < default_count; ++i) {
     if (!whole[i] && decl->defaults[i]) {
       uint8_t* path = jz_check_new(checker, uint8_t, 1);
       path[0] = (uint8_t)i;
@@ -2815,8 +2820,7 @@ jz_check_struct_literal(jz_checker* checker, const jz_ast_node* node)
 
   jz_field_init* given = inits + init_count;
   size_t count = 0;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  for (child = node->children.first; child; child = child->next) {
     if (!jz_node_is(child, JZ_RULE_FIELD_INIT)) {
       continue;
     }
@@ -2905,8 +2909,8 @@ jz_check_collection(jz_checker* checker, const jz_ast_node* node)
   jz_collection_item* items = NULL;
   size_t count = 0;
 
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     count += child->kind != JZ_AST_NODE_TOKEN;
   }
   items = jz_check_new(checker, jz_collection_item, count);
@@ -2915,8 +2919,7 @@ jz_check_collection(jz_checker* checker, const jz_ast_node* node)
   bool only_spreads = true;
   bool dict = node->rule != JZ_RULE_ARRAY;
   size_t i = 0;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  for (child = node->children.first; child; child = child->next) {
     if (child->kind == JZ_AST_NODE_TOKEN) {
       continue;
     }
@@ -2954,8 +2957,7 @@ jz_check_collection(jz_checker* checker, const jz_ast_node* node)
   const jz_type* key = NULL;
   const jz_type* element = NULL;
   i = 0;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  for (child = node->children.first; child; child = child->next) {
     if (child->kind == JZ_AST_NODE_TOKEN) {
       continue;
     }
@@ -3174,8 +3176,8 @@ jz_check_closure(jz_checker* checker, const jz_ast_node* node)
     jz_check_new(checker, jz_expr*, closure.capture_count);
   function->captures =
     jz_check_new(checker, jz_variable*, closure.capture_count);
-  for (const jz_capture* capture = closure.captures; capture;
-       capture = capture->next) {
+  const jz_capture* capture = closure.captures;
+  for (; capture; capture = capture->next) {
     jz_expr* value =
       jz_expr_new(checker, JZ_EXPR_LOCAL, token, capture->source->type);
     value->variable = capture->source;
@@ -3294,8 +3296,8 @@ jz_check_declare_global(jz_checker* checker,
     .index = checker->global_count++,
     .flags = JZ_VARIABLE_GLOBAL,
   };
-  for (const jz_name_node* shared = checker->shared_names; shared;
-       shared = shared->next) {
+  const jz_name_node* shared = checker->shared_names;
+  for (; shared; shared = shared->next) {
     if (shared->token->ident.id == global->name.id) {
       global->flags |= JZ_VARIABLE_SHARED;
     }
@@ -3430,7 +3432,8 @@ jz_check_assign_global(jz_checker* checker,
     stmt->local = jz_check_new(checker, jz_variable, 1);
     stmt->local->name = global->name;
     stmt->local->type = global->type;
-    for (jz_global_read* read = assignment.reads; read; read = read->next) {
+    jz_global_read* read = assignment.reads;
+    for (; read; read = read->next) {
       read->expr->kind = JZ_EXPR_LOCAL;
       read->expr->variable = stmt->local;
       read->expr->is_last_use = false;
@@ -3595,7 +3598,8 @@ jz_check_find_all_assigned(jz_checker* checker,
                            bool in_function,
                            const jz_name_node** out)
 {
-  for (const jz_ast_node* child = nodes->first; child; child = child->next) {
+  const jz_ast_node* child = nodes->first;
+  for (; child; child = child->next) {
     jz_check_find_assigned(checker, child, locals, in_function, out);
   }
 }
@@ -3655,17 +3659,20 @@ jz_check_find_assigned(jz_checker* checker,
   }
 
   switch (node->rule) {
-    case JZ_RULE_BLOCK:
-      for (const jz_ast_node* child = node->children.first; child;
-           child = child->next) {
+    case JZ_RULE_BLOCK: {
+      const jz_ast_node* child = node->children.first;
+      for (; child; child = child->next) {
         jz_check_find_assigned(checker, child, locals, in_function, out);
-        if (jz_node_is(child, JZ_RULE_STATEMENT)
-            && jz_node_first(child)->rule == JZ_RULE_LET) {
-          locals = jz_check_add_name(
-            checker, jz_node_ident(jz_node_first(child)), locals);
+        if (!jz_node_is(child, JZ_RULE_STATEMENT)) {
+          continue;
+        }
+        const jz_ast_node* stmt = jz_node_first(child);
+        if (stmt->rule == JZ_RULE_LET) {
+          locals = jz_check_add_name(checker, jz_node_ident(stmt), locals);
         }
       }
       return;
+    }
     case JZ_RULE_ASSIGNMENT: {
       const jz_ast_node* path = jz_node_child(node, JZ_RULE_PATH);
       const jz_ast_node* tail = jz_node_child(path, JZ_RULE_PATH_TAIL);
@@ -3684,8 +3691,8 @@ jz_check_find_assigned(jz_checker* checker,
       const jz_ast_node* params = node->rule == JZ_RULE_FUNCTION
                                   ? jz_node_child(node, JZ_RULE_SIGNATURE)
                                   : node;
-      for (const jz_ast_node* child = params->children.first; child;
-           child = child->next) {
+      const jz_ast_node* child = params->children.first;
+      for (; child; child = child->next) {
         if (jz_node_is(child, JZ_RULE_PARAM)) {
           locals = jz_check_add_name(checker, jz_node_ident(child), locals);
         }
@@ -3705,8 +3712,8 @@ jz_check_find_assigned(jz_checker* checker,
       const jz_ast_node* values = jz_node_child(
         jz_node_child(node, JZ_RULE_PATTERN), JZ_RULE_PATTERN_VALUES);
       if (values) {
-        for (const jz_ast_node* child = values->children.first; child;
-             child = child->next) {
+        const jz_ast_node* child = values->children.first;
+        for (; child; child = child->next) {
           if (jz_node_is_ident(child)) {
             locals = jz_check_add_name(checker, child->token, locals);
           }
@@ -3912,8 +3919,8 @@ jz_check_pattern_values(jz_checker* checker,
   arm->locals = jz_check_new(checker, jz_variable*, expected);
 
   if (values) {
-    for (const jz_ast_node* child = values->children.first; child;
-         child = child->next) {
+    const jz_ast_node* child = values->children.first;
+    for (; child; child = child->next) {
       if (!jz_node_is_ident(child)) {
         continue;
       }
@@ -3943,7 +3950,8 @@ jz_check_pattern_values(jz_checker* checker,
                      member->name.text);
     } else if (count != expected) {
       jz_check_error(checker, token, "`%s` has %zu value%s, not %zu",
-                     member->name.text, expected, expected == 1 ? "" : "s", count);
+                     member->name.text, expected, expected == 1 ? "" : "s",
+                     count);
     }
   }
 }
@@ -3977,8 +3985,8 @@ jz_check_match(jz_checker* checker, const jz_ast_node* node)
 
   const jz_state state = checker->state;
   jz_state after = {.is_dead = true};
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (!jz_node_is(child, rule)) {
       continue;
     }
@@ -4026,8 +4034,8 @@ jz_check_match_expr(jz_checker* checker, const jz_ast_node* node)
   const jz_type* type = NULL;
   size_t i = 0;
 
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (!jz_node_is(child, JZ_RULE_VALUE_ARM)) {
       continue;
     }
@@ -4118,8 +4126,8 @@ jz_check_statements(jz_checker* checker, const jz_ast_node* node)
   jz_stmt* first = NULL;
   jz_stmt** last = &first;
 
-  for (const jz_ast_node* item = node->children.first; item;
-       item = item->next) {
+  const jz_ast_node* item = node->children.first;
+  for (; item; item = item->next) {
     const jz_ast_node* child = item;
     if (jz_node_is(child, JZ_RULE_STATEMENT)) {
       *last = jz_check_statement(checker, jz_node_first(child));
@@ -4141,9 +4149,11 @@ static bool
 jz_has_break(const jz_stmt* stmt)
 {
   for (; stmt; stmt = stmt->next) {
-    if (stmt->kind == JZ_STMT_BREAK
-        || (stmt->kind == JZ_STMT_IF
-            && (jz_has_break(stmt->body) || jz_has_break(stmt->otherwise)))) {
+    if (stmt->kind == JZ_STMT_BREAK) {
+      return true;
+    }
+    if (stmt->kind == JZ_STMT_IF
+        && (jz_has_break(stmt->body) || jz_has_break(stmt->otherwise))) {
       return true;
     }
     if (stmt->kind == JZ_STMT_MATCH) {
@@ -4247,8 +4257,8 @@ jz_check_declare_enum(jz_checker* checker, const jz_ast_node* node)
   info->name = jz_check_full_name(checker, name);
   info->members = jz_check_new_static(checker, jz_enum_member, count);
 
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (!jz_node_is(child, JZ_RULE_ENUM_MEMBER)) {
       continue;
     }
@@ -4291,8 +4301,8 @@ jz_check_declare_trait(jz_checker* checker, const jz_ast_node* node)
   decl->node = node;
   jz_check_add_symbol(checker, JZ_SYMBOL_TRAIT, name)->trait = decl;
 
-  for (const jz_ast_node* method = node->children.first; method;
-       method = method->next) {
+  const jz_ast_node* method = node->children.first;
+  for (; method; method = method->next) {
     if (!jz_node_is(method, JZ_RULE_TRAIT_METHOD)) {
       continue;
     }
@@ -4352,8 +4362,8 @@ jz_check_fields(jz_checker* checker, jz_struct_decl* decl)
   decl->defaults = jz_check_new(checker, const jz_ast_node*, count);
   decl->default_functions = jz_check_new(checker, jz_hir_function*, count);
 
-  for (const jz_ast_node* node = decl->node->children.first; node;
-       node = node->next) {
+  const jz_ast_node* node = decl->node->children.first;
+  for (; node; node = node->next) {
     if (!jz_node_is(node, JZ_RULE_FIELD)) {
       continue;
     }
@@ -4418,8 +4428,8 @@ jz_check_params(jz_checker* checker,
     ++i;
   }
 
-  for (const jz_ast_node* param = node->children.first; param;
-       param = param->next) {
+  const jz_ast_node* param = node->children.first;
+  for (; param; param = param->next) {
     if (!jz_node_is(param, JZ_RULE_PARAM)) {
       continue;
     }
@@ -4455,8 +4465,8 @@ static void
 jz_check_enum_values(jz_checker* checker, jz_enum_decl* decl)
 {
   size_t i = 0;
-  for (const jz_ast_node* node = decl->node->children.first; node;
-       node = node->next) {
+  const jz_ast_node* node = decl->node->children.first;
+  for (; node; node = node->next) {
     if (!jz_node_is(node, JZ_RULE_ENUM_MEMBER)) {
       continue;
     }
@@ -4533,8 +4543,8 @@ jz_check_bound_methods(jz_checker* checker,
   checker->module = trait->module;
 
   jz_method* methods = NULL;
-  for (const jz_ast_node* child = trait->node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = trait->node->children.first;
+  for (; child; child = child->next) {
     if (!jz_node_is(child, JZ_RULE_TRAIT_METHOD)) {
       continue;
     }
@@ -4592,8 +4602,8 @@ jz_check_type_bounds(jz_checker* checker,
   size_t count = 0;
   jz_bound* bounds = NULL;
   jz_bound** last = &bounds;
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (!jz_node_is(child, JZ_RULE_PATH)) {
       continue;
     }
@@ -4637,8 +4647,8 @@ jz_check_type_params(jz_checker* checker, const jz_ast_node* signature)
                    jz_ident_args(jz_node_ident(signature)));
   }
 
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (!jz_node_is(child, JZ_RULE_TYPE_PARAM)) {
       continue;
     }
@@ -4720,8 +4730,8 @@ jz_find_signature(const jz_ast_node* parent,
                   jz_rule_name rule,
                   jz_id name)
 {
-  for (const jz_ast_node* node = parent->children.first; node;
-       node = node->next) {
+  const jz_ast_node* node = parent->children.first;
+  for (; node; node = node->next) {
     if (jz_node_is(node, rule)) {
       const jz_ast_node* signature = jz_node_child(node, JZ_RULE_SIGNATURE);
       if (jz_node_ident(signature)->ident.id == name) {
@@ -4749,8 +4759,8 @@ jz_check_trait_impl(jz_checker* checker,
   *bound = (jz_bound){.trait = trait, .next = decl->traits};
   decl->traits = bound;
 
-  for (const jz_ast_node* node = trait->node->children.first; node;
-       node = node->next) {
+  const jz_ast_node* node = trait->node->children.first;
+  for (; node; node = node->next) {
     if (!jz_node_is(node, JZ_RULE_TRAIT_METHOD)) {
       continue;
     }
@@ -4777,8 +4787,8 @@ jz_check_trait_impl(jz_checker* checker,
     }
   }
 
-  for (const jz_method* method = decl->methods; method;
-       method = method->next) {
+  const jz_method* method = decl->methods;
+  for (; method; method = method->next) {
     if (method->impl == impl
         && !jz_find_signature(trait->node, JZ_RULE_TRAIT_METHOD,
                               method->name.id)) {
@@ -4806,8 +4816,8 @@ jz_check_impl(jz_checker* checker, const jz_ast_node* node)
 
   checker->self = decl->type;
 
-  for (const jz_ast_node* child = node->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = node->children.first;
+  for (; child; child = child->next) {
     if (jz_node_is(child, JZ_RULE_PATH)) {
       trait = child != target ? child : trait;
       continue;
@@ -4828,10 +4838,10 @@ jz_check_impl(jz_checker* checker, const jz_ast_node* node)
     jz_method* method = jz_check_new(checker, jz_method, 1);
     method->name = jz_check_name(checker, method_name);
     method->impl = node;
-    method->function = jz_check_declare_function(
-      checker, child,
-      jz_check_join_name(checker, decl->info->name.text, method->name.text),
-      decl->type);
+    const char* full_name =
+      jz_check_join_name(checker, decl->info->name.text, method->name.text);
+    method->function =
+      jz_check_declare_function(checker, child, full_name, decl->type);
     method->next = decl->methods;
     decl->methods = method;
   }
@@ -4882,12 +4892,13 @@ jz_check_declare_builtin(jz_checker* checker,
   const jz_type* types[JZ_BUILTIN_PARAMS];
   size_t count = 0;
   function->params = jz_check_new(checker, jz_variable, JZ_BUILTIN_PARAMS);
-  for (; count < JZ_BUILTIN_PARAMS && builtin->params[count].name; ++count) {
+  while (count < JZ_BUILTIN_PARAMS && builtin->params[count].name) {
     types[count] = builtin->params[count].type;
     function->params[count] = (jz_variable){
       .name = jz_name_of(builtin->params[count].name),
       .type = types[count],
     };
+    ++count;
   }
 
   function->host_name = jz_name_of(builtin->host_name);
@@ -5074,8 +5085,8 @@ jz_check_declare_types(jz_checker* checker, const jz_module* module)
 {
   checker->module = module;
 
-  for (const jz_ast_node* child = module->root->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = module->root->children.first;
+  for (; child; child = child->next) {
     if (!jz_node_is(child, JZ_RULE_DECLARATION)) {
       continue;
     }
@@ -5105,8 +5116,8 @@ jz_check_declare_functions(jz_checker* checker, const jz_module* module)
 {
   checker->module = module;
 
-  for (const jz_ast_node* child = module->root->children.first; child;
-       child = child->next) {
+  const jz_ast_node* child = module->root->children.first;
+  for (; child; child = child->next) {
     if (!jz_node_is(child, JZ_RULE_DECLARATION)) {
       continue;
     }
@@ -5177,7 +5188,8 @@ jz_check_program(jz_checker* checker,
     script = script->next;
   }
 
-  for (const jz_module* module = modules; module; module = module->next) {
+  const jz_module* module = modules;
+  for (; module; module = module->next) {
     jz_check_declare_types(checker, module);
     jz_check_find_assigned(checker, module->root, NULL, false,
                            &checker->shared_names);
@@ -5189,25 +5201,26 @@ jz_check_program(jz_checker* checker,
   jz_program* program = checker->program;
   program->structs =
     jz_check_new_static(checker, const jz_struct_info*, program->struct_count);
-  for (jz_struct_decl* decl = checker->structs; decl; decl = decl->next) {
-    program->structs[decl->info->index] = decl->info;
-    checker->module = decl->module;
-    jz_check_fields(checker, decl);
+  jz_struct_decl* struct_decl = checker->structs;
+  for (; struct_decl; struct_decl = struct_decl->next) {
+    program->structs[struct_decl->info->index] = struct_decl->info;
+    checker->module = struct_decl->module;
+    jz_check_fields(checker, struct_decl);
   }
-  for (jz_enum_decl* decl = checker->enums; decl; decl = decl->next) {
-    checker->module = decl->module;
-    jz_check_enum_values(checker, decl);
+  jz_enum_decl* enum_decl = checker->enums;
+  for (; enum_decl; enum_decl = enum_decl->next) {
+    checker->module = enum_decl->module;
+    jz_check_enum_values(checker, enum_decl);
   }
 
-  for (const jz_module* module = modules; module; module = module->next) {
+  for (module = modules; module; module = module->next) {
     jz_check_declare_functions(checker, module);
   }
 
   /* Functions can use the globals, so the types of those come first */
   jz_stmt* calls = NULL;
   jz_stmt** last_call = &calls;
-  for (const jz_module* module = modules; module != script;
-       module = module->next) {
+  for (module = modules; module != script; module = module->next) {
     const jz_hir_function* function = jz_check_module(checker, module);
     if (!function->body) {
       checker->functions = function->next;
@@ -5222,23 +5235,24 @@ jz_check_program(jz_checker* checker,
   *last_call = main->body;
   main->body = calls;
 
-  for (jz_generic* generic = checker->generics; generic;
-       generic = generic->next) {
+  jz_generic* generic = checker->generics;
+  for (; generic; generic = generic->next) {
     if (generic->body) {
       jz_check_pattern_body(checker, generic);
     }
   }
 
   /* Calls of generic functions add more of them on the way */
-  for (const jz_pending_body* body = checker->bodies; body; body = body->next) {
+  const jz_pending_body* body = checker->bodies;
+  for (; body; body = body->next) {
     jz_check_body(checker, body);
   }
 
   program->global_count = checker->global_count;
   program->global_names =
     jz_check_new_static(checker, const char*, checker->global_count);
-  for (const jz_symbol* symbol = checker->symbols; symbol;
-       symbol = symbol->next) {
+  const jz_symbol* symbol = checker->symbols;
+  for (; symbol; symbol = symbol->next) {
     if (symbol->kind == JZ_SYMBOL_GLOBAL) {
       const char* package = symbol->module->package->name.text;
       const char* name = symbol->global->name.text;

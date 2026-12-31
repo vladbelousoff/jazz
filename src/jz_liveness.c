@@ -92,8 +92,8 @@ jz_live_field(jz_liveness* liveness, jz_expr* expr)
   size_t field = expr->field.field;
   uint64_t bit = (uint64_t)1 << field % 64;
   bool can_take = false;
-  for (jz_live_update* update = liveness->update; update;
-       update = update->parent) {
+  jz_live_update* update = liveness->update;
+  for (; update; update = update->parent) {
     const jz_expr* target = update->expr;
     if (target->structure.base->variable != object->variable) {
       continue;
@@ -156,7 +156,8 @@ jz_live_match(jz_liveness* liveness, const jz_match* match)
     } else {
       jz_live_block(liveness, arm->body);
     }
-    for (size_t j = 0; arm->member && j < arm->member->value_count; ++j) {
+    size_t value_count = arm->member ? arm->member->value_count : 0;
+    for (size_t j = 0; j < value_count; ++j) {
       if (arm->locals[j]) {
         jz_live_end(liveness, arm->locals[j]);
       }
@@ -173,19 +174,22 @@ static void
 jz_live_expr(jz_liveness* liveness, jz_expr* expr)
 {
   switch (expr->kind) {
-    case JZ_EXPR_LOCAL:
-      for (jz_live_update* update = liveness->update; update;
-           update = update->parent) {
+    case JZ_EXPR_LOCAL: {
+      jz_live_update* update = liveness->update;
+      for (; update; update = update->parent) {
         update->is_used |=
           update->expr->structure.base->variable == expr->variable;
       }
       jz_live_use(liveness, expr);
       break;
-    case JZ_EXPR_CLOSURE:
-      for (size_t i = expr->closure.function->capture_count; i > 0; --i) {
+    }
+    case JZ_EXPR_CLOSURE: {
+      size_t count = expr->closure.function->capture_count;
+      for (size_t i = count; i > 0; --i) {
         jz_live_expr(liveness, expr->closure.captures[i - 1]);
       }
       break;
+    }
     case JZ_EXPR_NOT:
     case JZ_EXPR_NEGATE:
     case JZ_EXPR_CONVERT:
@@ -392,11 +396,13 @@ jz_mark_last_uses(const jz_hir_function* function)
     function->captures[i]->index = liveness.local_count++;
   }
   size_t match_count = 0;
-  for (const jz_match* match = function->matches; match; match = match->next) {
+  const jz_match* match = function->matches;
+  for (; match; match = match->next) {
     ++match_count;
     for (size_t i = 0; i < match->arm_count; ++i) {
       const jz_match_arm* arm = &match->arms[i];
-      for (size_t j = 0; arm->member && j < arm->member->value_count; ++j) {
+      size_t value_count = arm->member ? arm->member->value_count : 0;
+      for (size_t j = 0; j < value_count; ++j) {
         if (arm->locals[j]) {
           arm->locals[j]->index = liveness.local_count++;
         }

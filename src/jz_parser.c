@@ -180,11 +180,13 @@ jz_parser_advance(jz_parser* parser)
 static inline bool
 jz_token_matches(const jz_token* token, jz_grammar_item item)
 {
-  return item.punct
-         ? token->kind == JZ_TOKEN_PUNCT && token->punct == item.punct
-       : item.keyword
-         ? token->kind == JZ_TOKEN_KEYWORD && token->keyword == item.keyword
-         : token->kind == item.token;
+  if (item.punct) {
+    return token->kind == JZ_TOKEN_PUNCT && token->punct == item.punct;
+  }
+  if (item.keyword) {
+    return token->kind == JZ_TOKEN_KEYWORD && token->keyword == item.keyword;
+  }
+  return token->kind == item.token;
 }
 
 static const jz_token*
@@ -237,14 +239,23 @@ jz_parse_choices(jz_parser* parser,
   bool matched = false;
   while (jz_ast_nodes_add(nodes, jz_parse_one_of(parser, choices))) {
     matched = true;
-    if (separator.punct
-          ? !jz_ast_nodes_add(nodes, jz_parse_step(parser, separator))
-          : !(last->flags & JZ_REPEATED)) {
+    bool has_more = last->flags & JZ_REPEATED;
+    if (separator.punct) {
+      has_more = jz_ast_nodes_add(nodes, jz_parse_step(parser, separator));
+    }
+    if (!has_more) {
       break;
     }
   }
 
   return matched || separator.punct || last->flags & JZ_OPTIONAL;
+}
+
+/* An item that matches nothing ends the list */
+static inline bool
+jz_grammar_is_end(const jz_grammar_item* item)
+{
+  return !item->rule && !item->punct && !item->keyword && !item->token;
 }
 
 static jz_ast_node*
@@ -256,7 +267,7 @@ jz_parse_items(jz_parser* parser, jz_rule_name name)
   }
 
   const jz_grammar_item* item = jz_grammar_lookup(name);
-  for (; item->rule || item->punct || item->keyword || item->token; ++item) {
+  for (; !jz_grammar_is_end(item); ++item) {
     const jz_grammar_item* choices = item;
     while (item->flags & JZ_OR) {
       ++item;

@@ -289,8 +289,8 @@ jz_is_moved(const jz_compiler* compiler, const jz_variable* local)
     return false;
   }
 
-  for (const jz_region* region = &compiler->region; region;
-       region = region->parent) {
+  const jz_region* region = &compiler->region;
+  for (; region; region = region->parent) {
     if (region->id == local->moved_in) {
       return true;
     }
@@ -636,10 +636,9 @@ jz_compile_float_constant(jz_compiler* compiler,
     return false;
   }
 
-  jz_emit_with_operand(
-    compiler, expr->line,
-    kind == JZ_BINARY_MUL ? JZ_OP_MUL_CONST : JZ_OP_ADD_CONST, dest,
-    right ? lhs : rhs, (int)index);
+  jz_opcode op = kind == JZ_BINARY_MUL ? JZ_OP_MUL_CONST : JZ_OP_ADD_CONST;
+  jz_emit_with_operand(compiler, expr->line, op, dest, right ? lhs : rhs,
+                       (int)index);
   return true;
 }
 
@@ -695,12 +694,15 @@ jz_compile_binary(jz_compiler* compiler, const jz_expr* expr, int dest)
                  ? jz_equality_opcode(expr)
                  : jz_arithmetic_opcode(kind, type);
 
-  if ((type->kind == JZ_TYPE_INT && !is_equality
-       && jz_compile_int_immediate(compiler, expr, dest))
-      || (type->kind == JZ_TYPE_FLOAT && !is_equality
-          && jz_compile_float_constant(compiler, expr, dest))
-      || (op == JZ_OP_ADD_STRING
-          && jz_compile_string_append(compiler, expr, dest))) {
+  bool done = false;
+  if (op == JZ_OP_ADD_STRING) {
+    done = jz_compile_string_append(compiler, expr, dest);
+  } else if (type->kind == JZ_TYPE_INT && !is_equality) {
+    done = jz_compile_int_immediate(compiler, expr, dest);
+  } else if (type->kind == JZ_TYPE_FLOAT && !is_equality) {
+    done = jz_compile_float_constant(compiler, expr, dest);
+  }
+  if (done) {
     return;
   }
 
@@ -1211,10 +1213,11 @@ jz_compile_match(jz_compiler* compiler, const jz_match* match, int dest)
     const jz_match_arm* arm = &match->arms[i];
     if (arm->kind != JZ_PATTERN_WILDCARD) {
       jz_patch_jump(compiler, table + jz_pattern_index(info, arm));
-    }
-    for (size_t j = 0; arm->kind == JZ_PATTERN_WILDCARD && j < count; ++j) {
-      if (jz_needs_wildcard(match, info, j)) {
-        jz_patch_jump(compiler, table + j);
+    } else {
+      for (size_t j = 0; j < count; ++j) {
+        if (jz_needs_wildcard(match, info, j)) {
+          jz_patch_jump(compiler, table + j);
+        }
       }
     }
     jz_compile_arm(compiler, match, arm, dest);
@@ -1676,8 +1679,8 @@ jz_compile_program(jz_compiler* compiler, const jz_hir_program* source)
   program->function_count = source->function_count;
   program->main = source->main->index;
 
-  for (const jz_hir_function* function = source->functions; function;
-       function = function->next) {
+  const jz_hir_function* function = source->functions;
+  for (; function; function = function->next) {
     jz_compile_function(compiler, function);
   }
 }
