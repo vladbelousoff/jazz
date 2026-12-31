@@ -435,8 +435,7 @@ macOS, ARM and the browser weren't available for testing.
 Each step is useful by itself. The prototype has about 1,700 new lines for the first five:
 
 1. Fix what is in the way. On Windows, `jazz` doesn't find `lib` when its path has letters
-   like `é` or `ж`. Scripts can also claim `package console;`, because `console` is missing
-   in `jz_module_library_name`.
+   like `é` or `ж`.
 2. Look for imports next to the script. This also fixes `syntax.parseFile("json.jz")`, which
    reads the file of the library today instead of yours.
 3. Add packages without libraries, with `jazz.json`, dependencies and `--packages`.

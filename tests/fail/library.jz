@@ -29,3 +29,5 @@ syntax.TokenKind.Name("a");
 
 process.args();
 // error 1: Unknown name `process`, it needs `import process;`
+console.write("a");
+// error 1: Unknown name `console`, it needs `import console;`
