@@ -1,0 +1,45 @@
+// ASCII characters are shared, which shouldn't show when one of them grows
+let word = "abca";
+let first = word[0];
+first += "!";
+print(first + word[0] + word[3] + "a"[0]); // => a!aaa
+
+letters(text: string) -> [string] {
+  let found: [string] = [];
+  for i in range(0, length(text)) {
+    let letter = text[i];
+    letter += i.toString();
+    found = [..found, letter, text[i]];
+  }
+  return found;
+}
+print(letters("aba")); // => ["a0","a","b1","b","a2","a"]
+print(letters("aéa")); // => ["a0","a","é1","é","a2","a"]
+print(letters("")); // => []
+
+count(text: string, wanted: string) -> int {
+  let count = 0;
+  for i in range(0, length(text)) {
+    if text[i] == wanted {
+      count += 1;
+    }
+  }
+  return count;
+}
+print(count("banana", "a")); // => 3
+print(count("éa🎮a", "a")); // => 2
+print(count("éa🎮a", "🎮")); // => 1
+print(["a": 1]["cab"[1]]); // => 1
+
+// The length of values that only exist for it, and of parts of others
+struct Row { cells: [string], name: string }
+lengths(row: Row, rows: [[int]], name: ?string) -> [int] {
+  return [
+    length(row.cells), length(row.name), length(rows[1]), length(row.cells[0]),
+    length(row.name + "é"), length([..row.cells, "x"]), length(range(0, 7)),
+    length(name ?? "none"), length([1, 2]),
+  ];
+}
+print(lengths(Row { cells: ["ab" + "c", "d"], name: "né" }, [[], [1, 2, 3]], null));
+// => [2,2,3,3,3,3,7,4,2]
+print(map(["a", "bcd"], (text: string) => length(text))); // => [1,3]

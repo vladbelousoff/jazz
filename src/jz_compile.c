@@ -12,8 +12,8 @@
 
 typedef struct jz_loop
 {
-  size_t start;
-  size_t breaks; /* Jumps out of it, see jz_emit_jump_into */
+  size_t breaks;    /* Jumps out of it, see jz_emit_jump_into */
+  size_t continues; /* Jumps to where the next round starts */
   int local_count;
   struct jz_loop* parent;
 } jz_loop;
@@ -153,13 +153,19 @@ jz_emit_jump_into(jz_compiler* compiler,
 }
 
 static void
-jz_patch_jumps(jz_compiler* compiler, size_t jumps)
+jz_patch_jumps_to(jz_compiler* compiler, size_t jumps, size_t target)
 {
   while (jumps > 0) {
     size_t distance = jz_decode_bx(compiler->code[jumps - 1]);
-    jz_patch_jump(compiler, jumps - 1);
+    jz_patch_jump_to(compiler, jumps - 1, target);
     jumps = distance ? jumps - distance : 0;
   }
+}
+
+static void
+jz_patch_jumps(jz_compiler* compiler, size_t jumps)
+{
+  jz_patch_jumps_to(compiler, jumps, compiler->code_count);
 }
 
 static jz_region
@@ -929,12 +935,54 @@ jz_compile_struct_equality(jz_compiler* compiler,
   compiler->top = top;
 }
 
+static bool
+jz_is_equality(const jz_expr* expr)
+{
+  return expr->kind == JZ_EXPR_BINARY
+      && (expr->binary.op == JZ_BINARY_EQ || expr->binary.op == JZ_BINARY_NE);
+}
+
+/* What is compared with null, or NULL if nothing is */
+static const jz_expr*
+jz_null_test(const jz_expr* expr)
+{
+  if (!jz_is_equality(expr)) {
+    return NULL;
+  }
+
+  return expr->binary.rhs->kind == JZ_EXPR_NULL ? expr->binary.lhs
+       : expr->binary.lhs->kind == JZ_EXPR_NULL ? expr->binary.rhs
+                                                : NULL;
+}
+
+static void
+jz_compile_null_test(jz_compiler* compiler,
+                     const jz_expr* expr,
+                     const jz_expr* value,
+                     int dest)
+{
+  int top = compiler->top;
+  jz_operand operand = jz_compile_boxed_operand(compiler, value);
+  jz_emit_abc(compiler, expr->line, JZ_OP_IS_NULL, dest, operand.reg, 0);
+  if (expr->binary.op == JZ_BINARY_NE) {
+    jz_emit_abc(compiler, expr->line, JZ_OP_NOT, dest, dest, 0);
+  }
+  jz_finish_operand(compiler, expr->line, operand);
+  compiler->top = top;
+}
+
 static void
 jz_compile_binary(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
+  const jz_expr* tested = jz_null_test(expr);
+  if (tested) {
+    jz_compile_null_test(compiler, expr, tested, dest);
+    return;
+  }
+
   jz_binary_op kind = expr->binary.op;
   const jz_type* type = expr->binary.lhs->type;
-  bool is_equality = kind == JZ_BINARY_EQ || kind == JZ_BINARY_NE;
+  bool is_equality = jz_is_equality(expr);
   bool is_same_type = type == expr->binary.rhs->type;
   bool is_flat = jz_comes_flat(expr->binary.lhs)
               || jz_comes_flat(expr->binary.rhs) || jz_type_is_flat(type);
@@ -1213,6 +1261,18 @@ jz_compile_call(jz_compiler* compiler, const jz_expr* expr, int dest)
   }
 
   int top = compiler->top;
+  if (jz_is_builtin_call(expr, ".length")) {
+    jz_operand items =
+      jz_compile_borrowed(compiler, expr->call.args[0].value);
+    jz_emit_abc(compiler, expr->line,
+                items.type->kind == JZ_TYPE_STRING ? JZ_OP_STRING_LENGTH
+                                                   : JZ_OP_LENGTH,
+                dest, items.reg, 0);
+    jz_finish_operand(compiler, expr->line, items);
+    compiler->top = top;
+    return;
+  }
+
   int width = jz_comes_boxed(expr) ? 1 : (int)jz_type_width(expr->type);
   jz_operand callee = {0};
   if (!expr->call.function) {
@@ -1850,7 +1910,7 @@ jz_compile_test(jz_compiler* compiler,
   const jz_expr* rhs = expr->binary.rhs;
   bool is_float = lhs->type->kind == JZ_TYPE_FLOAT;
   bool swap = kind == JZ_BINARY_GT || kind == JZ_BINARY_GE;
-  bool is_equality = kind == JZ_BINARY_EQ || kind == JZ_BINARY_NE;
+  bool is_equality = jz_is_equality(expr);
   bool is_less = kind == JZ_BINARY_LT || kind == JZ_BINARY_GT;
   bool is_less_equal = kind == JZ_BINARY_LE || kind == JZ_BINARY_GE;
   if (!is_equality && !is_less && !is_less_equal) {
@@ -1896,6 +1956,63 @@ jz_compile_test(jz_compiler* compiler,
   return true;
 }
 
+/*
+ * The same for strings and enums. The operands can't own objects, because there
+ * is no place to release them between the test and the jump.
+ */
+static bool
+jz_compile_same_test(jz_compiler* compiler,
+                     const jz_expr* expr,
+                     bool when,
+                     size_t* jumps)
+{
+  if (!jz_is_equality(expr) || expr->binary.lhs->type != expr->binary.rhs->type) {
+    return false;
+  }
+
+  const jz_expr* sides[] = {expr->binary.lhs, expr->binary.rhs};
+  jz_opcode op = jz_equality_opcode(sides[0]->type);
+  if (op != JZ_OP_EQ_SAME && op != JZ_OP_EQ_STRING) {
+    return false;
+  }
+  for (int i = 0; i < 2 && op == JZ_OP_EQ_STRING; ++i) {
+    if (sides[i]->kind != JZ_EXPR_LOCAL && sides[i]->kind != JZ_EXPR_STRING) {
+      return false;
+    }
+  }
+
+  int top = compiler->top;
+  jz_operand lhs = jz_compile_borrowed(compiler, sides[0]);
+  jz_operand rhs = jz_compile_borrowed(compiler, sides[1]);
+  jz_emit_abc(compiler, expr->line,
+              op == JZ_OP_EQ_SAME ? JZ_OP_TEST_SAME : JZ_OP_TEST_EQ_STRING,
+              when == (expr->binary.op == JZ_BINARY_EQ), lhs.reg, rhs.reg);
+  jz_finish_operand(compiler, expr->line, rhs);
+  jz_finish_operand(compiler, expr->line, lhs);
+  compiler->top = top;
+  jz_emit_jump_into(compiler, expr->line, JZ_OP_JUMP, 0, jumps);
+  return true;
+}
+
+/* The same for a comparison of a variable with null */
+static bool
+jz_compile_null_branch(jz_compiler* compiler,
+                       const jz_expr* expr,
+                       bool when,
+                       size_t* jumps)
+{
+  const jz_expr* value = jz_null_test(expr);
+  if (!value || value->kind != JZ_EXPR_LOCAL || jz_comes_flat(value)) {
+    return false;
+  }
+
+  bool when_null = when == (expr->binary.op == JZ_BINARY_EQ);
+  jz_emit_jump_into(compiler, expr->line,
+                    when_null ? JZ_OP_JUMP_NULL : JZ_OP_JUMP_VALUE,
+                    value->variable->reg, jumps);
+  return true;
+}
+
 /* Jumps when the condition is `when`, and continues otherwise */
 static void
 jz_compile_branch(jz_compiler* compiler,
@@ -1922,7 +2039,9 @@ jz_compile_branch(jz_compiler* compiler,
     return;
   }
 
-  if (jz_compile_test(compiler, expr, when, jumps)) {
+  if (jz_compile_test(compiler, expr, when, jumps)
+      || jz_compile_same_test(compiler, expr, when, jumps)
+      || jz_compile_null_branch(compiler, expr, when, jumps)) {
     return;
   }
 
@@ -1956,7 +2075,6 @@ static void
 jz_begin_loop(jz_compiler* compiler, jz_loop* loop)
 {
   *loop = (jz_loop){
-    .start = compiler->code_count,
     .local_count = compiler->local_count,
     .parent = compiler->loop,
   };
@@ -1977,15 +2095,21 @@ jz_compile_while(jz_compiler* compiler, const jz_stmt* stmt)
   jz_begin_loop(compiler, &loop);
 
   bool forever = stmt->value->kind == JZ_EXPR_BOOL && stmt->value->boolean;
-  size_t skip = 0;
+  /* The condition comes after the body, which saves a jump in every round */
   if (!forever) {
-    jz_compile_branch(compiler, stmt->value, false, &skip);
+    jz_emit_jump_into(compiler, stmt->line, JZ_OP_JUMP, 0, &loop.continues);
   }
+  size_t start = compiler->code_count;
   jz_compile_block(compiler, stmt->line, stmt->body);
-  size_t repeat = jz_emit_jump(compiler, stmt->line, JZ_OP_JUMP, 0);
-  jz_patch_jump_to(compiler, repeat, loop.start);
+  jz_patch_jumps(compiler, loop.continues);
+  size_t repeat = 0;
+  if (forever) {
+    jz_emit_jump_into(compiler, stmt->line, JZ_OP_JUMP, 0, &repeat);
+  } else {
+    jz_compile_branch(compiler, stmt->value, true, &repeat);
+  }
+  jz_patch_jumps_to(compiler, repeat, start);
   jz_end_loop(compiler);
-  jz_patch_jumps(compiler, skip);
 }
 
 /* Loops over an array that is in registers */
@@ -2013,6 +2137,7 @@ jz_compile_flat_for(jz_compiler* compiler, const jz_stmt* stmt)
   size_t start = compiler->code_count;
   jz_add_local(compiler, stmt->local, item);
   jz_compile_block(compiler, stmt->line, stmt->body);
+  jz_patch_jumps(compiler, loop.continues);
   jz_emit_abc(compiler, stmt->line, JZ_OP_LOOP_VALUE, index, array,
               (int)count);
   size_t repeat = jz_emit_jump(compiler, stmt->line, JZ_OP_JUMP, 0);
@@ -2024,9 +2149,38 @@ jz_compile_flat_for(jz_compiler* compiler, const jz_stmt* stmt)
   compiler->top = top;
 }
 
+/* Counts from the first argument to the second one, without an array */
+static void
+jz_compile_range_for(jz_compiler* compiler, const jz_stmt* stmt)
+{
+  int top = compiler->top;
+  int local_count = compiler->local_count;
+  jz_compile_args_at(compiler, stmt->value, top);
+  int item = jz_alloc_register(compiler);
+
+  jz_loop loop;
+  jz_begin_loop(compiler, &loop);
+  size_t skip = jz_emit_jump(compiler, stmt->line, JZ_OP_NEXT_INT, top);
+  size_t start = compiler->code_count;
+  jz_add_local(compiler, stmt->local, item);
+  jz_compile_block(compiler, stmt->line, stmt->body);
+  jz_patch_jumps(compiler, loop.continues);
+  size_t repeat = jz_emit_jump(compiler, stmt->line, JZ_OP_LOOP_INT, top);
+  jz_patch_jump_to(compiler, repeat, start);
+  jz_patch_jump(compiler, skip);
+  jz_end_loop(compiler);
+
+  compiler->local_count = local_count;
+  compiler->top = top;
+}
+
 static void
 jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
 {
+  if (jz_is_builtin_call(stmt->value, ".range")) {
+    jz_compile_range_for(compiler, stmt);
+    return;
+  }
   if (jz_flat_array(stmt->value) || jz_array_can_spread(stmt->value)) {
     jz_compile_flat_for(compiler, stmt);
     return;
@@ -2059,6 +2213,7 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
   jz_compile_block(compiler, stmt->line, stmt->body);
   jz_clear_locals(compiler, stmt->line, loop.local_count);
   compiler->region = parent;
+  jz_patch_jumps(compiler, loop.continues);
   size_t repeat = jz_emit_jump(compiler, stmt->line, JZ_OP_LOOP, array);
   jz_patch_jump_to(compiler, repeat, start);
   jz_patch_jump(compiler, skip);
@@ -2074,13 +2229,9 @@ jz_compile_jump_out(jz_compiler* compiler, const jz_stmt* stmt)
 {
   jz_loop* loop = compiler->loop;
   jz_clear_locals(compiler, stmt->line, loop->local_count);
-  if (stmt->kind == JZ_STMT_BREAK) {
-    jz_emit_jump_into(compiler, stmt->line, JZ_OP_JUMP, 0, &loop->breaks);
-    return;
-  }
-
-  size_t jump = jz_emit_jump(compiler, stmt->line, JZ_OP_JUMP, 0);
-  jz_patch_jump_to(compiler, jump, loop->start);
+  jz_emit_jump_into(compiler, stmt->line, JZ_OP_JUMP, 0,
+                    stmt->kind == JZ_STMT_BREAK ? &loop->breaks
+                                                : &loop->continues);
 }
 
 /*

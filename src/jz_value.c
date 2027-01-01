@@ -1116,6 +1116,24 @@ jz_string_format(jz_value* out, const char* fmt, ...)
   return true;
 }
 
+static bool
+jz_int_to_string(int32_t value, jz_value* out)
+{
+  char text[12];
+  char* end = text + sizeof(text);
+  char* start = end;
+  uint32_t rest = value < 0 ? 0 - (uint32_t)value : (uint32_t)value;
+  do {
+    *--start = (char)('0' + rest % 10);
+    rest /= 10;
+  } while (rest > 0);
+  if (value < 0) {
+    *--start = '-';
+  }
+
+  return jz_new_string(start, (size_t)(end - start), out);
+}
+
 /* The shortest text that reads back as the same number */
 static bool
 jz_float_to_string(float value, jz_value* out)
@@ -1128,7 +1146,12 @@ jz_float_to_string(float value, jz_value* out)
     }
   }
 
-  return jz_string_format(out, "%s%s", text, strpbrk(text, ".en") ? "" : ".0");
+  size_t length = strlen(text);
+  if (!strpbrk(text, ".en")) {
+    memcpy(text + length, ".0", 2);
+    length += 2;
+  }
+  return jz_new_string(text, length, out);
 }
 
 bool
@@ -1138,7 +1161,7 @@ jz_value_to_string(jz_value value, jz_value* out)
     case JZ_TAG_BOOL:
       return jz_string_format(out, "%s", value.boolean ? "true" : "false");
     case JZ_TAG_INT:
-      return jz_string_format(out, "%d", value.i32);
+      return jz_int_to_string(value.i32, out);
     case JZ_TAG_FLOAT:
       return jz_float_to_string(value.f32, out);
     case JZ_TAG_ENUM: {

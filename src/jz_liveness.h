@@ -48,6 +48,10 @@ jz_flat_array(const jz_expr* expr)
 bool
 jz_is_array_length(const jz_expr* expr);
 
+/* The name of a builtin starts with a dot, like `.range` */
+bool
+jz_is_builtin_call(const jz_expr* expr, const char* host_name);
+
 /* Whether this is an inline struct that comes from a place where it is boxed */
 static inline bool
 jz_comes_boxed(const jz_expr* expr)

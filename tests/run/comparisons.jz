@@ -1,0 +1,89 @@
+// Comparisons in conditions have their own instructions, so each one is here
+// both as a condition and as a value
+enum State { Idle, Running }
+enum Event { Hit(amount: int), Died }
+struct Point { x: int, y: int }
+struct Node { name: ?string, point: ?Point = null, next: ?Node = null }
+
+text(n: int) -> ?string {
+  if n > 0 {
+    return "text " + n.toString();
+  }
+  return null;
+}
+point(n: int) -> ?Point {
+  if n > 0 {
+    return Point { x: n, y: 0 };
+  }
+  return null;
+}
+
+// Null, in variables and everywhere else
+describe(node: Node, names: [string: string], key: string) -> string {
+  let found = "";
+  if node.name == null { found += "a"; }
+  if node.name != null { found += "b"; }
+  if null == node.next { found += "c"; }
+  if node.point != null { found += "d"; }
+  if names[key] == null { found += "e"; }
+  if names[key] != null && null != node.next { found += "f"; }
+  if !(names[key] == null) || node.next != null { found += "g"; }
+  let isNamed = node.name != null;
+  let isLast = node.next == null;
+  return "{} {} {} {}".format(found, isNamed, isLast, names[key] != null);
+}
+let last = Node { name: "last", point: Point { x: 1, y: 2 } };
+print(describe(last, ["a": "b"], "a")); // => bcdg true true true
+print(describe(Node { name: null, next: last }, ["a": "b"], "b")); // => aeg false false false
+
+results() {
+  print(text(1) == null); // => false
+  print(text(0) == null); // => true
+  if text(1) != null && text(0) == null { print("yes"); } // => yes
+  if text(0) != null || point(0) != null { print("never"); }
+  print(point(1) != null); // => true
+  let value = point(2);
+  if value != null { print(value.x); } // => 2
+  value = null;
+  if value == null { print("gone"); } // => gone
+}
+results();
+
+count(node: ?Node) -> int {
+  let count = 0;
+  while node != null {
+    count += 1;
+    node = node.next;
+  }
+  return count;
+}
+print(count(Node { name: null, next: last })); // => 2
+print(count(null)); // => 0
+
+// Strings
+strings(a: string, b: string) -> string {
+  let found = "";
+  if a == b { found += "a"; } else { found += "b"; }
+  if a != b { found += "c"; } else { found += "d"; }
+  if "key" == a || b == "key" { found += "e"; }
+  if !(a == "key") && b != "" { found += "f"; }
+  if a + "1" == b + "1" { found += "g"; }
+  while a != b { a = b; found += "h"; }
+  return found + (a == b).toString();
+}
+print(strings("k" + "ey", "key")); // => adegtrue
+print(strings("one", "key")); // => bcefhtrue
+print(strings("", "")); // => adgtrue
+
+// Enums
+enums(state: State, states: [State], event: Event) -> string {
+  let found = "";
+  if state == State.Idle { found += "a"; } else { found += "b"; }
+  if State.Idle != state { found += "c"; }
+  if states[0] == state && states[1] != state { found += "d"; }
+  if event == Event.Hit(1) { found += "e"; }
+  if event != Event.Died { found += "f"; }
+  return found + (state == State.Running).toString();
+}
+print(enums(State.Idle, [State.Idle, State.Running], Event.Hit(1))); // => adeffalse
+print(enums(State.Running, [State.Idle, State.Running], Event.Died)); // => bctrue

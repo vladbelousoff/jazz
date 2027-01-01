@@ -4,6 +4,7 @@
 #include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_utf8.h"
+#include "jz_util.h"
 #include "jz_value.h"
 
 #include <math.h>
@@ -77,6 +78,7 @@ struct jz_vm
   jz_value* globals;
   const jz_external** bindings;
   jz_native_call native;
+  jz_value chars[128]; /* ASCII, each one is made when a script reads it */
 
   char error[512];
 };
@@ -315,7 +317,9 @@ jz_vm_call_external(jz_vm* vm,
     if (!vm->error[0]) {
       jz_vm_error(vm, "The external function `%s` failed", function->name);
     }
-  } else if (!jz_value_fits(result, function->type->function.result)) {
+    /* Only builtins start with a dot. The host can't replace those */
+  } else if (function->host_name[0] != '.'
+             && !jz_value_fits(result, function->type->function.result)) {
     char expected[128];
     jz_type_format(function->type->function.result, expected,
                    sizeof(expected));
@@ -483,6 +487,25 @@ jz_vm_index_error(jz_vm* vm, int32_t index, size_t count)
 {
   jz_vm_error(vm, "The index %d is out of range, the array has %zu item%s",
               index, count, count == 1 ? "" : "s");
+}
+
+/* Scripts often read one character after another, so the common ones are shared */
+static bool
+jz_vm_char(jz_vm* vm, jz_value string, size_t index, jz_value* out)
+{
+  const jz_string_object* text = jz_value_string(string);
+  bool is_ascii = jz_string_count(string) == text->length;
+  size_t code = is_ascii ? (unsigned char)text->data[index] : SIZE_MAX;
+  if (code >= jz_countof(vm->chars)) {
+    return jz_string_char(string, index, out);
+  }
+
+  jz_value* shared = &vm->chars[code];
+  if (shared->tag != JZ_TAG_STRING && !jz_string_char(string, index, shared)) {
+    return false;
+  }
+  *out = jz_value_copy(*shared);
+  return true;
 }
 
 /* On failure the frames stay as they are, for the report and the cleanup */
@@ -702,6 +725,10 @@ next:
     NEXT;
   }
 
+  OP(IS_NULL)
+    A = jz_vm_bool(B.tag == JZ_TAG_NULL);
+    NEXT;
+
   OP(NEG_I32)
     A = jz_vm_int(jz_vm_sub(0, B.i32));
     NEXT;
@@ -737,6 +764,12 @@ next:
     }
     NEXT;
 
+  OP(JUMP_NULL)
+    if (A.tag == JZ_TAG_NULL) {
+      pc += jz_decode_sbx(code);
+    }
+    NEXT;
+
   OP(TEST_EQ_I32)
     TEST(B.i32 == C.i32);
   OP(TEST_LT_I32)
@@ -749,6 +782,10 @@ next:
     TEST(B.i32 < jz_decode_sc(code));
   OP(TEST_LE_INT)
     TEST(B.i32 <= jz_decode_sc(code));
+  OP(TEST_SAME)
+    TEST(jz_value_same(B, C));
+  OP(TEST_EQ_STRING)
+    TEST(jz_string_equal(B, C));
   OP(TEST_EQ_F32)
     TEST(B.f32 == C.f32);
   OP(TEST_LT_F32)
@@ -771,6 +808,24 @@ next:
     const jz_array_object* array = jz_value_array(loop[0]);
     if ((size_t)loop[1].i32 != array->count) {
       loop[2] = jz_value_copy(array->items[loop[1].i32++]);
+      pc += jz_decode_sbx(code);
+    }
+    NEXT;
+  }
+
+  OP(NEXT_INT) {
+    jz_value* loop = &A;
+    if (loop[0].i32 >= loop[1].i32) {
+      pc += jz_decode_sbx(code);
+    } else {
+      loop[2] = jz_vm_int(loop[0].i32++);
+    }
+    NEXT;
+  }
+  OP(LOOP_INT) {
+    jz_value* loop = &A;
+    if (loop[0].i32 < loop[1].i32) {
+      loop[2] = jz_vm_int(loop[0].i32++);
       pc += jz_decode_sbx(code);
     }
     NEXT;
@@ -859,10 +914,21 @@ next:
       goto out_of_string;
     }
     jz_value character;
-    if (!jz_string_char(B, (size_t)index, &character)) {
+    if (!jz_vm_char(vm, B, (size_t)index, &character)) {
       OUT_OF_MEMORY;
     }
     A = character;
+    NEXT;
+  }
+  OP(LENGTH)
+    A = jz_vm_int((int32_t)jz_value_array(B)->count);
+    NEXT;
+  OP(STRING_LENGTH) {
+    size_t length = jz_string_count(B);
+    if (length > INT32_MAX) {
+      FAIL("The string is too long to count its characters");
+    }
+    A = jz_vm_int((int32_t)length);
     NEXT;
   }
   OP(GET_KEY) {
@@ -1241,6 +1307,9 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
     }
     for (size_t i = 0; i < program->global_count; ++i) {
       jz_value_clear(&vm->globals[i]);
+    }
+    for (size_t i = 0; i < jz_countof(vm->chars); ++i) {
+      jz_value_clear(&vm->chars[i]);
     }
     jz_structs_trim();
     vm->program = NULL;

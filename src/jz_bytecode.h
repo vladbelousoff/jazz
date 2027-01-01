@@ -65,6 +65,7 @@
   X(EQ_STRING, ABC)                                                            \
   X(EQ_SAME, ABC) /* For enums */                                              \
   X(EQ, ABC)                                                                   \
+  X(IS_NULL, AB)                                                               \
   X(NEG_I32, AB)                                                               \
   X(NEG_F32, AB)                                                               \
   X(NOT, AB)                                                                   \
@@ -74,17 +75,22 @@
   X(JUMP_FALSE, TEST)                                                          \
   X(JUMP_TRUE, TEST)                                                           \
   X(JUMP_VALUE, TEST) /* Jumps by sBx unless R[A] is null */                   \
+  X(JUMP_NULL, TEST)                                                           \
   X(TEST_EQ_I32, ABC) /* Skips the next jump unless (R[B] == R[C]) == A */     \
   X(TEST_LT_I32, ABC)                                                          \
   X(TEST_LE_I32, ABC)                                                          \
   X(TEST_EQ_INT, ABS) /* The same with sC instead of R[C] */                   \
   X(TEST_LT_INT, ABS)                                                          \
   X(TEST_LE_INT, ABS)                                                          \
+  X(TEST_SAME, ABC) /* For enums */                                            \
+  X(TEST_EQ_STRING, ABC)                                                       \
   X(TEST_EQ_F32, ABC)                                                          \
   X(TEST_LT_F32, ABC)                                                          \
   X(TEST_LE_F32, ABC)                                                          \
   X(NEXT, TEST)  /* R[A+2] = R[A][R[A+1]++], or jumps by sBx at the end */     \
   X(LOOP, TEST)  /* The same, but jumps by sBx unless at the end */            \
+  X(NEXT_INT, TEST) /* R[A+2] = R[A]++, or jumps by sBx when R[A] >= R[A+1] */ \
+  X(LOOP_INT, TEST) /* The same, but jumps by sBx unless at the end */         \
   X(NEXT_VALUE, ABS) /* R[A+1] = R[B+R[A]++], or jumps when R[A] is sC. The */ \
                      /* next instruction is the jump */                        \
   X(LOOP_VALUE, ABS) /* The same, but jumps unless R[A] is sC */               \
@@ -99,6 +105,8 @@
   X(CHECK_INDEX, INT) /* Fails unless R[A] is an index for Bx items */         \
   X(GET_VALUE, ABC)   /* R[A] = R[B+R[C]], which doesn't own an object */      \
   X(GET_CHAR, ABC) /* For strings */                                           \
+  X(LENGTH, AB) /* For arrays */                                               \
+  X(STRING_LENGTH, AB)                                                         \
   X(GET_KEY, ABC)  /* R[A] = R[B][R[C]] or null, for dictionaries */           \
   X(GET_CONST_KEY, ABK)                                                        \
   X(NEW_STRUCT, STRUCT)  /* R[A] = a struct of type Bx without its fields */   \

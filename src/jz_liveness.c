@@ -101,15 +101,17 @@ jz_array_can_spread(const jz_expr* expr)
 }
 
 bool
+jz_is_builtin_call(const jz_expr* expr, const char* host_name)
+{
+  return expr->kind == JZ_EXPR_CALL && expr->call.function
+      && expr->call.function->external
+      && strcmp(expr->call.function->host_name, host_name) == 0;
+}
+
+bool
 jz_is_array_length(const jz_expr* expr)
 {
-  if (expr->kind != JZ_EXPR_CALL || !expr->call.function) {
-    return false;
-  }
-
-  /* Only builtins have names that start with a dot */
-  const jz_hir_function* function = expr->call.function;
-  return function->external && strcmp(function->host_name, ".length") == 0
+  return jz_is_builtin_call(expr, ".length")
       && expr->call.args[0].value->type->kind == JZ_TYPE_ARRAY;
 }
 
