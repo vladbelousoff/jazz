@@ -58,3 +58,25 @@ grown(count: int) -> [[string]] {
 }
 print(grown(6));
 // => [["a"],["a","0"],["a","0","a","0"],["a","0","1","2","3","4"],["a","0","1","2","3","4","a","0","1","2","3","4"]]
+
+// An array of constants is made only once, which shouldn't show
+constants(name: string) -> [[string]] {
+  let names = ["a", "b\n"];
+  let nested = [["a"], [], ["c", "d"]];
+  let first = names;
+  names = [..names, name];
+  nested = [..nested, names, [..nested[0], name]];
+  return [..nested, first];
+}
+print(constants("x"));
+// => [["a"],[],["c","d"],["a","b\n","x"],["a","x"],["a","b\n"]]
+print(constants("y") == constants("y")); // => true
+print(constants("y"));
+// => [["a"],[],["c","d"],["a","b\n","y"],["a","y"],["a","b\n"]]
+mixed() -> string {
+  let states: [?State] = [State.Idle, null];
+  let numbers = [[1.5, -2.0], [0.0]];
+  return states.toString() + numbers.toString() + [[true], [false]].toString() + [1, null].toString();
+}
+print(mixed() + mixed());
+// => ["Idle",null][[1.5,-2.0],[0.0]][[true],[false]][1,null]["Idle",null][[1.5,-2.0],[0.0]][[true],[false]][1,null]

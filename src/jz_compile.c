@@ -1420,6 +1420,61 @@ jz_compile_struct(jz_compiler* compiler, const jz_expr* expr, int dest)
   }
 }
 
+static bool
+jz_is_constant(const jz_expr* expr)
+{
+  switch (expr->kind) {
+    case JZ_EXPR_NULL:
+    case JZ_EXPR_BOOL:
+    case JZ_EXPR_INT:
+    case JZ_EXPR_FLOAT:
+    case JZ_EXPR_STRING:
+    case JZ_EXPR_ENUM:
+      return true;
+    case JZ_EXPR_ARRAY:
+      for (size_t i = 0; i < expr->collection.item_count; ++i) {
+        const jz_collection_item* item = &expr->collection.items[i];
+        if (item->spread || !jz_is_constant(item->value)) {
+          return false;
+        }
+      }
+      return true;
+    default:
+      return false;
+  }
+}
+
+/* The constants own `out`, also when this fails halfway */
+static void
+jz_fill_constant(jz_compiler* compiler, const jz_expr* expr, jz_value* out)
+{
+  switch (expr->kind) {
+    case JZ_EXPR_BOOL:
+      *out = jz_bool(expr->boolean);
+      break;
+    case JZ_EXPR_FLOAT:
+      *out = jz_float(expr->f32);
+      break;
+    case JZ_EXPR_ARRAY: {
+      size_t count = expr->collection.item_count;
+      if (!jz_array_new(count, out)) {
+        jz_compile_fail(compiler, "Out of memory");
+      }
+      jz_array_object* array = jz_value_array(*out);
+      for (size_t i = 0; i < count; ++i) {
+        array->items[i] = jz_null();
+        ++array->count;
+        jz_fill_constant(compiler, expr->collection.items[i].value,
+                         &array->items[i]);
+      }
+      break;
+    }
+    default: /* Null stays as it is */
+      jz_constant_key(compiler, expr, out);
+      break;
+  }
+}
+
 static void
 jz_compile_collection(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
@@ -1427,6 +1482,14 @@ jz_compile_collection(jz_compiler* compiler, const jz_expr* expr, int dest)
   const jz_collection_item* items = expr->collection.items;
   size_t count = expr->collection.item_count;
   size_t i = 0;
+
+  /* An empty array usually grows, so sharing it would only add a copy */
+  if (count > 0 && jz_is_constant(expr)) {
+    size_t constant = jz_add_constant(compiler, jz_null());
+    jz_fill_constant(compiler, expr, &compiler->constants[constant]);
+    jz_emit_abx(compiler, expr->line, JZ_OP_LOAD_CONST, dest, constant);
+    return;
+  }
 
   if (count > 0 && items[0].spread) {
     jz_compile_expr(compiler, items[0].value, dest);
