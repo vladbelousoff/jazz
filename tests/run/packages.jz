@@ -2,6 +2,7 @@ package main;
 
 import packages.shapes;
 import packages.more_shapes;
+import packages.tools as more;
 
 // The names of this file hide the imported ones, but not with their package
 struct Vec2 { z: int }
@@ -16,7 +17,7 @@ print(shapes.Vec2 {}); // => {"x":1,"y":2}
 let side: shapes.Vec2 = square(3);
 print(side.area()); // => 9
 print(shapes.total([side, shapes.square(2)])); // => 15
-print(shapes.total<shapes.Vec2>([])); // => 0
+print(shapes.total::<shapes.Vec2>([])); // => 0
 print(match shapes.State.Hit(4) { Idle => 0, Hit(amount) => amount }); // => 4
 print(State.Hit(1) == shapes.State.Hit(1)); // => true
 print(shapes.State.Idle); // => shapes.State.Idle
@@ -51,3 +52,10 @@ extra() -> string { return "mine"; }
 print(extra()); // => mine
 print(shapes.describe()); // => more
 print(shapes.hide(3).value); // => 3
+
+// Another name for a package, only in this file
+print(more.double(4)); // => 8
+print(double(5)); // => 10
+let tool: more.Tool = more.Tool { name: "saw" };
+print(tool); // => {"name":"saw"}
+print(more.Kind.Big); // => tools.Kind.Big

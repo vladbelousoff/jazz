@@ -31,7 +31,7 @@ both<T: Named + Other>(value: T) {}
 
 greet(1);
 // error 1: `greet` needs a type with the trait `Named`, but int doesn't implement it
-greet<?Player>(null);
+greet::<?Player>(null);
 // error 1: `greet` needs a type with the trait `Named`, but ?Player doesn't implement it
 greet([Player { hp: 1 }]);
 // error 1: `greet` needs a type with the trait `Named`, but [Player] doesn't implement it

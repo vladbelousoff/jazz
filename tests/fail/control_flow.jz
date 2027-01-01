@@ -6,3 +6,13 @@ break;
 // error 1: `break` needs a loop around it
 return;
 // error 1: `return` needs a function around it
+
+// Ranges and indexes
+for i in 0..1.5 {}
+// error 11: `..` needs two ints, not int and float
+for i, i in [1] {}
+// error 8: `i` is already declared in this block
+for i, item in 3 {}
+// error 16: `for` needs an array, not int
+for i, item in ["a"] { i = item; }
+// error 28: The new value of `i` must be int, not string

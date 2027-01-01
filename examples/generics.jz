@@ -19,12 +19,12 @@ convert<T, U>(items: [T], f: (T) -> U) -> [U] {
 print(convert([1, 2], (n: int) => "#" + n.toString()));
 // => ["#1","#2"]
 
-// If the arguments don't tell the type, write it in the call
+// If the arguments don't tell the type, write it after ::
 empty<T>() -> [T] {
   return [];
 }
-print(empty<string>()); // => []
-print(first<int>([])); // => null
+print(empty::<string>()); // => []
+print(first::<int>([])); // => null
 
 // Wrong, because Jazz can't know the type:
 // print(first([]));

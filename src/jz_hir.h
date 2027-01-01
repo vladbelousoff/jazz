@@ -18,14 +18,13 @@ typedef struct jz_hir_function jz_hir_function;
 
 enum
 {
-  JZ_VARIABLE_GLOBAL = 1 << 0,     /* Functions can't use it */
-  JZ_VARIABLE_ASSIGNED = 1 << 1,   /* After its declaration */
-  JZ_VARIABLE_CAPTURED = 1 << 2,   /* A copy that belongs to a closure */
-  JZ_VARIABLE_NEVER_NULL = 1 << 3, /* Despite its type, only for such a copy */
-  JZ_VARIABLE_BOXED = 1 << 4,      /* An inline struct that stays an object */
-  JZ_VARIABLE_SPREAD = 1 << 5,     /* A larger struct, or an array, that is in
-                                      registers */
-  JZ_VARIABLE_WHOLE = 1 << 6,      /* An array that has to be an object */
+  JZ_VARIABLE_GLOBAL = 1 << 0,   /* Functions can't use it */
+  JZ_VARIABLE_ASSIGNED = 1 << 1, /* After its declaration */
+  JZ_VARIABLE_CAPTURED = 1 << 2, /* A copy that belongs to a closure */
+  JZ_VARIABLE_BOXED = 1 << 3,    /* An inline struct that stays an object */
+  JZ_VARIABLE_SPREAD = 1 << 4,   /* A larger struct, or an array, that is in
+                                    registers */
+  JZ_VARIABLE_WHOLE = 1 << 5,    /* An array that has to be an object */
 };
 
 typedef struct
@@ -134,6 +133,7 @@ typedef struct
 typedef enum
 {
   JZ_PATTERN_MEMBER,
+  JZ_PATTERN_VALUE,
   JZ_PATTERN_NULL,
   JZ_PATTERN_WILDCARD,
 } jz_pattern_kind;
@@ -144,8 +144,9 @@ typedef struct
   uint32_t line;
   const jz_enum_member* member; /* Only for JZ_PATTERN_MEMBER */
   jz_variable** locals;         /* One for each value, NULL for `_` */
-  jz_expr* value;               /* NULL when the match is a statement */
-  jz_stmt* body;
+  jz_expr* literal;             /* Only for JZ_PATTERN_VALUE */
+  jz_expr* value;
+  jz_stmt* body; /* Instead of a value. In an expression, it never ends */
 } jz_match_arm;
 
 /* The arms handle everything that the subject can be, and `_` comes last */
@@ -221,6 +222,14 @@ struct jz_expr
   };
 };
 
+/* The type of a field. The expression has another one where it can't be null */
+static inline const jz_type*
+jz_declared_type(const jz_expr* expr)
+{
+  const jz_struct_info* info = expr->field.object->type->struct_info;
+  return info->fields.items[expr->field.field].type;
+}
+
 #define JZ_DEFERRED_FIELDS_MAX 16
 
 /*
@@ -263,6 +272,7 @@ struct jz_stmt
    */
   jz_variable* local;
   jz_variable* global;
+  jz_variable* index; /* Counts the rounds of a for loop, can be NULL */
   jz_stmt* body;
   jz_stmt* otherwise;
   jz_match* match;

@@ -1,6 +1,6 @@
 // Every array has these methods. Together they replace most loops.
 // Like everything, they return new arrays
-let numbers = range(1, 6);
+let numbers = 1..6;
 print(numbers); // => [1,2,3,4,5]
 print(numbers.length()); // => 5
 print(numbers.reverse()); // => [5,4,3,2,1]

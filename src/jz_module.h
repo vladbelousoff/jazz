@@ -44,6 +44,7 @@ struct jz_module;
 typedef struct jz_import
 {
   const struct jz_module* module;
+  jz_name name; /* What the file calls the package, see `import a as b;` */
   const struct jz_import* next;
 } jz_import;
 

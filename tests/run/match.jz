@@ -193,3 +193,72 @@ print(json.pretty(circle, Indent.TwoSpaces));
 // =>     "radius": 2.0
 // =>   }
 // => }
+
+// Numbers, strings and bools
+word(n: int) -> string {
+  return match n { 0 => "zero", -1 => "minus one", 1_000_000 => "million", _ => "many" };
+}
+print([0, -1, 1000000, 5].map(word)); // => ["zero","minus one","million","many"]
+key(text: string) -> int {
+  match text + "" {
+    "a" => { return 1; }
+    "b\n" => { return 2; }
+    "" => { return 0; }
+    _ => { return 9; }
+  }
+}
+print([key("a"), key("b\n"), key(""), key("zz")]); // => [1,2,0,9]
+half(x: float) -> string { return match x { 0.5 => "half", -1.5 => "minus", _ => "other" }; }
+print([half(0.5), half(-1.5), half(2.0)]); // => ["half","minus","other"]
+print(match 1 < 2 { true => "yes", false => "no" }); // => yes
+
+// With null, the other arms know that the value isn't null
+name(text: ?string) -> string { return match text { null => "nobody", "x" => "x!", _ => text + "?" }; }
+print(name(null) + name("x") + name("y")); // => nobodyx!y?
+next(n: ?int) -> int { return match n { null => 0, 3 => n * 2, _ => n + 1 }; }
+print([next(null), next(3), next(4)]); // => [0,6,5]
+flag(on: ?bool) -> string { return match on { null => "?", true => "on", false => "off" }; }
+print(flag(null) + flag(true) + flag(false)); // => ?onoff
+
+// An arm is a value or a block, and the comma after a block is optional
+enum Answer { Text(text: string), Skip, Stop }
+match 3 { 1 => print("one"), 3 => { print("three"); } _ => print("other") } // => three
+
+// A block in a `match` with a value has to leave
+early(answer: Answer) -> string {
+  let text = match answer {
+    Text(text) => text + "!",
+    Skip => { return "skipped" + "!"; }
+    Stop => { let made = "st" + "op"; return made; },
+  };
+  return "got " + text;
+}
+print(early(Answer.Text("a" + "b"))); // => got ab!
+print(early(Answer.Skip) + early(Answer.Stop)); // => skipped!stop
+collect(answers: [Answer]) -> string {
+  let all = "";
+  for i, answer in answers {
+    let text = match answer {
+      Text(text) => "{}{}".format(text, i),
+      Skip => { continue; }
+      Stop => { break; }
+    };
+    all = match text { "end0" => { return "ended"; } _ => all + text };
+  }
+  return all;
+}
+print(collect([Answer.Text("a"), Answer.Skip, Answer.Text("b"), Answer.Stop, Answer.Text("c")]));
+// => a0b2
+print(collect([Answer.Text("end")])); // => ended
+let joined = "g" + "0";
+for text in ["a", "b", "c"] {
+  joined = match text { "b" => { break; } _ => joined + text };
+}
+print(joined); // => g0a
+let named = (n: int) => match n { 1 => "one", _ => { return "other" + "!"; } };
+print([1, 2].map(named)); // => ["one","other!"]
+nested(n: int, more: ?int) -> int {
+  let result = match n { 1 => match more { null => { return -1; } _ => more + 1 }, _ => 0 };
+  return result * 10;
+}
+print([nested(1, null), nested(1, 2), nested(2, null)]); // => [-1,30,0]

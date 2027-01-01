@@ -8,7 +8,7 @@
  *
  *   half(0); // runtime error in `half`: Division by zero
  *
- *   import broken; // fails: Error at broken.jz:1:5: Unexpected token `=`
+ *   import broken; // fails: Error at broken.jz:1:5: Expected a name after `let`
  *
  *   console.error("Hello"); // stderr: Hello
  *

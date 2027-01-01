@@ -4,7 +4,7 @@ findPlayer() -> ?Player { return null; }
 
 let mine: ?Player = findPlayer();
 if mine != null {
-  mine.hp;
+  let hp = mine.hp;
   let copied = () => mine.hp;
 }
 let late = () => mine.hp;
@@ -35,8 +35,10 @@ branches(player: ?Player, other: ?Player) {
     // error 12: `player` is ?Player and may be null, compare it with null or use `??` first
   }
   if player != null && player.target != null {
-    player.target + 1;
-    // error 19: `+` needs two ints, two floats or two strings, not ?int and int
+    let sum = player.target + 1;
+    player = Player { hp: 1 };
+    sum = player.target + 1;
+    // error 25: `+` needs two ints, two floats or two strings, not ?int and int
   }
 }
 
@@ -97,4 +99,25 @@ generic<T>(value: ?T) -> T {
     // error 12: The returned value must be T, not ?T
   }
   return value;
+}
+
+// Fields
+struct Team { leader: ?Player = null, size: ?int = null }
+fields(team: Team, other: Team) {
+  if team.leader != null && team.size != null {
+    print(team.leader.hp + team.size);
+    print(other.size + 1);
+    // error 22: `+` needs two ints, two floats or two strings, not ?int and int
+    team = Team { ..other, size: 1 };
+    print(team.size + 1);
+    // error 21: `+` needs two ints, two floats or two strings, not ?int and int
+  }
+  while team.size != null {
+    print(team.size + 1);
+    team = other;
+  }
+  if other.leader == null { return; }
+  print(other.leader.hp);
+  print(other.leader.target + 1);
+  // error 29: `+` needs two ints, two floats or two strings, not ?int and int
 }

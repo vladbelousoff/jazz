@@ -33,9 +33,8 @@ struct World impl {
   }
 
   next() -> Self {
-    let ys = range(0, self.rows.length());
-    return World { rows: ys.map((y: int) => {
-      let xs = range(0, self.rows[y].length());
+    return World { rows: (0..self.rows.length()).map((y: int) => {
+      let xs = 0..self.rows[y].length();
       return join(xs.map((x: int) => self.cell(x, y)), "");
     }) };
   }
@@ -47,11 +46,11 @@ wrap(n: int, size: int) -> int {
 
 join(texts: [string], between: string) -> string {
   let joined = "";
-  for i in range(0, texts.length()) {
+  for i, text in texts {
     if i > 0 {
       joined += between;
     }
-    joined += texts[i];
+    joined += text;
   }
   return joined;
 }
@@ -69,7 +68,7 @@ while worlds.length() < 5 {
 }
 
 // All generations next to each other. Try another start, or more rounds
-for y in range(0, worlds[0].rows.length()) {
+for y in 0..worlds[0].rows.length() {
   let row = worlds.map((world: World) => world.rows[y]);
   print(join(row, "   "));
 }

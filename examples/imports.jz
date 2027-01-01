@@ -14,6 +14,10 @@ let origin = math.Vec2 { x: 0.0, y: 0.0 };
 print(origin.lengthSquared()); // => 0.0
 print(game.maxHp()); // => 100
 
+// If its name is too long or already taken, pick another one
+import game.math as m;
+print(m.Vec2 { x: 1.0, y: 0.0 }.lengthSquared()); // => 1.0
+
 // Wrong, because game.jz doesn't export it:
 // print(game.hasHp(5));
 

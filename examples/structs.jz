@@ -14,6 +14,10 @@ let ada = Player { name: "Ada", position: Vec2 { x: 2.0 } };
 print(ada.name); // => Ada
 print(ada.position); // => {"x":2.0,"y":0.0}
 
+// If a variable has the name of the field, write it only once
+let name = "Bob";
+print(Player { name, hp: 50 }.name); // => Bob
+
 // Wrong, because `name` has no default:
 // Player { hp: 50 };
 

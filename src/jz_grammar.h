@@ -9,6 +9,8 @@ enum
   JZ_OR = 1 << 0, /* The next step is another choice, and has the flags */
   JZ_OPTIONAL = 1 << 1,
   JZ_REPEATED = 1 << 2,
+  JZ_ANY_NAME = 1 << 3,   /* A name that can also be a keyword */
+  JZ_BLOCK_ENDS = 1 << 4, /* No separator is needed after a block */
 };
 
 /* A step of a rule, which has only one of the first four */

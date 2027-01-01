@@ -113,5 +113,5 @@ print(choose(start, start).items); // => [1]
 print(start.items); // => [1]
 
 // Values that nothing uses
-["un" + "used"];
-"un" + "used";
+["un" + "used"].length();
+("un" + "used").length();

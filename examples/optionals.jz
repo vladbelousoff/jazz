@@ -47,14 +47,14 @@ print(best); // => 8
 best = 9;
 print(best + 1); // => 10
 
-// Only variables can be checked like this, so copy a field first
+// It works for fields too. But copy an item of an array or dictionary
+// into a variable first
 struct Player impl {
   aim() -> string {
-    let target = self.target;
-    if target == null {
+    if self.target == null {
       return self.name + " waits";
     }
-    return self.name + " aims at " + target;
+    return self.name + " aims at " + self.target;
   }
 }
 print(guest.aim()); // => Guest waits

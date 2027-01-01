@@ -66,8 +66,9 @@ jz_comes_flat(const jz_expr* expr)
     case JZ_EXPR_LOCAL:
     case JZ_EXPR_GLOBAL: /* An optional one that can't be null here is boxed */
       return jz_variable_is_flat(expr->variable);
-    case JZ_EXPR_FIELD:
-      return jz_comes_flat(expr->field.object);
+    case JZ_EXPR_FIELD: /* The same goes for an optional field */
+      return expr->type == jz_declared_type(expr)
+          && jz_comes_flat(expr->field.object);
     case JZ_EXPR_INDEX:
       return false;
     case JZ_EXPR_CALL:
@@ -503,6 +504,9 @@ jz_live_loop_pass(jz_liveness* liveness, jz_stmt* stmt, jz_live_set after)
   jz_live_block(liveness, stmt->body);
   if (stmt->kind == JZ_STMT_FOR) {
     jz_live_declare(liveness, stmt->local, jz_copy_cost(stmt->local->type));
+    if (stmt->index) {
+      jz_live_end(liveness, stmt->index);
+    }
   }
   jz_live_merge(liveness, liveness->live, after);
   if (stmt->kind == JZ_STMT_WHILE) {
@@ -632,6 +636,22 @@ jz_live_block(jz_liveness* liveness, jz_stmt* first)
   jz_reverse_statements(last);
 }
 
+static void
+jz_live_prepare(jz_liveness* liveness, const jz_stmt* stmt);
+
+/* Only the whole value of a statement can have blocks in it */
+static void
+jz_live_prepare_arms(jz_liveness* liveness, const jz_match* match)
+{
+  for (size_t i = 0; i < match->arm_count; ++i) {
+    const jz_match_arm* arm = &match->arms[i];
+    jz_live_prepare(liveness, arm->body);
+    if (arm->value && arm->value->kind == JZ_EXPR_MATCH) {
+      jz_live_prepare_arms(liveness, arm->value->match);
+    }
+  }
+}
+
 /* Numbers the locals, and finds how deep the statements are nested */
 static void
 jz_live_prepare(jz_liveness* liveness, const jz_stmt* stmt)
@@ -650,8 +670,13 @@ jz_live_prepare(jz_liveness* liveness, const jz_stmt* stmt)
       jz_live_prepare(liveness, stmt->body);
       jz_live_prepare(liveness, stmt->otherwise);
     }
-    for (size_t i = 0; stmt->match && i < stmt->match->arm_count; ++i) {
-      jz_live_prepare(liveness, stmt->match->arms[i].body);
+    if (stmt->index) {
+      stmt->index->index = liveness->local_count++;
+    }
+    if (stmt->match) {
+      jz_live_prepare_arms(liveness, stmt->match);
+    } else if (stmt->value && stmt->value->kind == JZ_EXPR_MATCH) {
+      jz_live_prepare_arms(liveness, stmt->value->match);
     }
   }
 

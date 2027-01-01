@@ -90,23 +90,28 @@ jz_match_keyword(const char* start, size_t length)
   return JZ_TOKEN_KEYWORD_INVALID;
 }
 
+/* The number doesn't fit if the token is invalid */
 static inline jz_token
-jz_token_make_number(const char* start, size_t length, bool is_float)
+jz_token_make_number(const char* start, size_t length, int base, bool is_float)
 {
   char buf[64];
-  if (length >= sizeof(buf)) {
-    return jz_token_make(JZ_TOKEN_INVALID);
+  size_t used = 0;
+  for (size_t i = 0; i < length; ++i) {
+    if (used + 1 == sizeof(buf)) {
+      return jz_token_make(JZ_TOKEN_INVALID);
+    }
+    if (start[i] != '_') {
+      buf[used++] = start[i];
+    }
   }
 
-  memcpy(buf, start, length);
-  buf[length] = 0;
-
+  buf[used] = 0;
   char* end;
   errno = 0;
 
   if (is_float) {
     float f32 = strtof(buf, &end);
-    if (errno == ERANGE || end != buf + length) {
+    if (errno == ERANGE || end != buf + used) {
       return jz_token_make(JZ_TOKEN_INVALID);
     }
 
@@ -115,13 +120,13 @@ jz_token_make_number(const char* start, size_t length, bool is_float)
     return token;
   }
 
-  long i32 = strtol(buf, &end, 10);
-  if (errno == ERANGE || i32 > INT32_MAX || end != buf + length) {
+  unsigned long long i32 = strtoull(buf, &end, base);
+  if (errno == ERANGE || i32 > (uint32_t)INT32_MAX + 1 || end != buf + used) {
     return jz_token_make(JZ_TOKEN_INVALID);
   }
 
   jz_token token = jz_token_make(JZ_TOKEN_NUMBER_I32);
-  token.i32 = (int32_t)i32;
+  token.i32 = i32 > INT32_MAX ? INT32_MIN : (int32_t)i32;
   return token;
 }
 
@@ -330,6 +335,76 @@ jz_lexer_string(jz_lexer* lexer)
   return token;
 }
 
+static inline bool
+jz_is_hex_digit(char c)
+{
+  return jz_is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+/* Digits that can have `_` between them. Returns false without a digit */
+static bool
+jz_lexer_digits(jz_lexer* lexer, bool (*is_digit)(char c))
+{
+  if (!is_digit(*jz_lexer_cursor(lexer))) {
+    return false;
+  }
+
+  do {
+    jz_lexer_skip(lexer, is_digit);
+    const char* cur = jz_lexer_cursor(lexer);
+    if (cur[0] != '_' || !is_digit(cur[1])) {
+      return true;
+    }
+    jz_lexer_advance(lexer);
+  } while (true);
+}
+
+static jz_token
+jz_lexer_number(jz_lexer* lexer)
+{
+  const char* start = jz_lexer_cursor(lexer);
+  bool is_hex = start[0] == '0' && (start[1] == 'x' || start[1] == 'X');
+  bool is_float = false;
+  bool ok = true;
+
+  if (is_hex) {
+    jz_lexer_advance(lexer);
+    jz_lexer_advance(lexer);
+    ok = jz_lexer_digits(lexer, jz_is_hex_digit);
+  } else {
+    jz_lexer_digits(lexer, jz_is_digit);
+    const char* cur = jz_lexer_cursor(lexer);
+    if (cur[0] == '.' && jz_is_digit(cur[1])) {
+      is_float = true;
+      jz_lexer_advance(lexer);
+      jz_lexer_digits(lexer, jz_is_digit);
+      cur = jz_lexer_cursor(lexer);
+    }
+    if (cur[0] == 'e' || cur[0] == 'E') {
+      is_float = true;
+      jz_lexer_advance(lexer);
+      if (cur[1] == '-' || cur[1] == '+') {
+        jz_lexer_advance(lexer);
+      }
+      ok = jz_lexer_digits(lexer, jz_is_digit);
+    }
+  }
+
+  const char* end = jz_lexer_cursor(lexer);
+  if (!ok || jz_is_ident_char(*end)) {
+    jz_lexer_error(lexer, "Invalid number literal");
+    return jz_token_make(JZ_TOKEN_INVALID);
+  }
+
+  jz_token token = jz_token_make_number(start, (size_t)(end - start),
+                                        is_hex ? 16 : 10, is_float);
+  if (token.kind == JZ_TOKEN_INVALID) {
+    jz_lexer_error(lexer, is_float ? "The number doesn't fit into a float"
+                                   : "The number doesn't fit into an int");
+  }
+  return token;
+}
+
 static inline jz_token
 jz_lexer_scan(jz_lexer* lexer)
 {
@@ -349,20 +424,7 @@ jz_lexer_scan(jz_lexer* lexer)
   }
 
   if (jz_is_digit(cur[0]) || (cur[0] == '.' && jz_is_digit(cur[1]))) {
-    jz_lexer_skip(lexer, jz_is_digit);
-    bool is_float = false;
-    const char* dot = jz_lexer_cursor(lexer);
-    if (dot[0] == '.' && jz_is_digit(dot[1])) {
-      is_float = true;
-      jz_lexer_advance(lexer);
-      jz_lexer_skip(lexer, jz_is_digit);
-    }
-    size_t length = jz_lexer_cursor(lexer) - cur;
-    jz_token token = jz_token_make_number(cur, length, is_float);
-    if (token.kind == JZ_TOKEN_INVALID) {
-      jz_lexer_error(lexer, "Invalid number literal");
-    }
-    return token;
+    return jz_lexer_number(lexer);
   }
 
   jz_token_punct punct;
@@ -422,6 +484,7 @@ jz_lexer_next(jz_lexer* lexer)
   token.file = lexer->file;
   token.line = line;
   token.column = column;
+  token.end_column = lexer->column;
   return token;
 }
 

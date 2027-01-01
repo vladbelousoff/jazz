@@ -32,7 +32,7 @@ totals(words: [string]) {
   print(words.reduce("", (text: string, word: string) => word + text));
   print(words.reduce("x", (text: string, word: string) => word));
   print(words.reduce("x", (text: string, word: string) => text));
-  print(words.reduce(cast<[string]>([]), (list: [string], word: string) => [..list, word]));
+  print(words.reduce(cast::<[string]>([]), (list: [string], word: string) => [..list, word]));
   print([1, 2].reduce(Vec2 { x: 1, y: 0 }, (at: Vec2, n: int) => Vec2 { x: at.y, y: at.x + n }));
   print(words.reduce(Player { name: "" }, (p: Player, word: string) => Player { ..p, name: p.name + word }).name);
   print(words);

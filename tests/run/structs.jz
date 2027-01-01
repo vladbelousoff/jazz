@@ -49,3 +49,14 @@ struct Handler { run: (int) -> int }
 twice(n: int) -> int { return n * 2; }
 print(Handler { run: twice }.run(21)); // => 42
 print(Handler { run: twice }); // => {"run":"<function twice>"}
+
+// A variable with the name of the field
+let name = "Cid";
+let position = Vec2 { x: 1.0 };
+print(Player { name, position }); // => {"name":"Cid","hp":100,"position":{"x":1.0,"y":-1.5},"tag":null}
+
+// Keywords are fine as names of fields
+struct Rule { in: int, match: string = "all", type: ?string = null }
+let rule = Rule { in: 1 };
+print(rule.in); // => 1
+print(Rule { ..rule, match: rule.match + "!" }); // => {"in":1,"match":"all!","type":null}

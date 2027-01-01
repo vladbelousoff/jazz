@@ -35,7 +35,7 @@ struct Health {
 
 // The rest of the script is the same as always
 hpOf(entity: int) -> int {
-  let health = getComponent<Health>(entity);
+  let health = getComponent::<Health>(entity);
   if health == null {
     return 0;
   }

@@ -8,12 +8,12 @@
 // error 5: Use `}}` for a brace, not a single `}`
 "{}".format(value: 1);
 // error 13: `format` has no named arguments
-"{}".format<int>(1);
+"{}".format::<int>(1);
 // error 6: `format` is not generic
 let a = "{}".format;
 // error 14: The method `format` can only be called
-cast<?string>("{}").format(1);
-// error 21: The value is ?string and may be null, use `??` first
+cast::<?string>("{}").format(1);
+// error 23: The value is ?string and may be null, use `??` first
 
 nothing() {}
 "{}".format(nothing());
@@ -22,8 +22,8 @@ nothing() {}
 // It is the same with `toString`
 1.toString(2);
 // error 3: Expected 0 arguments, not 1
-cast<?int>(null).toString();
-// error 18: The value is ?int and may be null, use `??` first
+cast::<?int>(null).toString();
+// error 20: The value is ?int and may be null, use `??` first
 nothing().toString();
 // error 11: nothing has no method `toString`
 let b = 1.toString;

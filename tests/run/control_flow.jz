@@ -77,7 +77,7 @@ forever() -> string {
 }
 print(forever()); // => once
 
-for unused in cast<[int]>([]) {
+for unused in cast::<[int]>([]) {
   print("never");
 }
 
@@ -93,3 +93,9 @@ for item in [1, 2] {
 // => 11
 // => 21
 print(outer); // => 1
+
+// `??` comes before comparisons, and after `+`
+let ages = ["Ada": 36];
+print(ages["Ada"] ?? 0 == 36); // => true
+print(ages["Bob"] ?? 1 + 1); // => 2
+print(ages["Bob"] ?? ages["Cid"] ?? 7 > 6 && true); // => true

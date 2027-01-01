@@ -1,6 +1,7 @@
 import packages.a;
 import packages.b;
 import packages.uses_json;
+import packages.renamed as short;
 
 // The packages that other files import aren't there
 encode(1);
@@ -47,3 +48,8 @@ a.number = 2;
 // error 3: `number` is a global variable of packages/a.jz, other files can't use it
 a.point.x = 2;
 // error 3: Fields can't be assigned, use a copy with changes like in `player = Player { ..player, hp: 1 }`
+
+// Only the other name is known
+print(short.one());
+renamed.one();
+// error 1: Unknown name `renamed`

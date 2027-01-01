@@ -174,10 +174,10 @@ $("discard").onclick = () => {
 const SYNTAX = new RegExp([
   /(?<comment>\/\/.*)/,
   /(?<string>"(?:\\.|[^"\\\n])*"?)/,
-  /(?<number>(?<!\w)\d*\.?\d+)/,
-  /(?<keyword>\b(?:let|struct|impl|return|package|import|export|enum|trait|external|if|else|match|for|in|while|break|continue|true|false|null|self)\b)/,
+  /(?<number>(?<!\w)(?:0[xX][\da-fA-F_]+|(?:\d[\d_]*(?:\.\d[\d_]*)?|(?<!\.)\.\d+)(?:[eE][+-]?\d+)?))/,
+  /(?<keyword>\b(?:let|struct|impl|return|package|import|as|export|enum|trait|external|if|else|match|for|in|while|break|continue|true|false|null|self)\b)/,
   /(?<type>\b(?:int|float|bool|string|[A-Z]\w*)\b)/,
-  /(?<call>[A-Za-z_]\w*(?=\(|<[^<>()\n]*>\())/,
+  /(?<call>[A-Za-z_]\w*(?=\(|(?:::)?<[^<>()\n]*>\())/,
   /[A-Za-z_]\w*/,
 ].map((part) => part.source).join("|"), "gu");
 

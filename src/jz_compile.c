@@ -1077,14 +1077,15 @@ jz_compile_flat_field(jz_compiler* compiler,
                       int offset,
                       int dest)
 {
+  const jz_type* type = jz_declared_type(expr);
   if (root->kind == JZ_EXPR_GLOBAL) {
-    jz_emit_global(compiler, expr->line, JZ_OP_GET_GLOBAL, expr->type, dest,
+    jz_emit_global(compiler, expr->line, JZ_OP_GET_GLOBAL, type, dest,
                    root->variable->index + (size_t)offset);
     return;
   }
 
   if (root->kind == JZ_EXPR_LOCAL) {
-    jz_emit_copy(compiler, expr->line, jz_type_width(expr->type), dest,
+    jz_emit_copy(compiler, expr->line, jz_type_width(type), dest,
                  root->variable->reg + offset);
     return;
   }
@@ -1092,7 +1093,7 @@ jz_compile_flat_field(jz_compiler* compiler,
   int top = compiler->top;
   int object = jz_alloc_registers(compiler, root->type);
   jz_compile_expr(compiler, root, object);
-  jz_emit_copy(compiler, expr->line, jz_type_width(expr->type), dest,
+  jz_emit_copy(compiler, expr->line, jz_type_width(type), dest,
                object + offset);
   compiler->top = top;
 }
@@ -1806,7 +1807,7 @@ jz_compile_arm(jz_compiler* compiler,
   jz_region parent;
   compiler->region = jz_enter_region(compiler, &parent);
 
-  if (arm->kind == JZ_PATTERN_WILDCARD) {
+  if (arm->kind == JZ_PATTERN_WILDCARD || arm->kind == JZ_PATTERN_VALUE) {
     jz_emit_clear(compiler, arm->line, match->subject->type, top - 1);
   } else if (arm->member && arm->member->values.count > 0) {
     const jz_field_list values = arm->member->values;
@@ -1863,11 +1864,68 @@ jz_needs_wildcard(const jz_match* match, const jz_enum_info* info, size_t index)
 }
 
 static void
+jz_compile_branch(jz_compiler* compiler,
+                  const jz_expr* expr,
+                  bool when,
+                  size_t* jumps);
+
+/* Compares the subject with the pattern of each arm, one after the other */
+static void
+jz_compile_value_match(jz_compiler* compiler,
+                       const jz_match* match,
+                       const jz_type* type,
+                       int dest)
+{
+  int top = compiler->top;
+  int reg = jz_alloc_register(compiler);
+  jz_compile_expr(compiler, match->subject, reg);
+  jz_variable hidden = {.type = match->subject->type, .reg = (uint16_t)reg};
+
+  size_t end = 0;
+  for (size_t i = 0; i < match->arm_count; ++i) {
+    const jz_match_arm* arm = &match->arms[i];
+    jz_expr null = {.kind = JZ_EXPR_NULL, .line = arm->line, .type = &jz_type_null};
+    jz_expr subject = {.kind = JZ_EXPR_LOCAL, .line = arm->line, .type = hidden.type, .variable = &hidden};
+    jz_expr test = {
+      .kind = JZ_EXPR_BINARY,
+      .line = arm->line,
+      .type = &jz_type_bool,
+      .binary = {
+        .op = JZ_BINARY_EQ,
+        .lhs = &subject,
+        .rhs = arm->kind == JZ_PATTERN_NULL ? &null : arm->literal,
+      },
+    };
+
+    size_t next = 0;
+    bool is_last = i + 1 == match->arm_count;
+    if (!is_last) {
+      jz_compile_branch(compiler, &test, false, &next);
+    }
+    jz_compile_arm(compiler, match, arm, type, dest);
+    if (!is_last) {
+      jz_emit_jump_into(compiler, arm->line, JZ_OP_JUMP, 0, &end);
+      jz_patch_jumps(compiler, next);
+    }
+  }
+
+  jz_patch_jumps(compiler, end);
+  compiler->top = top;
+}
+
+static void
 jz_compile_match(jz_compiler* compiler,
                  const jz_match* match,
                  const jz_type* type,
                  int dest)
 {
+  const jz_type* inner = match->subject->type;
+  inner = inner->kind == JZ_TYPE_OPTIONAL ? inner->element : inner;
+  if (inner->kind != JZ_TYPE_ENUM) {
+    jz_compile_value_match(compiler, match, type, dest);
+    return;
+  }
+
   uint32_t line = match->subject->line;
   const jz_type* subject_type = match->subject->type;
   bool is_optional = subject_type->kind == JZ_TYPE_OPTIONAL;
@@ -2126,9 +2184,27 @@ jz_compile_while(jz_compiler* compiler, const jz_stmt* stmt)
   jz_end_loop(compiler);
 }
 
+/* The index starts at -1, and every round begins with the next one */
+static void
+jz_compile_for_body(jz_compiler* compiler, const jz_stmt* stmt, int counter)
+{
+  jz_variable* index = stmt->index;
+  if (index) {
+    jz_emit_abc(compiler, stmt->line, JZ_OP_ADD_INT, counter, counter, 1);
+    int reg = counter;
+    if (index->flags & JZ_VARIABLE_ASSIGNED) {
+      reg = jz_alloc_register(compiler);
+      jz_emit_abc(compiler, stmt->line, JZ_OP_COPY, reg, counter, 0);
+    }
+    jz_add_local(compiler, index, reg);
+  }
+
+  jz_compile_block(compiler, stmt->line, stmt->body);
+}
+
 /* Loops over an array that is in registers */
 static void
-jz_compile_flat_for(jz_compiler* compiler, const jz_stmt* stmt)
+jz_compile_flat_for(jz_compiler* compiler, const jz_stmt* stmt, int counter)
 {
   int top = compiler->top;
   int local_count = compiler->local_count;
@@ -2150,7 +2226,7 @@ jz_compile_flat_for(jz_compiler* compiler, const jz_stmt* stmt)
   size_t skip = jz_emit_jump(compiler, stmt->line, JZ_OP_JUMP, 0);
   size_t start = compiler->code_count;
   jz_add_local(compiler, stmt->local, item);
-  jz_compile_block(compiler, stmt->line, stmt->body);
+  jz_compile_for_body(compiler, stmt, counter);
   jz_patch_jumps(compiler, loop.continues);
   jz_emit_abc(compiler, stmt->line, JZ_OP_LOOP_VALUE, index, array,
               (int)count);
@@ -2165,7 +2241,7 @@ jz_compile_flat_for(jz_compiler* compiler, const jz_stmt* stmt)
 
 /* Counts from the first argument to the second one, without an array */
 static void
-jz_compile_range_for(jz_compiler* compiler, const jz_stmt* stmt)
+jz_compile_range_for(jz_compiler* compiler, const jz_stmt* stmt, int counter)
 {
   int top = compiler->top;
   int local_count = compiler->local_count;
@@ -2177,7 +2253,7 @@ jz_compile_range_for(jz_compiler* compiler, const jz_stmt* stmt)
   size_t skip = jz_emit_jump(compiler, stmt->line, JZ_OP_NEXT_INT, top);
   size_t start = compiler->code_count;
   jz_add_local(compiler, stmt->local, item);
-  jz_compile_block(compiler, stmt->line, stmt->body);
+  jz_compile_for_body(compiler, stmt, counter);
   jz_patch_jumps(compiler, loop.continues);
   size_t repeat = jz_emit_jump(compiler, stmt->line, JZ_OP_LOOP_INT, top);
   jz_patch_jump_to(compiler, repeat, start);
@@ -2191,16 +2267,24 @@ jz_compile_range_for(jz_compiler* compiler, const jz_stmt* stmt)
 static void
 jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
 {
+  int start_top = compiler->top;
+  int counter = 0;
+  if (stmt->index) {
+    counter = jz_alloc_register(compiler);
+    jz_emit_abx(compiler, stmt->line, JZ_OP_LOAD_INT, counter, (uint32_t)-1);
+  }
+
   if (jz_is_builtin_call(stmt->value, ".range")) {
-    jz_compile_range_for(compiler, stmt);
+    jz_compile_range_for(compiler, stmt, counter);
+    compiler->top = start_top;
     return;
   }
   if (jz_flat_array(stmt->value) || jz_array_can_spread(stmt->value)) {
-    jz_compile_flat_for(compiler, stmt);
+    jz_compile_flat_for(compiler, stmt, counter);
+    compiler->top = start_top;
     return;
   }
 
-  int top = compiler->top;
   int local_count = compiler->local_count;
   int array = jz_alloc_register(compiler);
   int index = jz_alloc_register(compiler);
@@ -2224,7 +2308,7 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
     item = flat;
   }
   jz_add_local(compiler, stmt->local, item);
-  jz_compile_block(compiler, stmt->line, stmt->body);
+  jz_compile_for_body(compiler, stmt, counter);
   jz_clear_locals(compiler, stmt->line, loop.local_count);
   compiler->region = parent;
   jz_patch_jumps(compiler, loop.continues);
@@ -2235,7 +2319,7 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
 
   compiler->local_count = local_count;
   jz_emit_clear(compiler, stmt->line, stmt->value->type, array);
-  compiler->top = top;
+  compiler->top = start_top;
 }
 
 static void

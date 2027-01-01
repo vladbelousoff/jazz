@@ -29,15 +29,15 @@ let e = Event.Died();
 // error 15: `Event.Died` has no values, remove the `()`
 let f = Event.Gone(1);
 // error 15: The enum `Event` has no member `Gone`
-Event.Hit<int>(1, true);
+Event.Hit::<int>(1, true);
 // error 7: `Event.Hit` is not generic
 let g = [event: 1];
 // error 10: Dictionary keys can't be Event, because its members have values
 
 // Every member needs exactly one arm
 let maybe: ?Event = null;
-match 1 { _ => {} }
-// error 7: `match` needs an enum, not int
+match [1] { _ => {} }
+// error 7: `match` needs an enum, a number, a string or a bool, not [int]
 match event { Hit(_, _) => {} }
 // error 1: `match` doesn't handle `Heal`, `Died`
 match maybe { Hit(_, _) => {}, Heal(_) => {}, Died => {} }
@@ -96,3 +96,42 @@ stuck(event: Event) -> int {
   }
 }
 // error 1: `stuck` must return a value on every path
+
+// Numbers, strings and bools
+match 1 { 1 => {} }
+// error 1: `match` doesn't handle every int, add an arm for `_`
+match "a" { "a" => {} "b" => {} }
+// error 1: `match` doesn't handle every string, add an arm for `_`
+match true { true => {} }
+// error 1: `match` doesn't handle `false`
+match 1 { 1 => {} 0x1 => {} _ => {} }
+// error 19: `1` is already handled
+match -1 { -1 => {} -1 => {} _ => {} }
+// error 21: `-1` is already handled
+match "a" { "a" => {} "a" => {} _ => {} }
+// error 23: `"a"` is already handled
+match 1 { "a" => {} 1.5 => {} null => {} _ => {} }
+// error 11: The pattern must be int, not string
+// error 21: The pattern must be int, not float
+// error 31: int is never null
+match 1 { Hit => {} _ => {} }
+// error 11: A pattern for int is a value like `1`, or `_`
+match event { 1 => {} _ => {} }
+// error 15: A pattern for Event is one of its members
+match true { true => {} false => {} _ => {} }
+// error 37: `_` is never reached
+let optional: ?int = 1;
+match optional { 1 => {} null => {} }
+// error 1: `match` doesn't handle every int, add an arm for `_`
+
+// A block has no value
+let k = match 1 { 1 => { print("one"); } _ => 2 };
+// error 24: This arm needs a value, or has to end with `return`, `break` or `continue`
+inside() {
+  for i in 0..3 {
+    let l = 1 + match i { 1 => { break; } _ => 2 };
+    // error 32: This arm needs a value. It can only have a block if the `match` is all that a `let`, `=` or `return` gets
+    print(match i { 1 => { return; } _ => 2 });
+    // error 26: This arm needs a value. It can only have a block if the `match` is all that a `let`, `=` or `return` gets
+  }
+}

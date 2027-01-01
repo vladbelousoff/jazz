@@ -181,9 +181,17 @@ jz_module_add_names(jz_module_loader* loader, const jz_module* module)
 {
   for (size_t i = 0; i < module->tokens.count; ++i) {
     const jz_token* token = &module->tokens.items[i];
-    if (token->kind == JZ_TOKEN_IDENT
-        && !jz_module_add_name(loader, token, token->ident.start,
-                               token->ident.length, token->ident.id)) {
+    bool ok = true;
+    if (token->kind == JZ_TOKEN_IDENT) {
+      ok = jz_module_add_name(loader, token, token->ident.start,
+                              token->ident.length, token->ident.id);
+    } else if (token->kind == JZ_TOKEN_KEYWORD) {
+      /* Fields can have the same names */
+      const char* text = jz_token_keyword_spelling(token->keyword);
+      ok = jz_module_add_name(loader, token, text, strlen(text),
+                              jz_id_of(text));
+    }
+    if (!ok) {
       return false;
     }
   }
@@ -305,8 +313,58 @@ jz_module_import(jz_module_loader* loader, const jz_ast_node* node)
   return jz_module_load(loader, name, file, input);
 }
 
+/* `as` gives the package another name in this file */
+static bool
+jz_module_import_name(jz_module_loader* loader,
+                      const jz_ast_node* node,
+                      const jz_module* module,
+                      const jz_package* package,
+                      jz_name* out)
+{
+  const jz_ast_node* alias = node->children.first->next->next;
+  *out = package->name;
+  if (alias->kind != JZ_AST_NODE_RULE) {
+    return true;
+  }
+
+  const jz_token* token = alias->children.last->token;
+  if (!package->name.id) {
+    jz_report_mistake(loader->reporter, token->file, token->line, token->column,
+                      "`as` needs a package, and this file has no "
+                      "`package name;`");
+    return false;
+  }
+
+  const jz_import* other = module->imports;
+  while (other
+         && (other->name.id != token->ident.id
+             || other->module->package == package)) {
+    other = other->next;
+  }
+  if (other
+      || (module->package != package
+          && module->package->name.id == token->ident.id)) {
+    jz_report_mistake(loader->reporter, token->file, token->line, token->column,
+                      "`%.*s` is already the name of another package",
+                      (int)token->ident.length, token->ident.start);
+    return false;
+  }
+
+  char* text = jz_arena_alloc(loader->arena, token->ident.length + 1);
+  if (!text) {
+    jz_report_out_of_memory(loader->reporter);
+    return false;
+  }
+
+  memcpy(text, token->ident.start, token->ident.length);
+  text[token->ident.length] = 0;
+  *out = (jz_name){text, token->ident.id};
+  return true;
+}
+
 static bool
 jz_module_add_import(jz_module_loader* loader,
+                     const jz_ast_node* node,
                      jz_module* module,
                      const jz_module* imported)
 {
@@ -317,6 +375,11 @@ jz_module_add_import(jz_module_loader* loader,
   }
 
   *import = (jz_import){.module = imported, .next = module->imports};
+  if (!jz_module_import_name(loader, node, module, imported->package,
+                             &import->name)) {
+    return false;
+  }
+
   module->imports = import;
   return true;
 }
@@ -368,7 +431,7 @@ jz_module_load(jz_module_loader* loader,
       node = node->children.first;
       if (node->rule == JZ_RULE_IMPORT) {
         const jz_module* imported = jz_module_import(loader, node);
-        ok &= imported && jz_module_add_import(loader, module, imported);
+        ok &= imported && jz_module_add_import(loader, node, module, imported);
       }
     }
   }

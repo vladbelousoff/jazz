@@ -11,7 +11,7 @@ print(true.toString()); // => true
 print("a \\ b".toString()); // => a \ b
 print(State.Idle.toString()); // => State.Idle
 print(twice.toString()); // => <function twice>
-print((cast<?int>(null) ?? 3).toString()); // => 3
+print((cast::<?int>(null) ?? 3).toString()); // => 3
 
 // Everything that contains other values looks like JSON
 print(["a", "b"].toString() == json.encode(["a", "b"])); // => true

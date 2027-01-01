@@ -178,5 +178,40 @@ last<T>(items: [T], fallback: ?T) -> T {
   return get();
 }
 print(last(["a", "b"], null)); // => b
-print(last<int>([], 7)); // => 7
-print(last<?int>([1, 2], 7)); // => 2
+print(last::<int>([], 7)); // => 7
+print(last::<?int>([1, 2], 7)); // => 2
+
+// Fields, also through other fields
+struct Spot { x: float = 0.0, y: float = 0.0 }
+struct Unit { name: ?string = null, hp: ?int = null, at: ?Spot = null, leader: ?Unit = null }
+let unit = Unit { name: "A" + "da", hp: 5, at: Spot { x: 3.0 }, leader: Unit { name: "Bob" } };
+if unit.name != null { print(unit.name + "!"); } // => Ada!
+if unit.at != null {
+  let at = unit.at;
+  let later = () => unit.at.x + at.x;
+  print([unit.at.x, later()]); // => [3.0,6.0]
+  print(Spot { ..unit.at, y: 1.0 }); // => {"x":3.0,"y":1.0}
+}
+if unit.leader != null && unit.leader.name != null { print(unit.leader.name.length()); } // => 3
+if unit.leader == null || unit.leader.name == null { print("none"); } else { print(unit.leader.name); }
+// => Bob
+describe(unit: Unit) -> string {
+  if unit.at == null { return "nowhere"; }
+  let name = match unit.name { null => "nobody", _ => unit.name + "!" };
+  return "{} {}".format(unit.at.x + 1.0, name);
+}
+print(describe(unit)); // => 4.0 Ada!
+print(describe(Unit {})); // => nowhere
+while unit.hp != null {
+  print(unit.hp - 1); // => 4
+  unit = Unit { ..unit, hp: null };
+}
+
+// Small structs keep their fields in registers
+struct Small { hp: ?int = null, at: ?Spot = null }
+sum(small: Small) -> float {
+  if small.hp != null && small.at != null { return cast::<float>(small.hp) + small.at.x + small.at.y; }
+  return -1.0;
+}
+print(sum(Small { hp: 1, at: Spot { x: 2.0, y: 3.0 } })); // => 6.0
+print(sum(Small { hp: 1 })); // => -1.0

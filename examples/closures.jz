@@ -34,7 +34,7 @@ print(addFive(10)); // => 15
 
 // Without a result, the type ends after the parameters
 repeat(times: int, action: (int)) {
-  for i in range(0, times) {
+  for i in 0..times {
     action(i);
   }
 }

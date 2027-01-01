@@ -8,14 +8,14 @@ let players = [Player { name: "Ada" }, Player { name: "Bob", hp: 5 }];
 identity<T>(value: T) -> T { return value; }
 print(identity(3)); // => 3
 print(identity("a" + "b")); // => ab
-print(identity<?Player>(null)); // => null
+print(identity::<?Player>(null)); // => null
 
 first<T>(items: [T]) -> ?T {
   for item in items { return item; }
   return null;
 }
 print(first([1, 2])); // => 1
-print(first<int>([])); // => null
+print(first::<int>([])); // => null
 print(first([null, 3])); // => null
 
 has<T>(items: [T], wanted: T) -> bool {
@@ -36,9 +36,9 @@ print(compose((n: int) => n + 1, (n: int) => n.toString() + "!")(4)); // => 5!
 orElse<T>(value: ?T, other: T) -> T { return value ?? other; }
 print(orElse(null, 7)); // => 7
 print(orElse(first(players), Player { name: "none" }).name); // => Ada
-print(orElse<?int>(null, null)); // => null
+print(orElse::<?int>(null, null)); // => null
 print([1, 2].map((n: ?int) => n ?? 0)); // => [1,2]
-print([1].map<int, ?int>((n: int) => cast<?int>(null))); // => [null]
+print([1].map::<int, ?int>((n: int) => cast::<?int>(null))); // => [null]
 
 // Generic functions call themselves and each other
 repeat<T>(value: T, n: int) -> [T] {
@@ -67,7 +67,7 @@ struct Player impl {
   with<T>(value: T, f: (Player, T) -> Player) -> Player { return f(self, value); }
 }
 print(players[0].with(5, (p: Player, n: int) => Player { ..p, hp: n })); // => {"name":"Ada","hp":5}
-print(players[0].with<string>(value: "Eve", f: (p: Player, name: string) => Player { ..p, name: name }));
+print(players[0].with::<string>(value: "Eve", f: (p: Player, name: string) => Player { ..p, name: name }));
 // => {"name":"Eve","hp":100}
 get<T>(items: [string: T], key: string) -> ?T { return items[key]; }
 print(get(["a": [1]], "a")); // => [1]
@@ -97,7 +97,7 @@ struct Loud impl {
 describe<T>(value: T) -> string { return value.toString() + json.encode(value); }
 print(Loud { text: "a" }.toString()); // => a!
 print(describe(Loud { text: "a" })); // => {"text":"a"}{"text":"a"}
-print(describe(cast<?int>(null))); // => nullnull
+print(describe(cast::<?int>(null))); // => nullnull
 
 // These aren't type arguments
 let a = 1;

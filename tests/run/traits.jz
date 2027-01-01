@@ -39,14 +39,14 @@ survivors<T: Damageable>(targets: [T]) -> [T] {
   return targets.map((target: T) => hit(target)).filter((target: T) => target.isAlive());
 }
 print(survivors([ada, Player { label: "Bob", hp: 5 }])); // => [{"label":"Ada","hp":90}]
-print(survivors<Crate>([])); // => []
+print(survivors::<Crate>([])); // => []
 
 // Several bounds
 report<T: Damageable + Named, U: Damageable>(a: T, b: U) -> string {
   return "{} {} {}".format(a.name(), a.isAlive(), b.damage(1).isAlive());
 }
 print(report(ada, Crate { parts: ["lid"] })); // => Ada true false
-print(report<Player, Player>(ada, ada)); // => Ada true true
+print(report::<Player, Player>(ada, ada)); // => Ada true true
 
 // `Self` as a parameter
 trait Ordered {

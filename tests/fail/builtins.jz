@@ -54,7 +54,7 @@ println("old");
 [1].size();
 // error 5: [int] has no method `size`
 [].reverse();
-// error 4: `reverse` would return [null], add a type like in `reverse<...>(...)`
+// error 4: `reverse` would return [null], add a type like in `reverse::<...>(...)`
 let count = [1].length;
 // error 17: The method `length` can only be called
 let find = [1].find;
@@ -65,7 +65,7 @@ let find = [1].find;
 // Only `length` is also for strings, and other values have none of them
 "abc".reverse();
 // error 7: string has no method `reverse`
-"abc".length<string>();
+"abc".length::<string>();
 // error 7: `length` is not generic
 1.length();
 // error 3: int has no method `length`

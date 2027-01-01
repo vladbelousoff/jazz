@@ -3,7 +3,7 @@ print("Hello, " + name + "!"); // => Hello, Ada!
 print("a" + "b" == "ab"); // => true
 print("a" + "b" != "ba"); // => true
 print("" + ""); // =>
-print((cast<?string>(null) ?? "no") + "body"); // => nobody
+print((cast::<?string>(null) ?? "no") + "body"); // => nobody
 
 repeat(text: string, times: int) -> string {
   if times == 0 {

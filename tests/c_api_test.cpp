@@ -325,12 +325,12 @@ TEST_CASE_FIXTURE(machine, "the result must have the declared type")
     struct Player { hp: int = 100 }
     external convert<T, U>(value: T) -> U;
   )";
-  CHECK(exec(convert + "expect(convert<int, ?int>(1) == 1);"));
-  CHECK(exec(convert + "expect(convert<?Player, Player>(Player {}).hp == 100);"));
-  CHECK_FALSE(exec(convert + "convert<int, string>(1);"));
+  CHECK(exec(convert + "expect(convert::<int, ?int>(1) == 1);"));
+  CHECK(exec(convert + "expect(convert::<?Player, Player>(Player {}).hp == 100);"));
+  CHECK_FALSE(exec(convert + "convert::<int, string>(1);"));
   CHECK(exec(convert + R"(
     let ages = ["Ada": 36];
-    expect(convert<[string: int], ?[string: int]>(ages) == ages);
+    expect(convert::<[string: int], ?[string: int]>(ages) == ages);
   )"));
   CHECK(exec(R"(
     external convert(f: (int) -> int) -> (int) -> int;
@@ -642,7 +642,7 @@ TEST_CASE_FIXTURE(machine, "problems go to a reporter")
     ++static_cast<counts*>(user)->reports;
     CHECK(problem->file == nullptr);
     CHECK(problem->line == 1);
-    CHECK(std::strcmp(problem->text, "Error at 1:5: Unexpected token `=`") == 0);
+    CHECK(std::strcmp(problem->text, "Error at 1:5: Expected a name after `let`") == 0);
   };
   auto release = [](void* user) { ++static_cast<counts*>(user)->releases; };
   jz_vm_set_reporter(vm, report, &state, release);

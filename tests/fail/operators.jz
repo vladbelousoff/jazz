@@ -2,7 +2,7 @@ let a = 1 + 2.0;
 // error 11: `+` needs two ints, two floats or two strings, not int and float
 let b = "a" + 1;
 // error 13: `+` needs two ints, two floats or two strings, not string and int
-let c = "a" + cast<?string>(null);
+let c = "a" + cast::<?string>(null);
 // error 13: `+` needs two ints, two floats or two strings, not string and ?string
 let d = "a" - "b";
 // error 13: `-` needs two ints or two floats, not string and string
@@ -12,17 +12,31 @@ let f = -"a";
 // error 9: `-` needs a number, not string
 let g = true && 1;
 // error 14: `&&` needs two bools, not bool and int
-let h = cast<?int>(null) ?? "a";
-// error 26: The right side of `??` must be int, not string
+let h = cast::<?int>(null) ?? "a";
+// error 28: The right side of `??` must be int, not string
 let i = 5 ?? 6;
 // error 11: `??` needs an optional on the left, int is never null
-let j = cast<int>("1");
-// error 14: Can't cast string to int
-cast<Missing>(1);
-// error 6: Unknown type `Missing`
+let j = cast::<int>("1");
+// error 16: Can't cast string to int
+cast::<Missing>(1);
+// error 8: Unknown type `Missing`
 
 let text = "abc";
 let k = text["0"];
 // error 14: A string index must be int, not string
 let l = 1[0];
 // error 11: int can't be indexed
+
+// Nothing uses these
+1 + 2;
+// error 3: The result of `+` isn't used
+text;
+// error 1: This value isn't used
+text == "a";
+// error 6: The result of `==` isn't used, assign with `=`
+!true;
+// error 1: The result of `!` isn't used
+() => 1;
+// error 1: This value isn't used
+if true { text.length() > 1; }
+// error 25: The result of `>` isn't used

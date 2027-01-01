@@ -1,6 +1,10 @@
 #include "jz_grammar.h"
 
-/* No rule has more than 10 steps, so an empty one follows them */
+/*
+ * No rule has more than 10 steps, so an empty one follows them. The parser
+ * never goes back: the first token decides which choice it takes, and
+ * jz_can_start looks further ahead where that isn't enough.
+ */
 static const jz_grammar_item jz_grammar[][11] = {
   [JZ_RULE_PROGRAM] = {
     {.rule = JZ_RULE_PACKAGE, .flags = JZ_OPTIONAL},
@@ -16,8 +20,8 @@ static const jz_grammar_item jz_grammar[][11] = {
   [JZ_RULE_DECLARATION] = {
     {.rule = JZ_RULE_IMPORT, .flags = JZ_OR},
     {.rule = JZ_RULE_EXPORT, .flags = JZ_OR},
-    {.rule = JZ_RULE_STRUCT, .flags = JZ_OR},
     {.rule = JZ_RULE_IMPL, .flags = JZ_OR},
+    {.rule = JZ_RULE_STRUCT, .flags = JZ_OR},
     {.rule = JZ_RULE_ENUM, .flags = JZ_OR},
     {.rule = JZ_RULE_TRAIT, .flags = JZ_OR},
     {.rule = JZ_RULE_EXTERNAL_STRUCT, .flags = JZ_OR},
@@ -27,7 +31,12 @@ static const jz_grammar_item jz_grammar[][11] = {
   [JZ_RULE_IMPORT] = {
     {.keyword = JZ_TOKEN_KEYWORD_IMPORT},
     {.rule = JZ_RULE_PATH},
+    {.rule = JZ_RULE_IMPORT_NAME, .flags = JZ_OPTIONAL},
     {.punct = JZ_TOKEN_PUNCT_SEMICOLON},
+  },
+  [JZ_RULE_IMPORT_NAME] = {
+    {.keyword = JZ_TOKEN_KEYWORD_AS},
+    {.token = JZ_TOKEN_IDENT},
   },
   [JZ_RULE_EXPORT] = {
     {.keyword = JZ_TOKEN_KEYWORD_EXPORT},
@@ -46,7 +55,7 @@ static const jz_grammar_item jz_grammar[][11] = {
     {.punct = JZ_TOKEN_PUNCT_RBRACE},
   },
   [JZ_RULE_FIELD] = {
-    {.token = JZ_TOKEN_IDENT},
+    {.token = JZ_TOKEN_IDENT, .flags = JZ_ANY_NAME},
     {.rule = JZ_RULE_TYPE_ANNOTATION},
     {.rule = JZ_RULE_FIELD_DEFAULT, .flags = JZ_OPTIONAL},
   },
@@ -141,13 +150,12 @@ static const jz_grammar_item jz_grammar[][11] = {
   },
   [JZ_RULE_PATH_TAIL] = {
     {.punct = JZ_TOKEN_PUNCT_DOT},
-    {.token = JZ_TOKEN_IDENT},
+    {.token = JZ_TOKEN_IDENT, .flags = JZ_ANY_NAME},
   },
   [JZ_RULE_TYPE] = {
     {.rule = JZ_RULE_NAMED_TYPE, .flags = JZ_OR},
     {.rule = JZ_RULE_OPTIONAL_TYPE, .flags = JZ_OR},
-    {.rule = JZ_RULE_ARRAY_TYPE, .flags = JZ_OR},
-    {.rule = JZ_RULE_DICT_TYPE, .flags = JZ_OR},
+    {.rule = JZ_RULE_ARRAY_TYPE, .flags = JZ_OR}, /* Or a dict_type */
     {.rule = JZ_RULE_FUNCTION_TYPE},
   },
   [JZ_RULE_TYPE_ANNOTATION] = {
@@ -155,6 +163,7 @@ static const jz_grammar_item jz_grammar[][11] = {
     {.rule = JZ_RULE_TYPE},
   },
   [JZ_RULE_TYPE_ARGS] = {
+    {.punct = JZ_TOKEN_PUNCT_COLON_COLON},
     {.punct = JZ_TOKEN_PUNCT_LESS},
     {.rule = JZ_RULE_TYPE, .separator = JZ_TOKEN_PUNCT_COMMA},
     {.punct = JZ_TOKEN_PUNCT_GREATER},
@@ -165,18 +174,6 @@ static const jz_grammar_item jz_grammar[][11] = {
   [JZ_RULE_OPTIONAL_TYPE] = {
     {.punct = JZ_TOKEN_PUNCT_QUESTION},
     {.rule = JZ_RULE_TYPE},
-  },
-  [JZ_RULE_ARRAY_TYPE] = {
-    {.punct = JZ_TOKEN_PUNCT_LBRACKET},
-    {.rule = JZ_RULE_TYPE},
-    {.punct = JZ_TOKEN_PUNCT_RBRACKET},
-  },
-  [JZ_RULE_DICT_TYPE] = {
-    {.punct = JZ_TOKEN_PUNCT_LBRACKET},
-    {.rule = JZ_RULE_TYPE},
-    {.punct = JZ_TOKEN_PUNCT_COLON},
-    {.rule = JZ_RULE_TYPE},
-    {.punct = JZ_TOKEN_PUNCT_RBRACKET},
   },
   [JZ_RULE_FUNCTION_TYPE] = {
     {.punct = JZ_TOKEN_PUNCT_LPAREN},
@@ -194,7 +191,7 @@ static const jz_grammar_item jz_grammar[][11] = {
     {.rule = JZ_RULE_ASSIGNMENT, .flags = JZ_OR},
     {.rule = JZ_RULE_RETURN, .flags = JZ_OR},
     {.rule = JZ_RULE_IF, .flags = JZ_OR},
-    {.rule = JZ_RULE_MATCH_STATEMENT, .flags = JZ_OR},
+    {.rule = JZ_RULE_MATCH, .flags = JZ_OR},
     {.rule = JZ_RULE_FOR, .flags = JZ_OR},
     {.rule = JZ_RULE_WHILE, .flags = JZ_OR},
     {.rule = JZ_RULE_BREAK, .flags = JZ_OR},
@@ -236,24 +233,17 @@ static const jz_grammar_item jz_grammar[][11] = {
     {.rule = JZ_RULE_IF, .flags = JZ_OR},
     {.rule = JZ_RULE_BLOCK},
   },
-  [JZ_RULE_MATCH_STATEMENT] = {
-    {.keyword = JZ_TOKEN_KEYWORD_MATCH},
-    {.rule = JZ_RULE_HEAD_EXPRESSION},
-    {.punct = JZ_TOKEN_PUNCT_LBRACE},
-    {.rule = JZ_RULE_BLOCK_ARM, .separator = JZ_TOKEN_PUNCT_COMMA},
-    {.punct = JZ_TOKEN_PUNCT_RBRACE},
-  },
-  [JZ_RULE_BLOCK_ARM] = {
-    {.rule = JZ_RULE_PATTERN},
-    {.punct = JZ_TOKEN_PUNCT_FAT_ARROW},
-    {.rule = JZ_RULE_BLOCK},
-  },
   [JZ_RULE_FOR] = {
     {.keyword = JZ_TOKEN_KEYWORD_FOR},
     {.token = JZ_TOKEN_IDENT},
+    {.rule = JZ_RULE_FOR_ITEM, .flags = JZ_OPTIONAL},
     {.keyword = JZ_TOKEN_KEYWORD_IN},
     {.rule = JZ_RULE_HEAD_EXPRESSION},
     {.rule = JZ_RULE_BLOCK},
+  },
+  [JZ_RULE_FOR_ITEM] = {
+    {.punct = JZ_TOKEN_PUNCT_COMMA},
+    {.token = JZ_TOKEN_IDENT},
   },
   [JZ_RULE_WHILE] = {
     {.keyword = JZ_TOKEN_KEYWORD_WHILE},
@@ -284,17 +274,22 @@ static const jz_grammar_item jz_grammar[][11] = {
     {.keyword = JZ_TOKEN_KEYWORD_MATCH},
     {.rule = JZ_RULE_HEAD_EXPRESSION},
     {.punct = JZ_TOKEN_PUNCT_LBRACE},
-    {.rule = JZ_RULE_VALUE_ARM, .separator = JZ_TOKEN_PUNCT_COMMA},
+    {
+      .rule = JZ_RULE_ARM,
+      .separator = JZ_TOKEN_PUNCT_COMMA,
+      .flags = JZ_BLOCK_ENDS,
+    },
     {.punct = JZ_TOKEN_PUNCT_RBRACE},
   },
-  [JZ_RULE_VALUE_ARM] = {
+  [JZ_RULE_ARM] = {
     {.rule = JZ_RULE_PATTERN},
     {.punct = JZ_TOKEN_PUNCT_FAT_ARROW},
+    {.rule = JZ_RULE_BLOCK, .flags = JZ_OR},
     {.rule = JZ_RULE_EXPRESSION},
   },
   [JZ_RULE_PATTERN] = {
     {.token = JZ_TOKEN_IDENT, .flags = JZ_OR},
-    {.keyword = JZ_TOKEN_KEYWORD_NULL},
+    {.rule = JZ_RULE_LITERAL}, /* Or a unary minus with one */
     {.rule = JZ_RULE_PATTERN_VALUES, .flags = JZ_OPTIONAL},
   },
   [JZ_RULE_PATTERN_VALUES] = {
@@ -330,36 +325,14 @@ static const jz_grammar_item jz_grammar[][11] = {
     {.rule = JZ_RULE_FIELD_INIT, .separator = JZ_TOKEN_PUNCT_COMMA},
     {.punct = JZ_TOKEN_PUNCT_RBRACE},
   },
-  [JZ_RULE_FIELD_INIT] = {
-    {.rule = JZ_RULE_PATH},
-    {.punct = JZ_TOKEN_PUNCT_COLON},
-    {.rule = JZ_RULE_EXPRESSION},
-  },
   [JZ_RULE_SPREAD] = {
     {.punct = JZ_TOKEN_PUNCT_DOT_DOT},
     {.rule = JZ_RULE_EXPRESSION},
-  },
-  [JZ_RULE_ARRAY] = {
-    {.punct = JZ_TOKEN_PUNCT_LBRACKET},
-    {.rule = JZ_RULE_SPREAD, .flags = JZ_OR},
-    {.rule = JZ_RULE_EXPRESSION, .separator = JZ_TOKEN_PUNCT_COMMA},
-    {.punct = JZ_TOKEN_PUNCT_RBRACKET},
   },
   [JZ_RULE_EMPTY_DICT] = {
     {.punct = JZ_TOKEN_PUNCT_LBRACKET},
     {.punct = JZ_TOKEN_PUNCT_COLON},
     {.punct = JZ_TOKEN_PUNCT_RBRACKET},
-  },
-  [JZ_RULE_DICT] = {
-    {.punct = JZ_TOKEN_PUNCT_LBRACKET},
-    {.rule = JZ_RULE_SPREAD, .flags = JZ_OR},
-    {.rule = JZ_RULE_DICT_PAIR, .separator = JZ_TOKEN_PUNCT_COMMA},
-    {.punct = JZ_TOKEN_PUNCT_RBRACKET},
-  },
-  [JZ_RULE_DICT_PAIR] = {
-    {.rule = JZ_RULE_EXPRESSION},
-    {.punct = JZ_TOKEN_PUNCT_COLON},
-    {.rule = JZ_RULE_EXPRESSION},
   },
 };
 
@@ -375,6 +348,7 @@ static const char* const jz_rule_spellings[] = {
   [JZ_RULE_PACKAGE] = "package",
   [JZ_RULE_DECLARATION] = "declaration",
   [JZ_RULE_IMPORT] = "import",
+  [JZ_RULE_IMPORT_NAME] = "import_name",
   [JZ_RULE_EXPORT] = "export",
   [JZ_RULE_STRUCT] = "struct",
   [JZ_RULE_FIELD] = "field",
@@ -411,9 +385,8 @@ static const char* const jz_rule_spellings[] = {
   [JZ_RULE_RETURN] = "return",
   [JZ_RULE_IF] = "if",
   [JZ_RULE_ELSE] = "else",
-  [JZ_RULE_MATCH_STATEMENT] = "match_statement",
-  [JZ_RULE_BLOCK_ARM] = "block_arm",
   [JZ_RULE_FOR] = "for",
+  [JZ_RULE_FOR_ITEM] = "for_item",
   [JZ_RULE_WHILE] = "while",
   [JZ_RULE_BREAK] = "break",
   [JZ_RULE_CONTINUE] = "continue",
@@ -422,7 +395,7 @@ static const char* const jz_rule_spellings[] = {
   [JZ_RULE_HEAD_EXPRESSION] = "head_expression",
   [JZ_RULE_CLOSURE] = "closure",
   [JZ_RULE_MATCH] = "match",
-  [JZ_RULE_VALUE_ARM] = "value_arm",
+  [JZ_RULE_ARM] = "arm",
   [JZ_RULE_PATTERN] = "pattern",
   [JZ_RULE_PATTERN_VALUES] = "pattern_values",
   [JZ_RULE_NAMED_ARG] = "named_arg",

@@ -10,6 +10,7 @@ typedef enum
   JZ_RULE_PACKAGE,
   JZ_RULE_DECLARATION,
   JZ_RULE_IMPORT,
+  JZ_RULE_IMPORT_NAME,
   JZ_RULE_EXPORT,
   JZ_RULE_STRUCT,
   JZ_RULE_FIELD,
@@ -46,9 +47,8 @@ typedef enum
   JZ_RULE_RETURN,
   JZ_RULE_IF,
   JZ_RULE_ELSE,
-  JZ_RULE_MATCH_STATEMENT,
-  JZ_RULE_BLOCK_ARM,
   JZ_RULE_FOR,
+  JZ_RULE_FOR_ITEM,
   JZ_RULE_WHILE,
   JZ_RULE_BREAK,
   JZ_RULE_CONTINUE,
@@ -57,7 +57,7 @@ typedef enum
   JZ_RULE_HEAD_EXPRESSION,
   JZ_RULE_CLOSURE,
   JZ_RULE_MATCH,
-  JZ_RULE_VALUE_ARM,
+  JZ_RULE_ARM,
   JZ_RULE_PATTERN,
   JZ_RULE_PATTERN_VALUES,
   JZ_RULE_NAMED_ARG,
@@ -99,6 +99,7 @@ struct jz_ast_node
 {
   jz_ast_node* next; /* Of the same parent */
   jz_ast_node_kind kind;
+  uint32_t height; /* How deep the nodes below it are nested */
   union
   {
     const jz_token* token;

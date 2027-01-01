@@ -1,8 +1,13 @@
+import packages.b;
+import packages.c as b;
+// error 22: `b` is already the name of another package
+import packages.without as other;
+// error 28: `as` needs a package, and this file has no `package name;`
 import missing;
 // error 8: Can't read the module `missing` from missing.jz
 import modules.nested_import;
 // fails: Error at modules/nested_import.jz:1:8: Can't read the module `nowhere` from nowhere.jz
 import modules.syntax;
-// fails: Error at modules/syntax.jz:1:5: Unexpected token `=`
+// fails: Error at modules/syntax.jz:1:5: Expected a name after `let`
 import modules.string;
 // fails: Error at modules/string.jz:1:15: Unterminated string

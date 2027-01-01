@@ -65,7 +65,8 @@ check(hp: int) -> bool { return hp > 0; } // Private
 ```
 
 After `import game;`, both `Player` and `game.Player` work. Your own file and package win over
-imported ones. If two imported packages have a `Player`, you have to write the package.
+imported ones. If two imported packages have a `Player`, you have to write the package. With
+`import game as g;` it is `g.Player` in this file.
 
 Good to know:
 

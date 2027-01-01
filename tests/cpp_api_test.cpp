@@ -399,7 +399,7 @@ TEST_CASE_FIXTURE(machine, "dictionaries are converted")
     expect(older(people) == ["Bob": 21, "Ada": 37]);
     expect(people == ["Ada": 36, "Bob": 20]);
     expect(count(["a": 1.5, "b": 2.5]) == 2);
-    expect(count<int>([:]) == 0);
+    expect(count::<int>([:]) == 0);
     expect(flip([true: State.Idle, false: State.Running])
            == [State.Idle: true, State.Running: false]);
     expect(nested([1: [["a": 1], [:]], 2: []]) == [1: [["a": 1], [:]], 2: []]);
@@ -516,11 +516,11 @@ TEST_CASE_FIXTURE(machine, "a function knows its type arguments")
     struct Player impl { external typeName<T>() -> string; }
     external typeName<T>() -> string;
     external isInt<T>() -> bool;
-    arrayName<T>(value: T) -> string { return typeName<[T]>(); }
-    expect(typeName<[?Player]>() == "[?Player]");
-    expect(Player {}.typeName<float>() == "float");
+    arrayName<T>(value: T) -> string { return typeName::<[T]>(); }
+    expect(typeName::<[?Player]>() == "[?Player]");
+    expect(Player {}.typeName::<float>() == "float");
     expect(arrayName(true) == "[bool]");
-    expect(isInt<int>());
+    expect(isInt::<int>());
   )"));
   CHECK_FALSE(vm.load("test.jz", "").type_arg(0));
 }
@@ -872,7 +872,7 @@ TEST_CASE_FIXTURE(machine, "dictionaries are searched by key")
   CHECK(exec(script + "keep([State.Running: 5]);"));
   CHECK(dict.entry<int32_t>(state::running) == 5);
   CHECK_FALSE(dict.entry(state::idle));
-  CHECK(exec(script + "keep(cast<[string: int]>([:]));"));
+  CHECK(exec(script + "keep(cast::<[string: int]>([:]));"));
   CHECK(dict.size() == 0);
   CHECK_FALSE(dict.entry("a"));
 }
@@ -897,11 +897,11 @@ TEST_CASE_FIXTURE(machine, "pairs keep the order of a dictionary")
   /* An empty array isn't an empty dictionary */
   jz::value any;
   vm.bind("keep", [&](jz::value value) { any = std::move(value); });
-  CHECK(exec("external keep<T>(value: T); keep(cast<[int]>([]));"));
+  CHECK(exec("external keep<T>(value: T); keep(cast::<[int]>([]));"));
   CHECK(any.as<std::vector<int32_t>>());
   CHECK_FALSE(any.as<entries>());
   CHECK_FALSE(any.as<std::unordered_map<std::string, int32_t>>());
-  CHECK(exec("external keep<T>(value: T); keep(cast<[string: int]>([:]));"));
+  CHECK(exec("external keep<T>(value: T); keep(cast::<[string: int]>([:]));"));
   CHECK(any.as<entries>());
   CHECK_FALSE(any.as<std::vector<int32_t>>());
 }
@@ -1304,7 +1304,7 @@ TEST_CASE_FIXTURE(machine, "callbacks don't need a result")
   jz::script script = vm.load("test.jz", R"(
     external onHit(handler: (int));
     external see(amount: int);
-    stop(amount: int) { [0][amount]; }
+    stop(amount: int) { let item = [0][amount]; }
     later(amount: int) -> () { return () => see(amount); }
     onHit((amount: int) => see(amount + 1));
     onHit(see);
@@ -1452,8 +1452,8 @@ TEST_CASE_FIXTURE(reporting_machine, "mistakes in scripts are reported")
     CHECK_FALSE(vm.load("game.jz", text));
     return reported();
   };
-  CHECK(load("let a = ;") == "Error at game.jz:1:9: Unexpected token `;`\n");
-  CHECK(load("let a = 1") == "Error at game.jz:1:10: Unexpected end\n");
+  CHECK(load("let a = ;") == "Error at game.jz:1:9: Expected an expression after `=`\n");
+  CHECK(load("let a = 1") == "Error at game.jz:1:10: Expected `;` after `1`\n");
   CHECK(load("\n  let a = \"b;") == "Error at game.jz:2:14: Unterminated string\n");
   CHECK(load("// \xff") == "Error at game.jz:1:4: Invalid UTF-8\n");
   CHECK(load("external f();") == "Error at game.jz:1:10: The host has no function `f`\n");
@@ -1466,7 +1466,7 @@ TEST_CASE_FIXTURE(reporting_machine, "mistakes in scripts are reported")
   vm.set_loader([](std::string_view path) {
     return path == "broken.jz" ? std::optional("let = 1;"s) : std::nullopt;
   });
-  CHECK(load("import broken;") == "Error at broken.jz:1:5: Unexpected token `=`\n");
+  CHECK(load("import broken;") == "Error at broken.jz:1:5: Expected a name after `let`\n");
   CHECK(load("import gone;")
         == "Error at game.jz:1:8: Can't read the module `gone` from gone.jz\n");
   CHECK_FALSE(vm.load("gone.jz"));
@@ -1487,7 +1487,7 @@ TEST_CASE_FIXTURE(reporting_machine, "mistakes in scripts are reported")
 
 TEST_CASE_FIXTURE(reporting_machine, "what fails while a script runs is reported")
 {
-  CHECK_FALSE(run(vm, "let zero = 0;\n1 / zero;"));
+  CHECK_FALSE(run(vm, "let zero = 0;\nprint(1 / zero);"));
   CHECK(problems.size() == 1);
   CHECK(problems[0].kind == JZ_REPORT_RUN);
   CHECK(problems[0].file == "test.jz");
@@ -1550,7 +1550,7 @@ TEST_CASE_FIXTURE(reporting_machine, "every problem is reported once")
   problems.clear();
 
   /* A later problem isn't mistaken for the one before */
-  CHECK_FALSE(run(vm, "external goOn(); goOn(); let zero = 0; 1 / zero;"));
+  CHECK_FALSE(run(vm, "external goOn(); goOn(); let zero = 0; print(1 / zero);"));
   CHECK(reported()
         == division + "Runtime error at line 1 of test.jz in `<main>`: Division by zero\n");
 }
@@ -1571,7 +1571,7 @@ TEST_CASE_FIXTURE(reporting_machine, "types are checked when a script loads")
   /* Once for each type that a generic function is used with */
   vm.bind("show", [](std::optional<int32_t>) {});
   CHECK_FALSE(vm.load("game.jz", R"(external show<T>(value: T);
-    show(1); show(null); show(cast<?int>(1)); show("a"); show([1]);)"));
+    show(1); show(null); show(cast::<?int>(1)); show("a"); show([1]);)"));
   CHECK(problems.size() == 2);
   problems.clear();
 
@@ -1821,7 +1821,7 @@ TEST_CASE_FIXTURE(machine, "a reporter can't call scripts")
     external tryDivide() -> bool;
     let names = ["a" + "b"];
     let all = names.map((name: string) => name + tryDivide().toString());
-    if all[0] != "abfalse" { let zero = 0; 1 / zero; }
+    if all[0] != "abfalse" { let zero = 0; print(1 / zero); }
   )"));
   CHECK(count == 1);
   CHECK(divide(4, 2) == 2);

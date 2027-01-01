@@ -30,6 +30,7 @@ static const char* const jz_token_punct_spellings[] = {
   [JZ_TOKEN_PUNCT_PIPE_PIPE] = "||",
   [JZ_TOKEN_PUNCT_DOT] = ".",
   [JZ_TOKEN_PUNCT_COLON] = ":",
+  [JZ_TOKEN_PUNCT_COLON_COLON] = "::",
   [JZ_TOKEN_PUNCT_COMMA] = ",",
   [JZ_TOKEN_PUNCT_SEMICOLON] = ";",
   [JZ_TOKEN_PUNCT_LPAREN] = "(",
@@ -65,6 +66,7 @@ static const char* const jz_token_keyword_spellings[] = {
   [JZ_TOKEN_KEYWORD_RETURN] = "return",
   [JZ_TOKEN_KEYWORD_PACKAGE] = "package",
   [JZ_TOKEN_KEYWORD_IMPORT] = "import",
+  [JZ_TOKEN_KEYWORD_AS] = "as",
   [JZ_TOKEN_KEYWORD_EXPORT] = "export",
   [JZ_TOKEN_KEYWORD_ENUM] = "enum",
   [JZ_TOKEN_KEYWORD_TRAIT] = "trait",
@@ -130,10 +132,10 @@ jz_token_spell(const jz_token* token, char* buffer, size_t size)
       snprintf(buffer, size, "%s", jz_token_keyword_spelling(token->keyword));
       break;
     case JZ_TOKEN_NUMBER_I32:
-      snprintf(buffer, size, "%d", token->i32);
+      snprintf(buffer, size, "%u", (unsigned)token->i32);
       break;
     case JZ_TOKEN_NUMBER_F32:
-      snprintf(buffer, size, "%f", token->f32);
+      snprintf(buffer, size, "%g", token->f32);
       break;
     case JZ_TOKEN_PUNCT:
       snprintf(buffer, size, "%s", jz_token_punct_spelling(token->punct));

@@ -25,9 +25,9 @@ apply(hp: int, event: Event) -> int {
         return hp - amount * 2;
       }
       return hp - amount;
-    },
-    Heal(amount) => { return hp + amount; },
-    Died => { return 0; },
+    }
+    Heal(amount) => { return hp + amount; }
+    Died => { return 0; }
   }
 }
 print(apply(100, hit)); // => 80
@@ -46,6 +46,17 @@ describe(event: Event) -> string {
 }
 print(describe(hit)); // => hit for 10
 print(describe(Event.Died)); // => something else
+
+// An arm without a value can leave with `return`, `break` or `continue`
+halfDamage(event: Event) -> string {
+  let half = match event {
+    Hit(amount, _) => amount / 2,
+    _ => { return "no damage"; }
+  };
+  return "{} damage".format(half);
+}
+print(halfDamage(hit)); // => 5 damage
+print(halfDamage(Event.Died)); // => no damage
 
 // An enum can contain itself. This one is a formula
 enum Formula {

@@ -20,7 +20,7 @@ match syntax.tokenize("1 + x") {
 evaluate(node: Node) -> ?float {
   return match node {
     Token(token) => match token.kind {
-      Int(value) => cast<float>(value),
+      Int(value) => cast::<float>(value),
       Float(value) => value,
       _ => null,
     },
@@ -45,26 +45,28 @@ combine(op: Token, a: ?float, b: ?float) -> ?float {
   if a == null || b == null {
     return null;
   }
-  let text = match op.kind { Punct(text) => text, _ => "" };
-  if text == "+" { return a + b; }
-  if text == "-" { return a - b; }
-  if text == "*" { return a * b; }
-  if text == "/" { return a / b; }
-  return null;
+  return match op.kind {
+    Punct(text) => match text {
+      "+" => a + b,
+      "-" => a - b,
+      "*" => a * b,
+      "/" => a / b,
+      _ => null,
+    },
+    _ => null,
+  };
 }
 
 calculate(formula: string) {
   match syntax.parse(formula + ";") {
-    Ok(root) => { print(evaluate(root)); },
-    Failed(error) => {
-      print("{} at {}".format(error.message, error.column));
-    },
+    Ok(root) => print(evaluate(root)),
+    Failed(error) => print("{} at {}".format(error.message, error.column)),
   }
 }
 calculate("1 + 2 * 3"); // => 7.0
 calculate("(1 + 2) * 3 / 4"); // => 2.25
 calculate("2 * x"); // => null
-calculate("2 * * 3"); // => Unexpected token `*` at 5
+calculate("2 * * 3"); // => Expected an expression after `*` at 5
 
 // Paths start in the directory you run `jazz` from, not next to this file
 print(match syntax.parseFile("game.jz") {

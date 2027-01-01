@@ -12,8 +12,8 @@ struct Texture impl {
 external load<T>() -> ?T;
 // error 10: The host has no function `load`
 // error 10: The host has no function `load`
-load<int>();
-load<string>();
+load::<int>();
+load::<string>();
 
 // Nobody uses it, so there is nothing to check
 external save<T>(value: T);

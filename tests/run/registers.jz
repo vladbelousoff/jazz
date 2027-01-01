@@ -913,7 +913,7 @@ far(name: string, n: int) -> Named {
   let s297 = name + "297";
   let s298 = name + "298";
   let s299 = name + "299";
-  let at = Vec2 { x: 1.0, y: cast<float>(n) };
+  let at = Vec2 { x: 1.0, y: cast::<float>(n) };
   let get = (by: float) => Vec2 { ..at, x: at.x + by };
   let kept = Named { name: s299, at: get(2.0) };
   for item in [s0, s255, s256] { kept = Named { ..kept, name: kept.name + item, at.y: kept.at.y + 1.0 }; }

@@ -14,8 +14,8 @@ Vec2 { x: 1.0, ..Vec2 { x: 1.0, y: 2.0 } };
 // error 16: The spread must be the first item of a struct literal
 Vec2 { x: 1.0, y: 2.0 }.length();
 // error 25: Vec2 has no method `length`
-cast<?Vec2>(null).x;
-// error 19: The value is ?Vec2 and may be null, use `??` first
+cast::<?Vec2>(null).x;
+// error 21: The value is ?Vec2 and may be null, use `??` first
 Texture {};
 // error 1: `Texture` can't be created with a literal
 
@@ -44,3 +44,9 @@ struct Player {}
 // error 8: The type `Player` is already declared
 struct Missing impl {}
 // error 8: Unknown struct `Missing`
+
+// Short fields
+let x = 1;
+let short = Vec2 { x, y };
+// error 20: The field must be float, not int
+// error 23: Unknown name `y`

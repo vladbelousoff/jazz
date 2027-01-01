@@ -15,7 +15,6 @@ print(a.plus(a).scaled(2.0).flipped()); // => {"x":8.0,"y":4.0}
 print(a.flipped().x); // => 2.0
 a = Vec2 { ..a, x: a.y, y: a.x };
 print(a); // => {"x":2.0,"y":1.0}
-a;
 
 // One with strings or arrays is an object, and so is everything in it
 struct Line { from: Vec2, to: Vec2 = Vec2 { x: 9.0, y: 9.0 }, name: string, tags: [string] = [] }
@@ -148,7 +147,7 @@ a = Vec2 { x: 0.0, y: 0.0 };
 print(shift(Vec2 { x: 1.0, y: 1.0 })); // => {"x":3.0,"y":2.0}
 apply(f: (Vec2, int, Line) -> Vec2, line: Line) -> Vec2 { return f(line.from, 2, line); }
 mix(from: Vec2, times: int, line: Line) -> Vec2 {
-  return from.scaled(cast<float>(times)).plus(line.to);
+  return from.scaled(cast::<float>(times)).plus(line.to);
 }
 print(apply(mix, line)); // => {"x":7.0,"y":23.0}
 print(apply((from: Vec2, times: int, other: Line) => line.to, line)); // => {"x":3.0,"y":9.0}
@@ -185,7 +184,7 @@ last<T>(items: [T], fallback: ?T) -> T {
   return get();
 }
 print(last(points, null)); // => {"x":1.0,"y":2.0}
-print(last<Vec2>([], a)); // => {"x":0.0,"y":0.0}
+print(last::<Vec2>([], a)); // => {"x":0.0,"y":0.0}
 
 // It can have no fields, only one, or itself if that is optional
 struct Empty {}
@@ -204,8 +203,8 @@ length2(node: ?Node) -> int {
 print(length2(node)); // => 2
 
 // Casts
-print(cast<?Vec2>(a) ?? Vec2 { x: 1.0 }); // => {"x":0.0,"y":0.0}
-print(cast<?Vec2>(Vec2 { x: 1.0 })); // => {"x":1.0,"y":0.5}
+print(cast::<?Vec2>(a) ?? Vec2 { x: 1.0 }); // => {"x":0.0,"y":0.0}
+print(cast::<?Vec2>(Vec2 { x: 1.0 })); // => {"x":1.0,"y":0.5}
 
 // They can be in each other, up to four values
 enum Mode { Fast, Slow }
