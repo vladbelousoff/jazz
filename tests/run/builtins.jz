@@ -53,3 +53,13 @@ sumTo(n: int) -> int {
   return n + reduce([n - 1], 0, (sum: int, m: int) => sum + sumTo(m));
 }
 print(sumTo(150)); // => 11325
+
+// The deepest call has an empty array, and needs no room for the callback
+countDown(n: int) -> int {
+  let next: [int] = [];
+  if n > 0 {
+    next = [n - 1];
+  }
+  return reduce(next, 1, (sum: int, m: int) => sum + countDown(m));
+}
+print(countDown(200)); // => 201

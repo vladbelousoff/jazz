@@ -252,23 +252,27 @@ jz_library_range(jz_vm* vm,
 }
 
 static bool
-jz_library_test(jz_vm* vm, jz_value function, jz_value item, bool* out)
+jz_library_test(jz_callback* callback, jz_value item, bool* out)
 {
-  jz_value arg = jz_value_copy(item);
+  callback->args[0] = jz_value_copy(item);
   jz_value result;
-  return jz_vm_call(vm, function, &arg, 1, &result)
-      && jz_get_bool(result, out);
+  return jz_callback_call(callback, &result) && jz_get_bool(result, out);
 }
 
 /* Returns the index of the first item with this result, or the count */
 static bool
 jz_library_search(jz_vm* vm, const jz_value* args, bool wanted, size_t* out)
 {
+  jz_callback callback;
+  if (!jz_callback_init(&callback, vm, args[1])) {
+    return false;
+  }
+
   const jz_array_object* array = jz_value_array(args[0]);
   size_t i = 0;
   for (; i < array->count; ++i) {
     bool matches;
-    if (!jz_library_test(vm, args[1], array->items[i], &matches)) {
+    if (!jz_library_test(&callback, array->items[i], &matches)) {
       return false;
     }
     if (matches == wanted) {
@@ -346,14 +350,15 @@ jz_library_filter(jz_vm* vm,
 {
   (void)arg_count;
   (void)user;
-  if (!jz_array_new(0, result)) {
+  jz_callback callback;
+  if (!jz_callback_init(&callback, vm, args[1]) || !jz_array_new(0, result)) {
     return false;
   }
 
   const jz_array_object* array = jz_value_array(args[0]);
   for (size_t i = 0; i < array->count; ++i) {
     bool keep;
-    if (!jz_library_test(vm, args[1], array->items[i], &keep)) {
+    if (!jz_library_test(&callback, array->items[i], &keep)) {
       return false;
     }
     if (keep && !jz_array_push(result, jz_value_copy(array->items[i]))) {
@@ -373,14 +378,16 @@ jz_library_map(jz_vm* vm,
   (void)arg_count;
   (void)user;
   const jz_array_object* array = jz_value_array(args[0]);
-  if (!jz_array_new(array->count, result)) {
+  jz_callback callback;
+  if (!jz_callback_init(&callback, vm, args[1])
+      || !jz_array_new(array->count, result)) {
     return false;
   }
 
   jz_array_object* mapped = jz_value_array(*result);
   for (size_t i = 0; i < array->count; ++i) {
-    jz_value arg = jz_value_copy(array->items[i]);
-    if (!jz_vm_call(vm, args[1], &arg, 1, &mapped->items[i])) {
+    callback.args[0] = jz_value_copy(array->items[i]);
+    if (!jz_callback_call(&callback, &mapped->items[i])) {
       return false;
     }
     ++mapped->count;
@@ -397,14 +404,17 @@ jz_library_reduce(jz_vm* vm,
 {
   (void)arg_count;
   (void)user;
+  jz_callback callback;
+  if (!jz_callback_init(&callback, vm, args[2])) {
+    return false;
+  }
+
   const jz_array_object* array = jz_value_array(args[0]);
   *result = jz_value_copy(args[1]);
   for (size_t i = 0; i < array->count; ++i) {
-    jz_value call_args[] = {
-      jz_value_take(result),
-      jz_value_copy(array->items[i]),
-    };
-    if (!jz_vm_call(vm, args[2], call_args, 2, result)) {
+    callback.args[0] = jz_value_take(result);
+    callback.args[1] = jz_value_copy(array->items[i]);
+    if (!jz_callback_call(&callback, result)) {
       return false;
     }
   }

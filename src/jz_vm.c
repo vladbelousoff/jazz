@@ -1191,50 +1191,59 @@ fail:
 }
 
 bool
-jz_vm_call(jz_vm* vm,
-           jz_value callee,
-           jz_value* args,
-           size_t arg_count,
-           jz_value* out)
+jz_callback_init(jz_callback* callback, jz_vm* vm, jz_value callee)
 {
   const jz_function* function = jz_value_function(callee);
-  jz_frame* frame = vm->native.frame + 1;
+  const jz_frame* frame = vm->native.frame + 1;
   jz_block* block = vm->block;
-  jz_value* base = vm->native.top;
-  bool has_room = vm->nested_count < JZ_VM_NESTED_MAX
+  jz_value* args = vm->native.top;
+  bool has_room = vm->nested_count <= JZ_VM_NESTED_MAX
                && frame < vm->frames + JZ_VM_FRAMES_MAX;
-  if (has_room && !jz_vm_has_room(vm, frame, function, base)) {
-    base = jz_vm_next_block(vm, function, NULL, 0);
-    has_room = base != NULL;
+  if (has_room && !jz_vm_has_room(vm, frame, function, args)) {
+    args = jz_vm_next_block(vm, function, NULL, 0);
+    vm->block = block;
+    has_room = args != NULL;
   }
   if (!has_room) {
     jz_vm_error(vm, "Stack overflow");
-    for (size_t i = 0; i < arg_count; ++i) {
-      jz_value_clear(&args[i]);
-    }
     return false;
   }
 
-  memcpy(base, args, arg_count * sizeof(*args));
+  *callback = (jz_callback){vm, callee, function, args};
+  return true;
+}
+
+bool
+jz_callback_call(jz_callback* callback, jz_value* out)
+{
+  jz_vm* vm = callback->vm;
+  const jz_function* function = callback->function;
+  jz_value* args = callback->args;
+  jz_block* block = vm->block;
+  if (args != vm->native.top) {
+    vm->block = block->next;
+  }
+
   bool ok;
   if (function->external) {
-    ok = jz_vm_call_external(vm, vm->native.frame, function, base);
-    for (size_t i = 0; i < arg_count && !ok; ++i) {
-      jz_value_clear(&base[i]);
+    ok = jz_vm_call_external(vm, vm->native.frame, function, args);
+    for (size_t i = 0; i < function->param_count && !ok; ++i) {
+      jz_value_clear(&args[i]);
     }
   } else {
-    jz_vm_unbox_args(function, base);
-    if (callee.tag == JZ_TAG_CLOSURE) {
-      jz_vm_load_captures(jz_value_closure(callee), base);
+    jz_vm_unbox_args(function, args);
+    if (callback->callee.tag == JZ_TAG_CLOSURE) {
+      jz_vm_load_captures(jz_value_closure(callback->callee), args);
     }
-    *frame = (jz_frame){function, function->code, base, true};
+    jz_frame* frame = vm->native.frame + 1;
+    *frame = (jz_frame){function, function->code, args, true};
     ++vm->nested_count;
     ok = jz_vm_loop(vm, frame);
     --vm->nested_count;
   }
 
   if (ok) {
-    *out = jz_value_take(&base[0]);
+    *out = jz_value_take(&args[0]);
   }
   vm->block = block;
   return ok;
