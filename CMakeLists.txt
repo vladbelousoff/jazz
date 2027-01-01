@@ -58,7 +58,7 @@ add_library(jz ${type}
   src/jz_names.c
   src/jz_native.c
   src/jz_report.c
-  src/jz_socket.c
+  $<IF:$<BOOL:${EMSCRIPTEN}>,web/socket.c,src/jz_socket.c>
   src/jz_syntax.c
   src/jz_system.c
   src/jz_token.c

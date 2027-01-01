@@ -8,7 +8,7 @@ Code, Neovim, Zed, Emacs and many others.
 **1. Start the script with a port:**
 
 ```sh
-jazz --debug 4711 game.jz
+jazz --debug 25299 game.jz
 ```
 
 It waits until your editor is there, so you don't miss anything.
@@ -21,6 +21,7 @@ It waits until your editor is there, so you don't miss anything.
 | Neovim | [Configure nvim-dap](#neovim) |
 | Another one | [Connect it to the port](#other-editors) |
 | Any, on another computer | [Read this first](#on-another-computer) |
+| None | [Use the playground](#in-the-playground) |
 
 ## What you can do
 
@@ -48,7 +49,7 @@ Run "Developer: Install Extension from Location..." from the command palette, an
 {
   "version": "0.2.0",
   "configurations": [
-    { "type": "jazz", "request": "attach", "name": "Attach to Jazz", "port": 4711 }
+    { "type": "jazz", "request": "attach", "name": "Attach to Jazz", "port": 25299 }
   ]
 }
 ```
@@ -65,7 +66,7 @@ dap.adapters.jazz = function(callback, config)
   callback({ type = "server", host = config.host or "127.0.0.1", port = config.port })
 end
 dap.configurations.jazz = {
-  { type = "jazz", request = "attach", name = "Attach to Jazz", port = 4711 },
+  { type = "jazz", request = "attach", name = "Attach to Jazz", port = 25299 },
 }
 ```
 
@@ -79,6 +80,23 @@ Connect to the port over TCP, and send `attach`, not `launch`. These arguments a
 | `localRoot` | The directory with your scripts [on your computer](#on-another-computer) |
 | `remoteRoot` | The same directory where the script runs. By default, it's where you started `jazz` |
 
+## In the playground
+
+The [playground](https://vladbelousoff.github.io/jazz/) has a debugger too, with nothing to install.
+**Click the line numbers where it should stop, and then "Debug".** Without any, it stops at the
+first line.
+
+| Key | What it does |
+| --- | --- |
+| `Ctrl+Shift+Enter` | Starts debugging |
+| `F9` | Sets or removes a breakpoint |
+| `F8` | Goes on, or pauses |
+| `F10` | Runs this line |
+| `F11`, `Shift+F11` | Goes into a function, or out of it |
+
+It needs a browser with JavaScript Promise Integration, like a current Chrome or Edge. Running
+scripts works in the others too.
+
 ## On another computer
 
 **Everyone who can reach the port can read and stop your script**, because there is no password and no
@@ -86,14 +104,14 @@ encryption. That's why only your own computer can connect by default. Keep it li
 SSH to get there:
 
 ```sh
-ssh -L 4711:127.0.0.1:4711 server
+ssh -L 25299:127.0.0.1:25299 server
 ```
 
 Then attach as if the script ran on your computer. In a network that you trust, you can open the port
 instead, and set `host` in your editor:
 
 ```sh
-jazz --debug 0.0.0.0:4711 game.jz
+jazz --debug 0.0.0.0:25299 game.jz
 ```
 
 **If the files are in another directory there**, tell your editor where you have them:
@@ -109,7 +127,7 @@ This works for [embedded scripts](embedding.md) too. Call it before you load the
 
 ```cpp
 jz::vm vm;
-vm.debug("4711");
+vm.debug("25299");
 jz::script script = vm.load("scripts/game.jz");
 vm.wait_for_debugger(); // Leave this out to attach later
 ```

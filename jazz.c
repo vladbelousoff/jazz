@@ -230,7 +230,11 @@ jazz_get_args(jz_script* script,
 static bool
 jazz_wait_for_debugger(jz_vm* vm, uint16_t port)
 {
+#ifdef __EMSCRIPTEN__
+  (void)port; /* The page knows already */
+#else
   fprintf(stderr, "Waiting for a debugger on port %u\n", port);
+#endif
   return jz_vm_wait_for_debugger(vm);
 }
 

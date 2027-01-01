@@ -1,13 +1,74 @@
 /*
  * Runs one script in the background, so that the page can stop it. The page
  * puts the engine in front of this code, and starts a new worker for each run.
+ * To debug, it also sets `debugs` before that.
  */
 
 const OUTPUT_LIMIT = 1 << 20; // Bytes
 const UNBATCHED_WRITES = 1000;
 const BATCH_TIME = 50; // Milliseconds
 
-const engine = createJazz({ thisProgram: "/jazz" });
+/*
+ * A script that is debugged has to wait for the page, which needs JavaScript
+ * Promise Integration. Without that, or to just run a script, the engine gets
+ * functions that do nothing instead.
+ */
+if (!self.debugs) {
+  WebAssembly.Suspending = function (fn) { return fn; };
+  WebAssembly.promising = (fn) => fn;
+}
+
+const YIELD_TIME = 50; // Milliseconds
+
+/* The connection of web/socket.c to the page */
+const editor = {
+  input: [],
+  wake: () => {},
+  lastWait: 0,
+
+  hasInput() {
+    return this.input.length > 0;
+  },
+
+  read(size) {
+    return new Uint8Array(this.input.splice(0, size));
+  },
+
+  /* The header comes first, and then the JSON. The page has the output already */
+  write(bytes) {
+    const text = new TextDecoder().decode(bytes);
+    const message = text.startsWith("{") ? JSON.parse(text) : { event: "output" };
+    if (message.event !== "output") {
+      flush();
+      postMessage({ type: "debug", message });
+    }
+  },
+
+  receive(message) {
+    const body = new TextEncoder().encode(JSON.stringify(message));
+    const header = new TextEncoder().encode(`Content-Length: ${body.length}\r\n\r\n`);
+    this.input.push(...header, ...body);
+    this.wake();
+  },
+
+  /* While a script runs, it only asks once in a while */
+  hasToWait(milliseconds) {
+    return !this.hasInput()
+      && (milliseconds !== 0 || performance.now() - this.lastWait > YIELD_TIME);
+  },
+
+  async wait(milliseconds) {
+    await new Promise((resolve) => {
+      this.wake = resolve;
+      if (milliseconds >= 0) {
+        setTimeout(resolve, milliseconds);
+      }
+    });
+    this.lastWait = performance.now();
+  },
+};
+
+const engine = createJazz({ thisProgram: "/jazz", editor });
 engine.catch(() => {}); // Reported when a script needs it
 
 const decoders = { out: new TextDecoder(), err: new TextDecoder() };
@@ -92,7 +153,7 @@ function save(FS, path, text) {
 }
 
 /* The files have absolute paths, and the script runs in the directory */
-onmessage = async ({ data: { files, directory, args, input } }) => {
+async function run({ files, directory, args, input }) {
   let start = performance.now();
   try {
     const { FS, callMain } = await engine;
@@ -105,7 +166,7 @@ onmessage = async ({ data: { files, directory, args, input } }) => {
     FS.chdir(directory);
 
     start = performance.now();
-    const code = callMain(args);
+    const code = await callMain(args);
     const time = performance.now() - start;
     flush();
     postMessage({ type: "done", ok: code === 0, time });
@@ -116,5 +177,13 @@ onmessage = async ({ data: { files, directory, args, input } }) => {
       : `Jazz crashed: ${error}`;
     postMessage({ type: "output", chunks: [{ kind: "err", text: `${reason}\n` }] });
     postMessage({ type: "done", ok: false, time: performance.now() - start });
+  }
+}
+
+onmessage = ({ data }) => {
+  if (data.debug) {
+    editor.receive(data.debug);
+  } else {
+    run(data);
   }
 };

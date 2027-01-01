@@ -10,9 +10,9 @@ typedef intptr_t jz_socket;
 #define JZ_SOCKET_NONE ((jz_socket) - 1)
 
 /*
- * The address is like "4711", "0.0.0.0:4711" or "[::1]:4711", and without a host
- * only this computer can connect. The port is the one that port 0 stands for.
- * On failure, the message says why.
+ * The address is like "25299", "0.0.0.0:25299" or "[::1]:25299", and without a
+ * host only this computer can connect. The port is the one that port 0 stands
+ * for. On failure, the message says why.
  */
 jz_socket
 jz_socket_listen(const char* address,

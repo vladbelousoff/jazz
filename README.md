@@ -106,7 +106,7 @@ sudo cmake --install build --config RelWithDebInfo
 | `jazz --ast file.jz` | Prints the syntax tree as JSON |
 | `jazz --bytecode file.jz` | Prints the compiled instructions |
 | `jazz --version` | Prints the version and the system, like `jazz 0.0.2 linux-x64` |
-| `jazz --debug 4711 file.jz` | Waits for a [debugger](docs/debugging.md), like Visual Studio Code or Neovim |
+| `jazz --debug 25299 file.jz` | Waits for a [debugger](docs/debugging.md), like Visual Studio Code or Neovim |
 | `jazz --packages directory file.jz` | Also looks for [packages](docs/native-packages.md) in this directory |
 
 ## The library
@@ -172,7 +172,8 @@ and objects, and [what to ship](docs/embedding.md#imports) with your program.
 ## The playground
 
 The [playground](https://vladbelousoff.github.io/jazz/) is Jazz compiled to WebAssembly. Your
-scripts never leave the browser. To build it, install
+scripts never leave the browser. Click a line number and then "Debug" to
+[stop there](docs/debugging.md#in-the-playground). To build it, install
 [Emscripten](https://emscripten.org/docs/getting_started/downloads.html), and on Windows also
 [Ninja](https://ninja-build.org) or Make:
 

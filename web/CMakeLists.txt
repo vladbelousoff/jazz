@@ -3,6 +3,7 @@
 
 target_sources(jazz PRIVATE host.c)
 target_link_options(jazz PRIVATE
+  -sJSPI # Lets a script stand still, see worker.js
   -sMODULARIZE
   -sEXPORT_NAME=createJazz
   -sENVIRONMENT=web,worker,node

@@ -438,7 +438,7 @@ TEST_CASE("a wrong address is reported")
   int reports = 0;
   auto count = [](const jz_report*, void* user) { ++*static_cast<int*>(user); };
   jz_vm_set_reporter(vm, count, &reports, nullptr);
-  const char* wrong[] = {"", "jazz", ":4711", "127.0.0.1:", "127.0.0.1:65536"};
+  const char* wrong[] = {"", "jazz", ":25299", "127.0.0.1:", "127.0.0.1:65536"};
   for (const char* address : wrong) {
     CHECK_MESSAGE(jz_vm_debug(vm, address) == 0, address);
   }

@@ -36,7 +36,7 @@
               "port": {
                 "type": "number",
                 "description": "The port from jazz --debug",
-                "default": 4711
+                "default": 25299
               },
               "localRoot": {
                 "type": "string",
@@ -60,7 +60,7 @@
             "type": "jazz",
             "request": "attach",
             "name": "Attach to Jazz",
-            "port": 4711
+            "port": 25299
           }
         ]
       }

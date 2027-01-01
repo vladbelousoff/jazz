@@ -124,8 +124,8 @@ jz_socket_listen(const char* address,
   const char* service;
   if (!jz_socket_split(address, host, sizeof(host), &service)) {
     jz_utf8_format(message, size,
-                   "It has to be a port like 4711, or a host and a port like "
-                   "0.0.0.0:4711");
+                   "It has to be a port like 25299, or a host and a port like "
+                   "0.0.0.0:25299");
     return JZ_SOCKET_NONE;
   }
 

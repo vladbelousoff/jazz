@@ -117,7 +117,7 @@ jz_vm_register(jz_vm* vm,
 /*
  * Lets a debugger connect, like the one of an editor that speaks the Debug
  * Adapter Protocol. The address is a port, or a host with a port like
- * "0.0.0.0:4711". Without a host, only this computer can connect, and port 0
+ * "0.0.0.0:25299". Without a host, only this computer can connect, and port 0
  * picks a free one. Everyone who can connect can read and stop the scripts.
  *
  * Only works for scripts that are loaded after this, and makes them slower.

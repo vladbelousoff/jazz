@@ -62,6 +62,10 @@ let current = "script.jz";
 const isExample = (path) => Object.hasOwn(examples, path);
 const textOf = (path) => drafts[path] ?? examples[path];
 
+/* Where the engine finds the files */
+const placeOf = (path) => `${DIRECTORY}/${path}`;
+const pathOf = (place) => place.slice(DIRECTORY.length + 1);
+
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -111,7 +115,15 @@ function showCurrent() {
   $("discard").hidden = isExample(current) && !Object.hasOwn(drafts, current);
 }
 
-$("scripts").onchange = () => open($("scripts").value);
+/* While a script is debugged, you can only look at the others */
+$("scripts").onchange = () => {
+  const path = $("scripts").value;
+  if (session) {
+    look(placeOf(path));
+  } else {
+    open(path);
+  }
+};
 
 /* An example can bring its own input, in the same comments as the tests */
 function inputOf(text) {
@@ -120,6 +132,7 @@ function inputOf(text) {
 
 function show(path) {
   current = path;
+  shown = placeOf(path);
   code.value = textOf(path);
   $("input").value ||= inputOf(code.value);
   code.scrollTo(0, 0);
@@ -164,6 +177,7 @@ $("discard").onclick = () => {
   }
 
   delete drafts[current];
+  delete breakpoints[placeOf(current)];
   const own = Object.keys(drafts).find((path) => !isExample(path));
   open(isExample(current) ? current : own ?? "hello.jz");
   showScripts();
@@ -196,23 +210,78 @@ function highlight(text) {
 }
 
 let marked = new Set(); // Lines with errors
+let shown; // The place of the file in the editor
+let here = null; // The place and the line where the debugger is
+const breakpoints = {}; // Sets of lines for each place
 
 function paint() {
   $("paint").innerHTML = highlight(code.value);
   paintLines();
   followScroll();
-  $("input").hidden = !/\b(input|prompt)\s*\(/.test(code.value);
+  if (!session) {
+    $("input").hidden = !/\b(input|prompt)\s*\(/.test(code.value);
+    $("args").hidden = !/\bargs\s*\(/.test(code.value);
+  }
 }
 
 function paintLines() {
   const count = code.value.split("\n").length;
-  $("lines").innerHTML = Array.from({ length: count }, (_, i) =>
-    `<div${marked.has(i + 1) ? ' class="bad"' : ""}>${i + 1}</div>`).join("");
+  const stops = breakpoints[shown];
+  const line = here?.place === shown ? here.line : 0;
+  $("lines").innerHTML = Array.from({ length: count }, (_, i) => {
+    const kinds = [
+      marked.has(i + 1) && shown === placeOf(current) && "bad",
+      stops?.has(i + 1) && "stop",
+      line === i + 1 && "here",
+    ];
+    return `<div class="${kinds.filter(Boolean).join(" ")}">${i + 1}</div>`;
+  }).join("");
+  $("here").hidden = !line;
 }
 
 function followScroll() {
   $("paint").style.transform = `translate(${-code.scrollLeft}px, ${-code.scrollTop}px)`;
   $("lines").style.transform = `translateY(${-code.scrollTop}px)`;
+  $("here").style.transform = `translateY(${((here?.line ?? 1) - 1) * lineHeight() - code.scrollTop}px)`;
+}
+
+const lineHeight = () => parseFloat(getComputedStyle(code).lineHeight);
+
+function toggleBreakpoint(line) {
+  const stops = breakpoints[shown] ??= new Set();
+  if (!stops.delete(line)) {
+    stops.add(line);
+  }
+  paintLines();
+  if (session) {
+    sendBreakpoints(session, shown);
+  }
+}
+
+$("lines").onclick = ({ target }) => {
+  if (target !== $("lines")) {
+    toggleBreakpoint(Number(target.textContent));
+  }
+};
+
+/* Keeps the breakpoints at their code when lines come or go above it */
+function moveBreakpoints(before, after) {
+  const [old, now] = [before.split("\n"), after.split("\n")];
+  const shorter = Math.min(old.length, now.length);
+  let same = 0;
+  while (same < shorter && old[same] === now[same]) {
+    ++same;
+  }
+  let rest = 0;
+  while (rest < shorter - same && old[old.length - 1 - rest] === now[now.length - 1 - rest]) {
+    ++rest;
+  }
+
+  const end = old.length - rest;
+  const kept = [...breakpoints[shown] ?? []].filter((line) =>
+    line > end || line <= Math.max(same, now.length - rest));
+  breakpoints[shown] = new Set(kept.map((line) =>
+    (line > end ? line + now.length - old.length : line)));
 }
 
 /* Unlike setRangeText, the old command keeps the history for Ctrl+Z */
@@ -289,6 +358,13 @@ code.onkeydown = (event) => {
     action = breakLine;
   } else if (event.key === "/" && command) {
     action = () => changeLines(toggleComments);
+  } else if (event.key === "F9") {
+    const before = code.value.slice(0, code.selectionStart);
+    action = () => toggleBreakpoint(before.split("\n").length);
+  }
+
+  if (code.readOnly && event.key !== "F9") {
+    return;
   }
 
   if (action) {
@@ -299,6 +375,7 @@ code.onkeydown = (event) => {
 
 code.oninput = () => {
   const wasDraft = Object.hasOwn(drafts, current);
+  moveBreakpoints(textOf(current), code.value);
   if (code.value === examples[current]) {
     delete drafts[current];
   } else {
@@ -322,17 +399,18 @@ function goTo(line, column) {
   const offset = start + [...lines[index]].slice(0, column - 1).join("").length;
   code.focus();
   code.setSelectionRange(offset, offset);
-  const height = parseFloat(getComputedStyle(code).lineHeight);
-  code.scrollTop = index * height - code.clientHeight / 2;
+  code.scrollTop = index * lineHeight() - code.clientHeight / 2;
 }
 
 /* Running */
 
-const engineUrl = URL.createObjectURL(new Blob(
-  [$("engine").textContent, "\n", $("worker").textContent],
+const engineUrl = (...start) => URL.createObjectURL(new Blob(
+  [...start, $("engine").textContent, "\n", $("worker").textContent],
   { type: "text/javascript" }));
+const runUrl = engineUrl();
+const debugUrl = engineUrl("self.debugs = true;\n");
 
-let spare = new Worker(engineUrl); // Already loads the engine for the next run
+let spare = new Worker(runUrl); // Already loads the engine for the next run
 let running = null;
 
 function setStatus(text) {
@@ -350,6 +428,7 @@ function stop() {
     running.terminate();
     running = null;
   }
+  endSession();
   $("run").textContent = "Run";
 }
 
@@ -365,18 +444,22 @@ function print(kind, text) {
   }
 }
 
-/* Makes errors lead to their line, unless they are in an imported file */
+/*
+ * Makes errors lead to their line, unless they are in an imported file. Only a
+ * debugger needs the name of the script, so it isn't always there.
+ */
 function linkErrors() {
   for (const span of output.querySelectorAll(".err")) {
     const lines = span.textContent.split(/(?<=\n)/);
     span.replaceChildren(...lines.map((text) => {
-      const match = text.match(/^Error at (\d+):(\d+): /)
-        ?? text.match(/^Runtime error at line (\d+)(?! of |\d)/);
+      const match = text.replace(`Error at ${current}:`, "Error at ")
+        .replace(` of ${current} in `, " in ")
+        .match(/^(?:Error at (\d+):(\d+): |Runtime error at line (\d+) in )/);
       if (!match) {
         return text;
       }
 
-      const [line, column] = [Number(match[1]), Number(match[2] ?? 1)];
+      const [line, column] = [Number(match[1] ?? match[3]), Number(match[2] ?? 1)];
       marked.add(line);
       const button = document.createElement("button");
       button.textContent = text;
@@ -392,17 +475,19 @@ function formatTime(time) {
 }
 
 function finish({ ok, time }) {
+  const wasDebugged = session !== null;
   stop();
   if (!ok) {
     linkErrors();
     setStatus("Stopped with an error");
   } else {
     const silent = output.childElementCount === 0;
-    setStatus(`Finished in ${formatTime(time)}${silent ? ", nothing was printed" : ""}`);
+    const duration = wasDebugged ? "" : ` in ${formatTime(time)}`;
+    setStatus(`Finished${duration}${silent ? ", nothing was printed" : ""}`);
   }
 }
 
-function run(view = "run") {
+function run(view = "run", debugs = false) {
   clear();
   marked.clear();
   paintLines();
@@ -415,12 +500,14 @@ function run(view = "run") {
     files[`/lib/${path}`] = text;
   }
   for (const [path, text] of Object.entries({ ...examples, ...drafts })) {
-    files[`${DIRECTORY}/${path}`] = text;
+    files[placeOf(path)] = text;
   }
 
-  const worker = spare;
+  const worker = debugs ? new Worker(debugUrl) : spare;
   running = worker;
-  spare = new Worker(engineUrl);
+  if (!debugs) {
+    spare = new Worker(runUrl);
+  }
   worker.onmessage = ({ data }) => {
     if (worker !== running) {
       return; // Was on its way when the script was stopped
@@ -430,6 +517,8 @@ function run(view = "run") {
     } else if (data.type === "limit") {
       stop();
       setStatus("Stopped, because it printed too much");
+    } else if (data.type === "debug") {
+      receive(session, data.message);
     } else {
       finish(data);
     }
@@ -440,7 +529,7 @@ function run(view = "run") {
   };
 
   const args = $("args").value.split(/\s+/).filter(Boolean);
-  const options = view === "run" ? [] : [view];
+  const options = debugs ? ["--debug", "25299"] : view === "run" ? [] : [view];
   worker.postMessage({
     files,
     directory: DIRECTORY,
@@ -449,6 +538,9 @@ function run(view = "run") {
   });
   $("run").textContent = "Stop";
   setStatus("Running");
+  if (debugs) {
+    startSession(worker);
+  }
 }
 
 $("run").onclick = () => {
@@ -464,10 +556,242 @@ for (const button of $("views").children) {
   button.onclick = () => run(button.dataset.view);
 }
 
+/* Debugging, with the same protocol as other editors */
+
+let session = null;
+let values = {}; // What was shown at the last stop, to mark what changed
+const expanded = new Set(); // Paths of variables
+
+function debug() {
+  if (!("Suspending" in WebAssembly)) {
+    setStatus("This browser can't pause scripts yet. A current Chrome or Edge can");
+    return;
+  }
+  run("run", true);
+}
+
+function startSession(worker) {
+  const mine = { worker, main: shown, sequence: 0, answers: new Map(), stop: 0 };
+  session = mine;
+  values = {};
+  code.readOnly = true;
+  $("new").disabled = $("discard").disabled = true;
+  $("variables").replaceChildren();
+  $("stack").replaceChildren();
+  $("debugger").hidden = false;
+  showPaused(false);
+
+  const stops = Object.keys(breakpoints).filter((place) => breakpoints[place].size > 0);
+  request(mine, "initialize", { adapterID: "jazz" });
+  request(mine, "attach", { stopOnEntry: stops.length === 0 });
+  for (const place of stops) {
+    sendBreakpoints(mine, place);
+  }
+  request(mine, "setExceptionBreakpoints", { filters: ["errors"] });
+  request(mine, "configurationDone");
+}
+
+function endSession() {
+  if (!session) {
+    return;
+  }
+
+  const { main } = session;
+  session = null;
+  here = null;
+  code.readOnly = false;
+  $("new").disabled = $("discard").disabled = false;
+  $("debugger").hidden = true;
+  look(main);
+  showScripts();
+}
+
+/* The answers of a session that has ended never come */
+function request(mine, command, args) {
+  const { worker, answers } = mine;
+  const seq = ++mine.sequence;
+  worker.postMessage({ debug: { seq, type: "request", command, arguments: args } });
+  return new Promise((resolve) => answers.set(seq, resolve));
+}
+
+/* A breakpoint moves to the next line that does something */
+async function sendBreakpoints(mine, place) {
+  const lines = [...breakpoints[place]];
+  const { breakpoints: found } = await request(mine, "setBreakpoints", {
+    source: { path: place },
+    breakpoints: lines.map((line) => ({ line })),
+  });
+  found.forEach(({ verified, line }, i) => {
+    if (verified && line !== lines[i] && breakpoints[place].delete(lines[i])) {
+      breakpoints[place].add(line);
+    }
+  });
+  paintLines();
+}
+
+function receive(mine, message) {
+  if (message.type === "response") {
+    mine.answers.get(message.request_seq)?.(message.body ?? {});
+    mine.answers.delete(message.request_seq);
+  } else if (message.event === "stopped") {
+    showStop(mine, message.body);
+  } else if (message.event === "terminated") {
+    request(mine, "disconnect");
+  }
+}
+
+function showPaused(paused) {
+  session.paused = paused;
+  $("state").classList.toggle("stale", !paused);
+  $("continue").textContent = paused ? "Continue" : "Pause";
+  for (const button of document.querySelectorAll("[data-step]")) {
+    button.disabled = !paused;
+  }
+}
+
+async function showStop(mine, { reason, text }) {
+  const stop = ++mine.stop;
+  const { stackFrames } = await request(mine, "stackTrace", { threadId: 1 });
+  if (mine !== session || stop !== mine.stop) {
+    return;
+  }
+
+  showPaused(true);
+  const [top] = stackFrames;
+  setStatus(reason === "exception" ? `Error: ${text}` : `Paused at line ${top.line}`);
+  $("stack").replaceChildren(...stackFrames.map((frame) => {
+    const button = document.createElement("button");
+    for (const text of [frame.name, `${frame.source.name}:${frame.line}`]) {
+      const span = document.createElement("span");
+      span.append(text);
+      button.append(span);
+    }
+    button.onclick = () => showFrame(mine, frame, button);
+    return button;
+  }));
+  showFrame(mine, top, $("stack").firstElementChild);
+}
+
+async function showFrame(mine, frame, button) {
+  const { stop } = mine;
+  for (const other of $("stack").children) {
+    other.setAttribute("aria-current", other === button);
+  }
+  here = { place: frame.source.path, line: frame.line };
+  look(here.place, here.line);
+
+  const { scopes } = await request(mine, "scopes", { frameId: frame.id });
+  const lists = await Promise.all(scopes.map(async ({ name, variablesReference }) => {
+    const title = document.createElement("h2");
+    title.append(name);
+    const list = await listVariables(mine, variablesReference, `${frame.name}/${name}`);
+    return list.length > 0 ? [title, ...list] : [];
+  }));
+  if (mine === session && stop === mine.stop && button.getAttribute("aria-current") === "true") {
+    $("variables").replaceChildren(...lists.flat());
+  }
+}
+
+async function listVariables(mine, variablesReference, parent) {
+  const { variables = [] } = await request(mine, "variables", { variablesReference });
+  return Promise.all(variables.map((variable) => showVariable(mine, variable, parent)));
+}
+
+/* What you have opened stays open at the next stop */
+async function showVariable(mine, { name, value, type, variablesReference }, parent) {
+  const path = `${parent}/${name}`;
+  const row = document.createElement(variablesReference ? "summary" : "div");
+  const label = document.createElement("b");
+  const content = document.createElement("span");
+  label.append(name);
+  content.append(value);
+  content.classList.toggle("changed", path in values && values[path] !== value);
+  values[path] = value;
+  row.title = type ? `${name}: ${type}` : name;
+  row.append(label, " = ", content);
+  if (!variablesReference) {
+    row.className = "leaf";
+    return row;
+  }
+
+  const details = document.createElement("details");
+  const children = document.createElement("div");
+  const fill = async () => {
+    children.replaceChildren(...await listVariables(mine, variablesReference, path));
+  };
+  details.append(row, children);
+  if (expanded.has(path)) {
+    details.open = true;
+    await fill();
+  }
+  details.ontoggle = () => {
+    if (!details.open) {
+      expanded.delete(path);
+    } else if (!expanded.has(path)) {
+      expanded.add(path);
+      fill();
+    }
+  };
+  return details;
+}
+
+/* Shows a file without making it the one that runs */
+function look(place, line) {
+  if (place !== shown) {
+    shown = place;
+    code.value = textOf(pathOf(place));
+    code.scrollTo(0, 0);
+    paint();
+    $("scripts").value = pathOf(place);
+  }
+  if (line) {
+    const top = (line - 1) * lineHeight();
+    if (top < code.scrollTop || top > code.scrollTop + code.clientHeight - 3 * lineHeight()) {
+      code.scrollTop = top - code.clientHeight / 2;
+    }
+  }
+  paintLines();
+  followScroll();
+}
+
+function step(command) {
+  if (session?.paused) {
+    showPaused(false);
+    setStatus("Running");
+    request(session, command, { threadId: 1 });
+  }
+}
+
+function continueOrPause() {
+  if (session?.paused) {
+    step("continue");
+  } else {
+    request(session, "pause", { threadId: 1 });
+  }
+}
+
+$("debug").onclick = debug;
+$("continue").onclick = continueOrPause;
+for (const button of document.querySelectorAll("[data-step]")) {
+  button.onclick = () => step(button.dataset.step);
+}
+
 document.addEventListener("keydown", (event) => {
+  const keys = {
+    F8: continueOrPause,
+    F10: () => step("next"),
+    F11: () => step(event.shiftKey ? "stepOut" : "stepIn"),
+  };
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
-    run();
+    if (event.shiftKey) {
+      debug();
+    } else {
+      run();
+    }
+  } else if (session && Object.hasOwn(keys, event.key)) {
+    event.preventDefault();
+    keys[event.key]();
   }
 });
 
