@@ -75,8 +75,9 @@ cmake --build build
 build/jazz examples/hello.jz
 ```
 
-With Visual Studio, look for the program in `build/Debug`. If you move `jazz`, **move the
-directories `lib`, `include` and `cmake` next to it too**, or imports stop working.
+With Visual Studio, look for the program in `build/Debug`. If you move `jazz`, **move what
+is next to it too**: the library `libjz.so`, `libjz.dylib` or `jz.dll`, and the directories `lib`
+and `include`.
 
 **To run `jazz` from any directory**, install it:
 
@@ -88,13 +89,15 @@ sudo cmake --install build --config RelWithDebInfo
 
 - **Better install `RelWithDebInfo`.** The default is `Debug`, which is good for working on Jazz, but runs
   scripts much slower. `RelWithDebInfo` is optimized, and a debugger can still show where it crashed.
-- **On Linux and macOS**, it goes to `/usr/local`, as `bin/jazz` and a directory `jazz`.
+- **On Linux and macOS**, it goes to `/usr/local/jazz`, with a link in `/usr/local/bin`.
 - **On Windows**, leave out `sudo`. It goes to `%LOCALAPPDATA%\Microsoft\WindowsApps`, which is already
-  in `Path`, as `jazz.exe` and a directory `jazz`.
+  in `Path`.
 - **Another place?** Add a prefix, like `--prefix ~/.local`. On most Linux systems, that one works
   without `sudo`. On Windows, add that directory to `Path` yourself.
 - **To update it**, install again. That replaces the old files, but keeps your `packages`.
-- **To remove it**, delete the program and the directory `jazz`.
+- **To remove it** on Linux and macOS, delete the directory and the link. On Windows, delete `jazz.exe`,
+  `jz.dll`, `jz.lib`, `lib` and `include`, but look into the last two first, because other programs can
+  use them too.
 
 | Command | What it does |
 | --- | --- |
@@ -128,6 +131,9 @@ Link the library in your `CMakeLists.txt`:
 add_subdirectory(jazz)
 target_link_libraries(app PRIVATE jz)
 ```
+
+Jazz is then **inside of your program**, so there is no other file to ship. Only
+[packages with a library](docs/native-packages.md#programs-that-embed-jazz) need it as a shared library.
 
 Then give your scripts something to call:
 

@@ -1,4 +1,4 @@
-#include "jz_package.h"
+#include "jz.h"
 
 bool
 jz_package_init(jz_vm* vm)

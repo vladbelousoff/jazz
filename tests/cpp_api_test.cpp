@@ -238,7 +238,7 @@ struct machine
       return {};
     };
     return vm.bind("expect", expect)
-        && run(vm, "external expect(ok: bool);" + script);
+        && run(vm, script + "external expect(ok: bool);");
   }
 };
 
@@ -1495,12 +1495,12 @@ TEST_CASE_FIXTURE(reporting_machine, "scripts can import packages")
   /* The first directory wins, and one that doesn't exist is fine */
   std::string seen;
   vm.bind("see", [&](std::string name) { seen += name + "\n"; });
-  text = "external see(name: string); import helper; see(helper.help());";
+  text = "import helper; external see(name: string); see(helper.help());";
   CHECK(vm.add_packages("../tests/packages/nothing"));
   CHECK(vm.add_packages("../tests/packages/option/"));
   CHECK(vm.add_packages("../tests/packages/packages"));
   CHECK(vm.load("game.jz", text).run());
-  CHECK(vm.load("game.jz", "external see(name: string); import hello; see(greet(\"Ada\"));").run());
+  CHECK(vm.load("game.jz", "import hello; external see(name: string); see(greet(\"Ada\"));").run());
   CHECK(seen == "the option\nHello Ada\n");
 
   /* The files of the program come first, but not for a package */
@@ -1514,8 +1514,8 @@ TEST_CASE_FIXTURE(reporting_machine, "scripts can import packages")
     }
     return std::nullopt;
   });
-  CHECK(vm.load("game.jz", "external see(name: string); import helper; import url; see(help());").run());
-  CHECK(vm.load("game.jz", "external see(name: string); import tool; see(tool.version().toString());").run());
+  CHECK(vm.load("game.jz", "import helper; import url; external see(name: string); see(help());").run());
+  CHECK(vm.load("game.jz", "import tool; external see(name: string); see(tool.version().toString());").run());
   CHECK(seen == "the program\n7\n");
 
   /* And nobody can replace the library */

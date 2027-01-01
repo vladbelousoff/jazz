@@ -627,16 +627,9 @@ jz_module_load(jz_module_loader* loader,
   }
 
   if (ok) {
-    const jz_ast_node* item = module->root->children.first;
-    for (; item; item = item->next) {
-      const jz_ast_node* node = item;
-      if (node->kind != JZ_AST_NODE_RULE
-          || node->rule != JZ_RULE_DECLARATION) {
-        continue;
-      }
-
-      node = node->children.first;
-      if (node->rule == JZ_RULE_IMPORT) {
+    const jz_ast_node* node = module->root->children.first;
+    for (; node; node = node->next) {
+      if (node->kind == JZ_AST_NODE_RULE && node->rule == JZ_RULE_IMPORT) {
         const jz_module* imported = jz_module_import(loader, node, manifest);
         ok &= imported && jz_module_add_import(loader, node, module, imported);
       }

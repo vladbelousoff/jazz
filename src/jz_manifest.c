@@ -155,7 +155,7 @@ jz_manifest_libraries(const jz_manifest_reader* reader,
     return false;
   }
 
-  yyjson_val* library = yyjson_obj_get(object, jz_native_system);
+  yyjson_val* library = yyjson_obj_get(object, jz_native_system());
   char* systems = jz_arena_alloc(reader->arena, size);
   if (library) {
     manifest->library = jz_manifest_text(reader, library);

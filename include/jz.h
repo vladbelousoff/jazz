@@ -145,10 +145,10 @@ jz_vm_add_packages(jz_vm* vm, const char* directory);
 /*
  * Runs CMake for packages with source code but without a library for this
  * system. Until this is called, scripts can't use them. Needs the directory with
- * JazzConfig.cmake, which has to be next to `include`.
+ * this file and JazzConfig.cmake.
  */
 bool
-jz_vm_build_packages(jz_vm* vm, const char* cmake);
+jz_vm_build_packages(jz_vm* vm, const char* include);
 
 typedef enum
 {
@@ -431,6 +431,26 @@ jz_retain(jz_value value);
 
 void
 jz_release(jz_value value);
+
+/* For the libraries of packages */
+
+#if defined(_WIN32)
+#define JZ_EXPORT __declspec(dllexport)
+#else
+#define JZ_EXPORT __attribute__((visibility("default")))
+#endif
+
+/*
+ * The library of a package defines this function. It runs for every script that
+ * needs the library, and registers functions with names like "hello.add". They
+ * are released together with the script. Return false when it can't start.
+ */
+JZ_EXPORT bool
+jz_package_init(jz_vm* vm);
+
+/* Explains why jz_package_init returns false */
+void
+jz_package_error(jz_vm* vm, const char* fmt, ...);
 
 #ifdef __cplusplus
 }

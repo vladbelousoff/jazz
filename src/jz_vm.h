@@ -16,6 +16,17 @@ struct jz_script
   struct jz_external* externals; /* From the libraries of its packages */
 };
 
+/*
+ * Checks and compiles a text, without looking for the functions of the host.
+ * Imports start in the directory. The file is only for reports, and can be NULL.
+ */
+bool
+jz_program_load(jz_program* program,
+                jz_vm* vm,
+                const char* directory,
+                const char* file,
+                const char* input);
+
 /* Adds a loaded script to its machine, unless a function is missing */
 bool
 jz_script_bind(jz_script* script);
@@ -52,16 +63,3 @@ jz_vm_packages(const jz_vm* vm);
 
 jz_reporter*
 jz_vm_reporter(jz_vm* vm);
-
-/* What a library calls while its package starts. Otherwise these do nothing */
-
-bool
-jz_vm_register_package(jz_vm* vm,
-                       const char* name,
-                       const char* type,
-                       jz_external_fn fn,
-                       void* user,
-                       void (*release)(void* user));
-
-void
-jz_vm_package_error(jz_vm* vm, const char* message);

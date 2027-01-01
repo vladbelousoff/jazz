@@ -16,6 +16,8 @@ FetchContent_Declare(doctest
 set(DOCTEST_NO_INSTALL ON)
 FetchContent_MakeAvailable(doctest)
 
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}) # Windows needs jz.dll there
+
 # The APIs for C and C++, which find the library in the working directory
 foreach(name c_api cpp_api)
   add_executable(${name}_test ${name}_test.cpp)
@@ -65,7 +67,7 @@ add_test(NAME packages_option WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/pack
 
 # The library and the packages next to jazz are found in every directory
 add_test(NAME unicode_path COMMAND ${CMAKE_COMMAND}
-  -DJAZZ=$<TARGET_FILE:jazz> -DLIB=${PROJECT_SOURCE_DIR}/lib
+  -DJAZZ=$<TARGET_FILE:jazz> -DJZ=$<TARGET_FILE:jz> -DLIB=${PROJECT_SOURCE_DIR}/lib
   -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/unicode_path
   -P ${CMAKE_CURRENT_SOURCE_DIR}/unicode_path.cmake)
 
@@ -73,6 +75,20 @@ add_test(NAME install COMMAND ${CMAKE_COMMAND}
   -DBUILD=${PROJECT_BINARY_DIR} -DCONFIG=$<CONFIG>
   -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/install
   -P ${CMAKE_CURRENT_SOURCE_DIR}/install.cmake)
+
+# The examples also show all of the syntax
+set(source ${PROJECT_SOURCE_DIR}/examples)
+file(GLOB examples CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)
+foreach(example IN LISTS examples)
+  add_test(NAME ast/${example} WORKING_DIRECTORY ${source}
+    COMMAND jazz --ast ${example})
+  add_test(NAME bytecode/${example} WORKING_DIRECTORY ${source}
+    COMMAND jazz --bytecode ${example})
+endforeach()
+
+if(NOT JZ_SHARED)
+  return()
+endif()
 
 # Packages with libraries. Some are ready, and jazz builds the others
 set(source ${CMAKE_CURRENT_SOURCE_DIR}/native)
@@ -92,24 +108,12 @@ add_test(NAME native_build COMMAND ${CMAKE_COMMAND}
   -DJAZZ=$<TARGET_FILE:jazz> -DSOURCE=${source}
   -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/native_build -P ${source}/build.cmake)
 
-find_package(Jazz REQUIRED NO_MODULE PATHS ${PROJECT_SOURCE_DIR}/cmake NO_DEFAULT_PATH)
+find_package(Jazz REQUIRED NO_MODULE PATHS ${PROJECT_SOURCE_DIR}/include NO_DEFAULT_PATH)
 foreach(name ticket missing_function wrong_type fails fails_silently foreign_name
-    twice other_version)
+    twice)
   jz_add_package(${name} native/library.c)
   target_compile_definitions(${name} PRIVATE NAME=${name})
   set_target_properties(${name} PROPERTIES OUTPUT_NAME library SUFFIX .so
     LIBRARY_OUTPUT_DIRECTORY $<1:${output}/packages/${name}>
     ARCHIVE_OUTPUT_DIRECTORY $<1:${output}/packages/${name}>)
-endforeach()
-target_compile_definitions(other_version PRIVATE OTHER_VERSION)
-set_target_properties(other_version PROPERTIES C_VISIBILITY_PRESET default)
-
-# The examples also show all of the syntax
-set(source ${PROJECT_SOURCE_DIR}/examples)
-file(GLOB examples CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)
-foreach(example IN LISTS examples)
-  add_test(NAME ast/${example} WORKING_DIRECTORY ${source}
-    COMMAND jazz --ast ${example})
-  add_test(NAME bytecode/${example} WORKING_DIRECTORY ${source}
-    COMMAND jazz --bytecode ${example})
 endforeach()

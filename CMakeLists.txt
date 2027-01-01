@@ -18,6 +18,15 @@ elseif(JZ_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
+# Programs that embed Jazz have it inside, unless they want this too
+option(JZ_SHARED "Make Jazz a shared library, for packages with libraries"
+  ${PROJECT_IS_TOP_LEVEL})
+set(type STATIC)
+if(JZ_SHARED AND NOT EMSCRIPTEN)
+  set(type SHARED)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 include(FetchContent)
 FetchContent_Declare(yyjson
   URL https://github.com/ibireme/yyjson/archive/refs/tags/0.13.0.tar.gz
@@ -30,10 +39,9 @@ if(MSVC)
   add_compile_options(/utf-8)
 endif()
 
-add_library(jz STATIC
+add_library(jz ${type}
   src/jz.c
   src/jz_arena.c
-  src/jz_ast_json.c
   src/jz_bytecode.c
   src/jz_check.c
   src/jz_compile.c
@@ -72,15 +80,24 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
   set_source_files_properties(src/jz_vm.c PROPERTIES
     COMPILE_OPTIONS "-fno-gcse;-fno-crossjumping")
 endif()
-target_compile_definitions(jz PUBLIC JZ_DEBUG=$<CONFIG:Debug>)
+target_compile_definitions(jz
+  PUBLIC JZ_DEBUG=$<CONFIG:Debug>
+  PRIVATE JZ_SHARED=$<STREQUAL:${type},SHARED>)
+set_target_properties(jz PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Packages can have another yyjson
+  target_link_options(jz PRIVATE LINKER:--exclude-libs,ALL)
+endif()
 
-add_executable(jazz jazz.c)
-target_link_libraries(jazz PRIVATE jz)
+add_executable(jazz jazz.c jazz_print.c)
+target_link_libraries(jazz PRIVATE jz yyjson)
 target_compile_definitions(jazz PRIVATE JAZZ_VERSION="${PROJECT_VERSION}")
 
-# The program looks for these next to itself. The last two are for packages that
-# it has to build
-foreach(directory lib include cmake)
+# The program looks for everything next to itself, also when it's installed
+set_target_properties(jazz PROPERTIES
+  BUILD_WITH_INSTALL_RPATH ON
+  INSTALL_RPATH $<IF:$<PLATFORM_ID:Darwin>,@executable_path,$ORIGIN>)
+foreach(directory lib include)
   add_custom_target(jazz_${directory} COMMAND ${CMAKE_COMMAND} -E copy_directory
     ${CMAKE_CURRENT_SOURCE_DIR}/${directory} $<TARGET_FILE_DIR:jazz>/${directory})
   add_dependencies(jazz jazz_${directory})
@@ -93,32 +110,39 @@ if(PROJECT_IS_TOP_LEVEL)
     enable_testing()
     add_subdirectory(tests)
 
-    function(install_jazz program files)
-      install(TARGETS jazz DESTINATION ${program} ${ARGN})
-      install(DIRECTORY lib include cmake DESTINATION ${files} ${ARGN})
-      install(FILES LICENSE DESTINATION ${files} ${ARGN})
-      install(FILES ${yyjson_SOURCE_DIR}/LICENSE DESTINATION ${files}
-        RENAME LICENSE-yyjson ${ARGN})
+    function(install_jazz directory)
+      install(TARGETS jazz jz DESTINATION ${directory} ${ARGN})
+      install(DIRECTORY lib include DESTINATION ${directory} ${ARGN})
     endfunction()
 
-    # For cmake --install. jazz.c looks for the directory `jazz` too
-    set(program bin)
+    # For cmake --install
     if(WIN32)
-      set(program .)
+      set(directory .)
       if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
         # It's in PATH already, and doesn't need an administrator
         file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/Microsoft/WindowsApps" prefix)
         set(CMAKE_INSTALL_PREFIX ${prefix} CACHE PATH "Where to install jazz" FORCE)
       endif()
+    else()
+      # Only a link goes to the other programs in PATH
+      set(directory jazz)
+      set(link ${CMAKE_CURRENT_BINARY_DIR}/link)
+      file(CREATE_LINK ../jazz/jazz ${link} SYMBOLIC)
+      install(FILES ${link} DESTINATION bin RENAME jazz)
     endif()
 
-    # Removes an older version, but not the packages next to it
-    set(old "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/jazz")
-    install(CODE "file(REMOVE_RECURSE \"${old}/lib\" \"${old}/include\" \"${old}/cmake\")")
-    install_jazz(${program} jazz)
+    # Removes the files of an older version. Other programs can have some there too
+    set(old "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${directory}")
+    install(CODE "
+      file(GLOB old \"${old}/lib/*.jz\" \"${old}/include/jz*\")
+      file(REMOVE \${old} \"${old}/include/JazzConfig.cmake\")")
+    install_jazz(${directory})
 
     # What cpack puts into the archive of a release
-    install_jazz(. . COMPONENT archive EXCLUDE_FROM_ALL)
+    install_jazz(. COMPONENT archive EXCLUDE_FROM_ALL)
+    install(FILES LICENSE DESTINATION . COMPONENT archive EXCLUDE_FROM_ALL)
+    install(FILES ${yyjson_SOURCE_DIR}/LICENSE DESTINATION .
+      RENAME LICENSE-yyjson COMPONENT archive EXCLUDE_FROM_ALL)
     install(DIRECTORY examples DESTINATION . COMPONENT archive EXCLUDE_FROM_ALL
       PATTERN build EXCLUDE)
     set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_BINARY_DIR};jazz;archive;/")

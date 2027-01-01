@@ -426,7 +426,7 @@ jz_system_run(const char* const* args, const char* output)
   return (int)code;
 }
 
-static const void*
+static void
 jz_system_load_error(char* message, size_t size)
 {
   DWORD error = GetLastError();
@@ -444,10 +444,9 @@ jz_system_load_error(char* message, size_t size)
     jz_utf8_format(text, sizeof(text), "Error %lu", error);
   }
   jz_utf8_format(message, size, "%s", text);
-  return NULL;
 }
 
-const void*
+jz_system_fn
 jz_system_load(const char* path, const char* symbol, char* message, size_t size)
 {
   /* Other libraries come from the same directory or from the system */
@@ -462,9 +461,11 @@ jz_system_load(const char* path, const char* symbol, char* message, size_t size)
   HMODULE library = LoadLibraryExW(wide.text, NULL,
                                    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR
                                      | LOAD_LIBRARY_SEARCH_SYSTEM32);
-  const void* found =
-    library ? (const void*)GetProcAddress(library, symbol) : NULL;
-  return found ? found : jz_system_load_error(message, size);
+  if (!library) {
+    jz_system_load_error(message, size);
+    return NULL;
+  }
+  return (jz_system_fn)GetProcAddress(library, symbol);
 }
 
 #else
@@ -611,7 +612,7 @@ jz_system_run(const char* const* args, const char* output)
   return -1;
 }
 
-const void*
+jz_system_fn
 jz_system_load(const char* path, const char* symbol, char* message, size_t size)
 {
   (void)path;
@@ -668,16 +669,16 @@ jz_system_run(const char* const* args, const char* output)
   return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 
-const void*
+jz_system_fn
 jz_system_load(const char* path, const char* symbol, char* message, size_t size)
 {
   void* library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-  const void* found = library ? dlsym(library, symbol) : NULL;
-  if (!found) {
+  if (!library) {
     const char* error = dlerror();
     jz_utf8_format(message, size, "%s", error ? error : "Unknown error");
+    return NULL;
   }
-  return found;
+  return (jz_system_fn)dlsym(library, symbol);
 }
 
 #endif

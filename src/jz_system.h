@@ -68,9 +68,11 @@ jz_system_unlock(intptr_t lock);
 int
 jz_system_run(const char* const* args, const char* output);
 
+typedef void (*jz_system_fn)(void);
+
 /*
  * Loads a dynamic library, which stays loaded until the process ends, and finds
- * a variable in it. Otherwise the message says what is wrong.
+ * a function in it. Only when it can't be loaded, the message says why.
  */
-const void*
+jz_system_fn
 jz_system_load(const char* path, const char* symbol, char* message, size_t size);

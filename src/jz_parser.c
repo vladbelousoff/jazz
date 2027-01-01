@@ -248,6 +248,12 @@ jz_describe_item(jz_grammar_item item, char* buffer, size_t size)
 static void
 jz_parser_unexpected(jz_parser* parser)
 {
+  if (jz_token_is_keyword(parser->current, JZ_TOKEN_KEYWORD_IMPORT)) {
+    jz_parser_fail(parser, parser->current,
+                   "Imports must be at the top of the file");
+    return;
+  }
+
   char buffer[192];
   jz_parser_fail(parser, parser->current, "Unexpected token `%s`",
                  jz_token_spell(parser->current, buffer, sizeof(buffer)));

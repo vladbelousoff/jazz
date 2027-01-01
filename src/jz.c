@@ -1,5 +1,4 @@
 #include "jz_arena.h"
-#include "jz_ast_json.h"
 #include "jz_bytecode.h"
 #include "jz_check.h"
 #include "jz_compile.h"
@@ -9,20 +8,18 @@
 #include "jz_parser.h"
 #include "jz_report.h"
 #include "jz_token.h"
-#include "jz_tools.h"
 #include "jz_util.h"
 #include "jz_vm.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-/* The file is only for reports, and can be NULL */
-static bool
-jz_load(jz_vm* vm,
-        const char* directory,
-        const char* file,
-        const char* input,
-        jz_program* program)
+bool
+jz_program_load(jz_program* program,
+                jz_vm* vm,
+                const char* directory,
+                const char* file,
+                const char* input)
 {
   jz_reporter* reporter = jz_vm_reporter(vm);
   *program = (jz_program){0};
@@ -79,7 +76,8 @@ jz_script_new(jz_vm* vm,
 
   script->count = 1;
   script->vm = vm;
-  if (!jz_load(vm, directory, file, input, &script->program) || !jz_script_bind(script)) {
+  if (!jz_program_load(&script->program, vm, directory, file, input)
+      || !jz_script_bind(script)) {
     jz_script_release(script);
     return NULL;
   }
@@ -128,36 +126,4 @@ jz_script_load_text(jz_vm* vm,
   jz_script* script = jz_script_new(vm, "", file, source.text);
   jz_arena_free(&arena);
   return script;
-}
-
-bool
-jz_print_bytecode(jz_vm* vm, const char* text)
-{
-  jz_program program;
-  if (!jz_load(vm, "", NULL, text, &program)) {
-    return false;
-  }
-
-  jz_program_print(stdout, &program);
-  jz_program_free(&program);
-  return true;
-}
-
-bool
-jz_print_ast(const char* text)
-{
-  jz_token_array tokens;
-  jz_syntax_error error;
-  jz_arena arena = {0};
-  jz_ast_node* program = jz_tokenize(&tokens, text, NULL, &error)
-                         ? jz_parse(&arena, &tokens, &error)
-                         : NULL;
-  if (!program) {
-    jz_report_syntax(NULL, NULL, &error);
-  }
-  bool ok = program && jz_ast_json_write(stdout, program);
-
-  jz_arena_free(&arena);
-  jz_token_array_clear(&tokens);
-  return ok;
 }

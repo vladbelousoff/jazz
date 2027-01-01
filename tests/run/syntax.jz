@@ -81,6 +81,9 @@ showResult(parse("f(a: int = 1) {}")); // => 1:10 Expected `,` or `)` after `int
 showResult(parse("let f = (a: int = 1) => a;")); // => 1:17 Expected `,` or `)` after `int`
 showResult(parse("enum E { Hit(a: int = 1) }")); // => 1:21 Expected `,` or `)` after `int`
 showResult(parse("import std\nprint(1);")); // => 1:11 Expected `;` after `std`
+showResult(parse("let a = 1;\nimport late;")); // => 2:1 Imports must be at the top of the file
+showResult(parse("if (true) { import late; }")); // => 1:13 Imports must be at the top of the file
+showResult(parse("import early;\npackage late;")); // => 2:1 Unexpected token `package`
 showResult(parse("let a = 1;\npackage late;")); // => 2:1 Unexpected token `package`
 showResult(parse("f() { export let a = 1; }")); // => 1:7 Unexpected token `export`
 showResult(parse("export let a = 1;")); // => 1:8 Expected a declaration after `export`

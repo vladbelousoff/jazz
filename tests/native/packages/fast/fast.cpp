@@ -1,5 +1,4 @@
 #include "jz.hpp"
-#include "jz_package.h"
 
 #include <memory>
 

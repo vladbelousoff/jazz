@@ -33,8 +33,8 @@ print(hello.double(21)); // 42
 ```
 
 If you [installed](../README.md#getting-started) `jazz`, "next to `jazz`" means in
-`/usr/local/jazz`, or on Windows in `%LOCALAPPDATA%\Microsoft\WindowsApps\jazz`. **You need write
-access to a package there**, because `jazz` builds it in its directory.
+`/usr/local/jazz`, or on Windows in `%LOCALAPPDATA%\Microsoft\WindowsApps`. **You need write access to
+a package there**, because `jazz` builds it in its directory.
 
 **Only use packages from people you trust.** A library can do everything on your computer that
 you can, and so can its `CMakeLists.txt`.
@@ -74,7 +74,7 @@ program:
 | A function has other types | `` `hello.add` is (float, int) -> int in the script, but (int, int) -> int in packages/hello/linux-x64/hello.so`` |
 | A dependency is missing | ``The package `http` needs `url` 1.2.0, which isn't installed`` |
 | A dependency is too old | ``The package `http` needs `url` 1.2.0, but packages/url has 1.0.3`` |
-| The library is from another Jazz | ``Can't load packages/hello/linux-x64/hello.so for the package `hello`: It was built for another version of Jazz`` |
+| The program has Jazz inside | ``Can't load packages/hello/linux-x64/hello.so for the package `hello`: This program was built without JZ_SHARED`` |
 | The library can't start | ``The package `sound` can't start: No audio device`` |
 | Your own file has the package's name | ``Unknown name `hello`, hello.jz doesn't have `package hello;` `` |
 
@@ -152,7 +152,7 @@ Only `jz_package_init` is required. It registers the functions under their full 
 [their types](embedding.md#types-in-c):
 
 ```c
-#include "jz_package.h"
+#include "jz.h"
 
 static bool
 add(jz_script* script, const jz_value* args, size_t arg_count,
@@ -179,7 +179,6 @@ C++ is shorter, and finds out the types itself:
 
 ```cpp
 #include "jz.hpp"
-#include "jz_package.h"
 
 bool
 jz_package_init(jz_vm* vm)
@@ -187,9 +186,6 @@ jz_package_init(jz_vm* vm)
   return jz::bind(vm, "hello.add", [](int32_t a, int32_t b) { return a + b; });
 }
 ```
-
-**Include `jz_package.h` in only one file**, the one with `jz_package_init`. The others need just
-`jz.h` or `jz.hpp`.
 
 The [embedding guide](embedding.md) applies here too, except for machines and for loading scripts.
 So a library can also [call functions](embedding.md#calling-a-script-in-c) that a script gives it.
@@ -200,7 +196,7 @@ So a library can also [call functions](embedding.md#calling-a-script-in-c) that 
 global variables.** This package counts from one in every script:
 
 ```c
-#include "jz_package.h"
+#include "jz.h"
 
 #include <stdlib.h>
 
@@ -266,8 +262,8 @@ jazz --packages path/to/packages test.jz
 - **Link other libraries statically** if you can. Otherwise two packages can bring different ones
   with the same name, and both get the one loaded first.
 
-To build it yourself, for example in an editor, run `cmake -B build -DJazz_DIR=<jazz>/cmake`, where
-`<jazz>` is the directory with `lib` and `include`, like `/usr/local/jazz`.
+To build it yourself, for example in an editor, run `cmake -B build -DJazz_DIR=<jazz>/include`, where
+`<jazz>` is the directory of the program, like `/usr/local/jazz`.
 
 ### Sharing it
 
@@ -294,13 +290,24 @@ load on systems that are older than that.
 Your program decides what scripts can do. Until it calls these, they can't use any package:
 
 ```cpp
-vm.add_packages("packages");    // jz_vm_add_packages in C
-vm.build_packages("jazz/cmake"); // jz_vm_build_packages in C
+vm.add_packages("packages");        // jz_vm_add_packages in C
+vm.build_packages("jazz/include"); // jz_vm_build_packages in C
 ```
 
 The first is enough for packages that have a library for your system. **The second allows running
-CMake** for the others. It gets the directory with [JazzConfig.cmake](../cmake/JazzConfig.cmake), and
-[include](../include) has to be next to that directory.
+CMake** for the others. It gets the directory [include](../include). Next to that directory, it needs
+the library of Jazz, and on Windows also `jz.lib`.
+
+**Libraries need Jazz as a shared library**, so turn on `JZ_SHARED` in your `CMakeLists.txt`, and ship
+`jz.dll`, `libjz.so` or `libjz.dylib` with your program:
+
+```cmake
+set(JZ_SHARED ON)
+add_subdirectory(jazz)
+target_link_libraries(app PRIVATE jz)
+```
+
+Without it, Jazz is inside of your program, and only packages without a library work.
 
 - **Your loader comes first**, so packages can't replace your program's files.
 - **Your functions win** over those of a package. If you register all of them, the library isn't
@@ -313,27 +320,14 @@ CMake** for the others. It gets the directory with [JazzConfig.cmake](../cmake/J
 ### Libraries use the Jazz of the program
 
 A struct or handle in a `jz_value` is just an index into a table of the thread. A library with
-its own copy of Jazz would look into its own, empty table. So it has to **use the Jazz of the
-program that loads it**.
+its own copy of Jazz would look into its own, empty table. So Jazz is **a shared library that the
+program and all packages use together**: `jz.dll`, `libjz.so` or `libjz.dylib`.
 
-That program hands over a table with a pointer for each function a library may call, described
-in `jz_api.h`. `jz_package.h` wraps the pointers in functions with the usual names, so the code
-looks the same as in a program, and [jz.hpp](../include/jz.hpp) works in both.
+`jz_add_package` links to it. The program has loaded it already, so a package never searches for it,
+and doesn't bring its own.
 
-The library exports a single variable, `jz_package_info`, which `jz_package.h` defines. Other
-languages can export the same struct without using C:
-
-```c
-typedef struct
-{
-  size_t size;        /* Of jz_api, to notice other versions */
-  const jz_api** api; /* Where the program that loads it puts the table */
-  bool (*init)(jz_vm* vm);
-} jz_package_export;
-```
-
-Jazz still changes a lot, so **a library only works with the version it was built for**. Packages with
-source code don't notice, because they are built again.
+Jazz still changes a lot, so **a library only works with the version it was built for**, and nothing
+checks that yet. Packages with source code are always right, because they are built again.
 
 ### Building
 
@@ -345,8 +339,8 @@ is already a library with the right number. A lock makes sure that only one proc
 
 1. **Check.** Jazz reads the `jazz.json` of each package, then parses and checks all files. With
    `--ast`, `--bytecode` or a mistake in the script, it loads no library.
-2. **Load.** Dependencies first, Jazz builds and loads each library that the script needs, hands over
-   the table and calls `jz_package_init`. A library can only register names of its own package. In
+2. **Load.** Dependencies first, Jazz builds and loads each library that the script needs, and calls
+   `jz_package_init`. A library can only register names of its own package. In
    the end, every `external` function must be there, with the right types.
 3. **Run and call.** The functions are already looked up, so calling a library costs about the same
    as calling the program.
@@ -379,7 +373,7 @@ the working directory. On Linux and macOS, packages can't see each other's funct
 | Idea | Why not |
 | --- | --- |
 | A copy of Jazz in every library | It [wouldn't find](#libraries-use-the-jazz-of-the-program) the program's structs and handles |
-| Jazz as a shared library | Every program would have to switch to it, and ship a build that fits all packages |
+| A table with a pointer for each function of Jazz | Every function had to be written down three times. In return, programs could have Jazz inside and still load libraries |
 | Linking to functions of the program | On Windows, it ties a library to one `.exe`. It would work in `jazz.exe`, but not in a game |
 | One exported C function per `external` | Names like `Counter.value` need extra rules, and there's no place for state |
 | A function that runs when a script is unloaded | `release` already does, and nobody has to remember it |

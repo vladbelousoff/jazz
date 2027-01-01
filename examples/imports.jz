@@ -1,7 +1,8 @@
-// Imports other files. They run first, and only once. Paths start next
-// to the script that you run
+// Imports other files. They have to be at the top, and only `package` can come
+// before them. Each file runs once. Paths start next to the script that you run
 import game; // game.jz
-import game.math; // game/math.jz
+import game.math as m; // game/math.jz
+import json; // From the library, like `console`, `fs`, `process` and `syntax`
 // => game.jz runs
 
 // You can use everything that these files `export`
@@ -10,12 +11,9 @@ print(hero.position.lengthSquared()); // => 25.0
 
 // It also works with the name of the package, which is in the first
 // line of the file. You need it when two packages have the same name
-let origin = math.Vec2 { x: 0.0, y: 0.0 };
-print(origin.lengthSquared()); // => 0.0
 print(game.maxHp()); // => 100
 
-// If its name is too long or already taken, pick another one
-import game.math as m;
+// If its name is too long or already taken, pick another one with `as`
 print(m.Vec2 { x: 1.0, y: 0.0 }.lengthSquared()); // => 1.0
 
 // Wrong, because game.jz doesn't export it:
@@ -28,7 +26,5 @@ isAlive(name: string) -> bool {
 print(isAlive("Ada")); // => true
 print(game.isAlive(hero)); // => true
 
-// The library works the same. Its files are `console`, `fs`, `json`,
-// `process` and `syntax`
-import json;
+// The library works the same
 print(json.encode(["hp": hero.hp])); // => {"hp":100}

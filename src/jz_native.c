@@ -36,62 +36,13 @@
 #define JZ_NATIVE_PATH_MAX  4096
 #define JZ_NATIVE_DEPTH_MAX 16
 
-const char jz_native_system[] = JZ_NATIVE_OS "-" JZ_NATIVE_CPU;
-
-static jz_mutex jz_native_mutex = JZ_MUTEX_INIT;
-
-/* What a library calls instead of the functions with these names */
-
-static void
-jz_native_script_error(jz_script* script, const char* message)
+const char*
+jz_native_system(void)
 {
-  jz_script_error(script, "%s", message);
+  return JZ_NATIVE_OS "-" JZ_NATIVE_CPU;
 }
 
-static const jz_api jz_native_api = {
-  .jz_package_error = jz_vm_package_error,
-  .jz_script_error = jz_native_script_error,
-  .jz_vm_register = jz_vm_register_package,
-  .jz_script_retain = jz_script_retain,
-  .jz_script_release = jz_script_release,
-  .jz_script_find = jz_script_find,
-  .jz_call = jz_call,
-  .jz_script_type_arg = jz_script_type_arg,
-  .jz_script_has_type = jz_script_has_type,
-  .jz_null = jz_null,
-  .jz_bool = jz_bool,
-  .jz_int = jz_int,
-  .jz_float = jz_float,
-  .jz_new_string = jz_new_string,
-  .jz_new_array = jz_new_array,
-  .jz_new_dict = jz_new_dict,
-  .jz_new_struct = jz_new_struct,
-  .jz_new_enum = jz_new_enum,
-  .jz_new_handle = jz_new_handle,
-  .jz_new_shared_handle = jz_new_shared_handle,
-  .jz_array_push = jz_array_push,
-  .jz_dict_put = jz_dict_put,
-  .jz_set_field = jz_set_field,
-  .jz_get_kind = jz_get_kind,
-  .jz_is_null = jz_is_null,
-  .jz_get_type = jz_get_type,
-  .jz_get_bool = jz_get_bool,
-  .jz_get_int = jz_get_int,
-  .jz_get_float = jz_get_float,
-  .jz_get_string = jz_get_string,
-  .jz_get_handle = jz_get_handle,
-  .jz_get_handle_owner = jz_get_handle_owner,
-  .jz_get_enum = jz_get_enum,
-  .jz_get_member = jz_get_member,
-  .jz_get_field = jz_get_field,
-  .jz_get_field_at = jz_get_field_at,
-  .jz_get_count = jz_get_count,
-  .jz_get_item = jz_get_item,
-  .jz_get_entry = jz_get_entry,
-  .jz_get_entry_at = jz_get_entry_at,
-  .jz_retain = jz_retain,
-  .jz_release = jz_release,
-};
+static jz_mutex jz_native_mutex = JZ_MUTEX_INIT;
 
 /* Building */
 
@@ -165,16 +116,11 @@ jz_native_scan_entry(const char* name, bool is_directory, void* user)
 
 /* Changes with every file that the library could be made of */
 static uint64_t
-jz_native_stamp(const jz_manifest* manifest, const char* cmake)
+jz_native_stamp(const jz_manifest* manifest, const char* include)
 {
-  char include[JZ_NATIVE_PATH_MAX];
-  const char* const directories[] = {manifest->directory, cmake, include};
+  const char* const directories[] = {manifest->directory, include};
   uint64_t stamp = 0;
   for (size_t i = 0; i < jz_countof(directories); ++i) {
-    if (directories[i] == include
-        && !jz_native_join(include, cmake, "../include")) {
-      continue;
-    }
     jz_native_scan scan = {
       .path = directories[i],
       .root = strlen(directories[i]),
@@ -277,10 +223,10 @@ jz_native_run(const jz_native_build* build, const char* const* args, bool* ok)
 }
 
 static bool
-jz_native_configure(const jz_native_build* build, const char* cmake)
+jz_native_configure(const jz_native_build* build, const char* include)
 {
   char jazz[JZ_NATIVE_PATH_MAX + 16];
-  snprintf(jazz, sizeof(jazz), "-DJazz_DIR=%s", cmake);
+  snprintf(jazz, sizeof(jazz), "-DJazz_DIR=%s", include);
   const char* const args[] = {
     "cmake",
     "-S",
@@ -366,23 +312,23 @@ jz_native_exists(const char* path)
 
 /* Fills in the file of the build, which can be there already */
 static bool
-jz_native_build_package(jz_native_build* build, const char* cmake)
+jz_native_build_package(jz_native_build* build, const char* include)
 {
   const jz_manifest* manifest = build->manifest;
   char full[JZ_NATIVE_PATH_MAX];
   char parent[JZ_NATIVE_PATH_MAX];
   char lock_file[JZ_NATIVE_PATH_MAX];
   char name[JZ_NATIVE_PATH_MAX];
-  if (!jz_system_absolute(cmake, full, sizeof(full))) {
+  if (!jz_system_absolute(include, full, sizeof(full))) {
     char reason[JZ_NATIVE_PATH_MAX];
-    jz_utf8_format(reason, sizeof(reason), "%s is missing", cmake);
+    jz_utf8_format(reason, sizeof(reason), "%s is missing", include);
     jz_native_build_fail(build, reason);
     return false;
   }
 
   unsigned long long stamp = jz_native_stamp(manifest, full);
   bool fits = jz_native_join(parent, manifest->directory, "build")
-           && jz_native_join(build->directory, parent, jz_native_system)
+           && jz_native_join(build->directory, parent, jz_native_system())
            && jz_native_join(build->log, build->directory, "build.log")
            && jz_native_join(lock_file, build->directory, "build.lock");
   snprintf(name, sizeof(name), "%s" JZ_NATIVE_EXTENSION, manifest->name.text);
@@ -423,35 +369,30 @@ jz_native_build_package(jz_native_build* build, const char* cmake)
 
 /* Loading */
 
-static const jz_package_export*
+static jz_package_init_fn
 jz_native_open(const jz_manifest* manifest, jz_reporter* reporter)
 {
-  char message[256];
-  const jz_package_export* library =
-    jz_system_load(manifest->file, "jz_package_info", message, sizeof(message));
-  if (library && library->size != sizeof(jz_api)) {
-    jz_utf8_format(message, sizeof(message),
-                   "It was built for another version of Jazz");
-    library = NULL;
-  }
-  if (!library) {
+#if JZ_SHARED
+  char message[256] = "It has no jz_package_init";
+  jz_package_init_fn init = (jz_package_init_fn)jz_system_load(
+    manifest->file, "jz_package_init", message, sizeof(message));
+#else
+  /* It would bring another Jazz, which doesn't know the values of this one */
+  const char* message = "This program was built without JZ_SHARED";
+  jz_package_init_fn init = NULL;
+#endif
+  if (!init) {
     jz_report_mistake(reporter, manifest->file, 0, 0,
                       "Can't load %s for the package `%s`: %s", manifest->file,
                       manifest->name.text, message);
-    return NULL;
   }
-
-  /* Other threads can use the library already */
-  if (*library->api != &jz_native_api) {
-    *library->api = &jz_native_api;
-  }
-  return library;
+  return init;
 }
 
 /* Returns false after an error */
 static bool
 jz_native_find(jz_manifest* manifest,
-               const char* cmake,
+               const char* include,
                jz_arena* arena,
                jz_reporter* reporter)
 {
@@ -463,21 +404,21 @@ jz_native_find(jz_manifest* manifest,
                                                                         : "";
   } else if (jz_native_join(path, manifest->directory, "CMakeLists.txt")
              && jz_native_exists(path)) {
-    if (!cmake) {
+    if (!include || !JZ_SHARED) {
       jz_report_mistake(reporter, NULL, 0, 0,
                         "The package `%s` has no library for %s, and this "
                         "program can't build it",
-                        manifest->name.text, jz_native_system);
+                        manifest->name.text, jz_native_system());
       return false;
     }
-    if (!jz_native_build_package(&build, cmake)) {
+    if (!jz_native_build_package(&build, include)) {
       return false;
     }
     file = build.file;
   } else if (manifest->systems) {
     jz_report_mistake(reporter, NULL, 0, 0,
                       "The package `%s` has no library for %s, only for %s",
-                      manifest->name.text, jz_native_system,
+                      manifest->name.text, jz_native_system(),
                       manifest->systems);
     return false;
   }
@@ -496,14 +437,14 @@ jz_native_find(jz_manifest* manifest,
 
 bool
 jz_native_load(jz_manifest* manifest,
-               const char* cmake,
+               const char* include,
                jz_arena* arena,
                jz_reporter* reporter,
-               const jz_package_export** out)
+               jz_package_init_fn* out)
 {
   *out = NULL;
   jz_mutex_lock(&jz_native_mutex);
-  bool ok = jz_native_find(manifest, cmake, arena, reporter);
+  bool ok = jz_native_find(manifest, include, arena, reporter);
   if (ok && manifest->file) {
     *out = jz_native_open(manifest, reporter);
     ok = *out != NULL;

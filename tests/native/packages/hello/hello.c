@@ -1,4 +1,4 @@
-#include "jz_package.h"
+#include "jz.h"
 
 bool
 half(jz_script* script, const jz_value* args, size_t arg_count,

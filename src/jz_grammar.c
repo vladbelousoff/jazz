@@ -8,6 +8,7 @@
 static const jz_grammar_item jz_grammar[][11] = {
   [JZ_RULE_PROGRAM] = {
     {.rule = JZ_RULE_PACKAGE, .flags = JZ_OPTIONAL},
+    {.rule = JZ_RULE_IMPORT, .flags = JZ_OPTIONAL | JZ_REPEATED},
     {.rule = JZ_RULE_DECLARATION, .flags = JZ_OR},
     {.rule = JZ_RULE_STATEMENT, .flags = JZ_OPTIONAL | JZ_REPEATED},
     {.token = JZ_TOKEN_EOF},
@@ -18,7 +19,6 @@ static const jz_grammar_item jz_grammar[][11] = {
     {.punct = JZ_TOKEN_PUNCT_SEMICOLON},
   },
   [JZ_RULE_DECLARATION] = {
-    {.rule = JZ_RULE_IMPORT, .flags = JZ_OR},
     {.rule = JZ_RULE_EXPORT, .flags = JZ_OR},
     {.rule = JZ_RULE_IMPL, .flags = JZ_OR},
     {.rule = JZ_RULE_STRUCT, .flags = JZ_OR},

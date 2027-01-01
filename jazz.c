@@ -2,7 +2,7 @@
 #define _POSIX_C_SOURCE 200809L /* For readlink */
 #endif
 
-#include "jz_tools.h"
+#include "jazz_print.h"
 #include "src/jz_native.h"
 #include "src/jz_system.h"
 #include "src/jz_util.h"
@@ -25,10 +25,24 @@
 
 #define JAZZ_PATH_MAX 4096
 
+/* On Windows, a file can't be used outside of the library that opened it */
+static FILE*
+jazz_open(const char* path)
+{
+#ifdef _WIN32
+  wchar_t wide[JAZZ_PATH_MAX];
+  return MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, JAZZ_PATH_MAX)
+         ? _wfopen(wide, L"rb")
+         : NULL;
+#else
+  return fopen(path, "rb");
+#endif
+}
+
 static char*
 jazz_read_file(const char* path)
 {
-  FILE* f = jz_system_open(path, "rb");
+  FILE* f = jazz_open(path);
   if (!f) {
     perror(path);
     return NULL;
@@ -67,34 +81,6 @@ fail:
 }
 
 static bool
-jazz_has_library(const char* directory, const char* files)
-{
-  char path[JAZZ_PATH_MAX];
-  uint64_t size;
-  uint64_t time;
-  int length =
-    snprintf(path, sizeof(path), "%s%slib/json.jz", directory, files);
-  return length > 0 && (size_t)length < sizeof(path)
-      && jz_system_stat(path, &size, &time);
-}
-
-/* An installed program is among others, so its files have their own directory */
-static void
-jazz_find_installed(char* directory, size_t size)
-{
-#ifdef _WIN32
-  static const char files[] = "jazz/";
-#else
-  static const char files[] = "../jazz/";
-#endif
-  size_t length = strlen(directory);
-  if (length + sizeof(files) <= size && !jazz_has_library(directory, "")
-      && jazz_has_library(directory, files)) {
-    memcpy(directory + length, files, sizeof(files));
-  }
-}
-
-static bool
 jazz_find_directory(const char* arg, char* buffer, size_t size)
 {
   bool ok = false;
@@ -130,7 +116,6 @@ jazz_find_directory(const char* arg, char* buffer, size_t size)
   size_t length = (size_t)(jz_path_basename(buffer) - buffer);
   if (length > 0) {
     buffer[length] = 0;
-    jazz_find_installed(buffer, size);
     return true;
   }
 
@@ -169,13 +154,10 @@ jazz_is_installed(const jazz_directories* directories, const char* path)
   char manifest[2 * JAZZ_PATH_MAX];
   int length = snprintf(manifest, sizeof(manifest), "%s/%.*s/jazz.json",
                         directories->packages, (int)strcspn(path, "/."), path);
-  FILE* file = length > 0 && (size_t)length < sizeof(manifest)
-               ? jz_system_open(manifest, "rb")
-               : NULL;
-  if (file) {
-    fclose(file);
-  }
-  return file != NULL;
+  uint64_t size;
+  uint64_t time;
+  return length > 0 && (size_t)length < sizeof(manifest)
+      && jz_system_stat(manifest, &size, &time);
 }
 
 /*
@@ -212,9 +194,9 @@ jazz_add_packages(jz_vm* vm, const jazz_directories* directories)
     }
   }
 
-  char cmake[JAZZ_PATH_MAX + sizeof("cmake")];
-  snprintf(cmake, sizeof(cmake), "%scmake", directories->jazz);
-  return jz_vm_build_packages(vm, cmake);
+  char include[JAZZ_PATH_MAX + sizeof("include")];
+  snprintf(include, sizeof(include), "%sinclude", directories->jazz);
+  return jz_vm_build_packages(vm, include);
 }
 
 /* What follows the script on the command line */
@@ -265,7 +247,7 @@ jazz_run(const char* input,
   ok = ok && jazz_register_host(vm);
 #endif
   if (ok && prints_bytecode) {
-    ok = jz_print_bytecode(vm, input);
+    ok = jazz_print_bytecode(vm, input);
   } else if (ok) {
     jz_script* script = jz_script_load_text(vm, NULL, input, strlen(input));
     ok = jz_script_run(script);
@@ -322,7 +304,7 @@ jazz_main(int argc, char* argv[])
   /* The script gets everything after its path, also options */
   for (int i = 1; i < argc && !path; ++i) {
     if (strcmp(argv[i], "--version") == 0) {
-      printf("jazz %s %s\n", JAZZ_VERSION, jz_native_system);
+      printf("jazz %s %s\n", JAZZ_VERSION, jz_native_system());
       return true;
     }
     if (strcmp(argv[i], "--ast") == 0) {
@@ -367,7 +349,7 @@ jazz_main(int argc, char* argv[])
     return false;
   }
 
-  bool ok = prints_ast ? jz_print_ast(input)
+  bool ok = prints_ast ? jazz_print_ast(input)
                        : jazz_run(input, &directories, &args, prints_bytecode);
   free(input);
   return ok;

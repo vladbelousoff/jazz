@@ -1,25 +1,7 @@
 /* The tests build this for several packages. The name is what goes wrong */
-#ifdef OTHER_VERSION
-#include "jz_api.h"
+#include "jz.h"
 
-#include <stdlib.h>
-
-static const jz_api* api;
-
-static bool
-init(jz_vm* vm)
-{
-  (void)vm;
-  abort();
-}
-
-#ifdef _WIN32
-__declspec(dllexport)
-#endif
-const jz_package_export jz_package_info = {sizeof(jz_api) + 8, &api, init};
-#else
-#include "jz_package.h"
-
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -73,4 +55,3 @@ jz_package_init(jz_vm* vm)
   snprintf(full, sizeof(full), "%s.one", name);
   return add(vm, full) && (strcmp(name, "twice") != 0 || add(vm, full));
 }
-#endif

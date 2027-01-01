@@ -7,7 +7,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 
 /*
  * Instructions are 64 bits wide: the opcode, A, B and C with 16 bits each.
@@ -254,6 +253,3 @@ typedef struct
 
 void
 jz_program_free(jz_program* program);
-
-void
-jz_program_print(FILE* stream, const jz_program* program);

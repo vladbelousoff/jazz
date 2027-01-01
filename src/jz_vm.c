@@ -95,7 +95,7 @@ struct jz_vm
   jz_loader loader;
   void (*release_loader)(void* user);
   jz_directory* packages;
-  char* cmake;                /* NULL if it can't build packages */
+  char* include;              /* NULL if it can't build packages */
   jz_package_start* starting; /* NULL unless a package starts */
   jz_reporter reporter;
   jz_guard guard;
@@ -205,7 +205,7 @@ jz_vm_free(jz_vm* vm)
     free(vm->packages);
     vm->packages = next;
   }
-  free(vm->cmake);
+  free(vm->include);
   if (vm->reporter.release) {
     vm->reporter.release(vm->reporter.user);
   }
@@ -264,6 +264,60 @@ jz_external_add(jz_external** list, const char* name, const char* type)
   return external;
 }
 
+void
+jz_package_error(jz_vm* vm, const char* fmt, ...)
+{
+  if (vm->starting) {
+    va_list ap;
+    va_start(ap, fmt);
+    jz_utf8_format_args(vm->starting->error, sizeof(vm->starting->error), fmt,
+                        ap);
+    va_end(ap);
+  }
+}
+
+/* Whether the name is like `hello.add` in the package `hello` */
+static bool
+jz_manifest_owns(const jz_manifest* manifest, const char* name)
+{
+  size_t length = strlen(manifest->name.text);
+  return strncmp(name, manifest->name.text, length) == 0 && name[length] == '.';
+}
+
+static bool
+jz_vm_register_package(jz_vm* vm,
+                       const char* name,
+                       const char* type,
+                       jz_external_fn fn,
+                       void* user,
+                       void (*release)(void* user))
+{
+  const jz_package_start* start = vm->starting;
+  const char* package = start->manifest->name.text;
+  if (!jz_manifest_owns(start->manifest, name)) {
+    const char* dot = strrchr(name, '.');
+    jz_package_error(vm, "It can't register `%s`, only names like `%s.%s`",
+                     name, package, dot ? dot + 1 : name);
+    return false;
+  }
+  if (jz_find_external(start->script->externals, name)) {
+    jz_package_error(vm, "It registers `%s` twice", name);
+    return false;
+  }
+
+  jz_external* external =
+    jz_external_add(&start->script->externals, name, type);
+  if (!external) {
+    jz_package_error(vm, "Out of memory");
+    return false;
+  }
+
+  external->fn = fn;
+  external->user = user;
+  external->release = release;
+  return true;
+}
+
 bool
 jz_vm_register(jz_vm* vm,
                const char* name,
@@ -272,6 +326,10 @@ jz_vm_register(jz_vm* vm,
                void* user,
                void (*release)(void* user))
 {
+  if (vm->starting) {
+    return jz_vm_register_package(vm, name, type, fn, user, release);
+  }
+
   jz_external* old = jz_find_external(vm->externals, name);
   jz_external* external = jz_external_add(&vm->externals, name, type);
   if (!external) {
@@ -289,65 +347,6 @@ jz_vm_register(jz_vm* vm,
   } else if (old) {
     jz_external_free(&vm->externals, old);
   }
-  return true;
-}
-
-void
-jz_vm_package_error(jz_vm* vm, const char* message)
-{
-  if (vm->starting) {
-    jz_utf8_format(vm->starting->error, sizeof(vm->starting->error), "%s",
-                   message);
-  }
-}
-
-/* Whether the name is like `hello.add` in the package `hello` */
-static bool
-jz_manifest_owns(const jz_manifest* manifest, const char* name)
-{
-  size_t length = strlen(manifest->name.text);
-  return strncmp(name, manifest->name.text, length) == 0 && name[length] == '.';
-}
-
-bool
-jz_vm_register_package(jz_vm* vm,
-                       const char* name,
-                       const char* type,
-                       jz_external_fn fn,
-                       void* user,
-                       void (*release)(void* user))
-{
-  jz_package_start* start = vm->starting;
-  if (!start) {
-    return false;
-  }
-
-  char message[256];
-  const char* package = start->manifest->name.text;
-  if (!jz_manifest_owns(start->manifest, name)) {
-    const char* dot = strrchr(name, '.');
-    jz_utf8_format(message, sizeof(message),
-                   "It can't register `%s`, only names like `%s.%s`", name,
-                   package, dot ? dot + 1 : name);
-    jz_vm_package_error(vm, message);
-    return false;
-  }
-  if (jz_find_external(start->script->externals, name)) {
-    jz_utf8_format(message, sizeof(message), "It registers `%s` twice", name);
-    jz_vm_package_error(vm, message);
-    return false;
-  }
-
-  jz_external* external =
-    jz_external_add(&start->script->externals, name, type);
-  if (!external) {
-    jz_vm_package_error(vm, "Out of memory");
-    return false;
-  }
-
-  external->fn = fn;
-  external->user = user;
-  external->release = release;
   return true;
 }
 
@@ -479,15 +478,15 @@ jz_vm_add_packages(jz_vm* vm, const char* directory)
 }
 
 bool
-jz_vm_build_packages(jz_vm* vm, const char* cmake)
+jz_vm_build_packages(jz_vm* vm, const char* include)
 {
-  char* copy = jz_vm_copy_text(cmake);
+  char* copy = jz_vm_copy_text(include);
   if (!copy) {
     return false;
   }
 
-  free(vm->cmake);
-  vm->cmake = copy;
+  free(vm->include);
+  vm->include = copy;
   return true;
 }
 
@@ -1900,18 +1899,18 @@ jz_script_init_package(jz_script* script, jz_manifest* manifest)
   }
 
   jz_vm* vm = script->vm;
-  const jz_package_export* library;
-  if (!jz_native_load(manifest, vm->cmake, &script->program.arena,
-                      &vm->reporter, &library)) {
+  jz_package_init_fn init;
+  if (!jz_native_load(manifest, vm->include, &script->program.arena,
+                      &vm->reporter, &init)) {
     return false;
   }
-  if (!library) {
+  if (!init) {
     return true;
   }
 
   jz_package_start start = {.manifest = manifest, .script = script};
   vm->starting = &start;
-  bool ok = library->init(vm);
+  bool ok = init(vm);
   vm->starting = NULL;
   if (!ok) {
     jz_report_mistake(&vm->reporter, NULL, 0, 0,

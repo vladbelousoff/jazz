@@ -1,10 +1,9 @@
-print("main starts");
-
-// Imports run first, wherever they are, and each file runs once
+// Imports run first, and each file runs once
 import modules.shapes;
 import modules.shapes;
 import modules.nested.area;
 import modules.ping;
+print("main starts");
 // => area loads
 // => shapes loads
 // => main starts

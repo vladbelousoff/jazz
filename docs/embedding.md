@@ -191,8 +191,8 @@ Scripts can also import [packages](native-packages.md), which may bring their ow
 C++. **They can't until you allow it:**
 
 ```cpp
-vm.add_packages("packages");     // A directory with packages
-vm.build_packages("jazz/cmake"); // Runs CMake for those with only source code
+vm.add_packages("packages");       // A directory with packages
+vm.build_packages("jazz/include"); // Runs CMake for those with only source code
 ```
 
 Your loader and your functions win over packages. See
@@ -609,7 +609,7 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_vm_set_reporter(vm, reporter, user, release)` | Changes where [problems](#problems) go. `NULL` goes back to `stderr` |
 | `jz_vm_set_guard(vm, steps, guard, user, release)` | Sets what can [stop a script](#endless-scripts). `NULL` removes it |
 | `jz_vm_add_packages(vm, directory)` | Lets scripts import the [packages](#packages) in a directory |
-| `jz_vm_build_packages(vm, cmake)` | Lets it run CMake for packages with only source code |
+| `jz_vm_build_packages(vm, include)` | Lets it run CMake for packages with only source code |
 | `jz_source_set(source, text, length)` | Gives the text of a file to Jazz, which copies it |
 | `jz_source_read(source, path)` | Reads the text of a file |
 | `jz_source_is_import(source)` | Tells a loader if the path is for an `import` |
@@ -623,9 +623,6 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_script_error(script, fmt, ...)` | Explains why your function fails |
 | `jz_script_type_arg(script, index, &name)` | Tells what a [type parameter](#generic-functions) is |
 | `jz_id_of(name)`<br>`jz_id_of_text(text, length)` | Returns the [id](#names-are-ids) of a name |
-
-[jz_tools.h](../include/jz_tools.h) has two more, which print to `stdout`: `jz_print_ast` and
-`jz_print_bytecode`.
 
 ### External functions
 

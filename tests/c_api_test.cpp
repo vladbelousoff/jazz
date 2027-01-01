@@ -31,7 +31,7 @@ struct machine
       return jz_get_bool(args[0], &ok) && ok;
     };
     return jz_vm_register(vm, "expect", nullptr, expect, nullptr, nullptr)
-        && run(vm, ("external expect(ok: bool);" + script).c_str());
+        && run(vm, (script + "external expect(ok: bool);").c_str());
   }
 };
 

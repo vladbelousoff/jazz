@@ -71,6 +71,7 @@ imported ones. If two imported packages have a `Player`, you have to write the p
 
 Good to know:
 
+- **Imports are at the top of a file**, before everything except `package`.
 - **Import what you use**, in every file. You don't get the imports of the files you import.
 - **A file runs once**, no matter how many others import it.
 - **Variables stay in their file.** You can't export them, and functions can't see the global

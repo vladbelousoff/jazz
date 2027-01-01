@@ -1,7 +1,7 @@
 # Runs a copy of jazz from a directory whose name no single code page can have
 set(directory ${OUTPUT}/é_ж_猫)
 file(REMOVE_RECURSE ${directory})
-file(COPY ${JAZZ} ${LIB} DESTINATION ${directory})
+file(COPY ${JAZZ} ${JZ} ${LIB} DESTINATION ${directory})
 file(WRITE ${directory}/packages/one/jazz.json
   "{\"name\": \"one\", \"version\": \"1.0.0\"}")
 file(WRITE ${directory}/packages/one/one.jz
