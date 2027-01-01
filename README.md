@@ -1,7 +1,11 @@
 # Jazz
 
-Jazz is a small, strictly typed scripting language. You can run scripts from the command
-line, or embed Jazz in a C or C++ program.
+Jazz is a small, strictly typed scripting language. Run scripts from the command line, or
+embed Jazz in your C or C++ program.
+
+**[Try it in your browser](https://vladbelousoff.github.io/jazz/)** ·
+[Learn the language](examples/README.md) ·
+[Embed it](docs/embedding.md)
 
 ```
 import json;
@@ -32,22 +36,15 @@ print(json.encode(hurt)); // {"name":"Ada","hp":70}
 print(hero.hp); // 100, the original didn't change
 ```
 
-Types are checked before a script runs. If you forget to handle `Died` in the script above,
-it won't start, and you'll see ``Error at 15:10: `match` doesn't handle `Died` ``.
+- **Mistakes show up early.** Forget to handle `Died` above, and the script won't even start:
+  ``Error at 15:10: `match` doesn't handle `Died` ``.
+- **Values never change.** You get a new player, and the old one stays as it was. Memory is
+  only copied when something still uses the old value.
+- **No classes.** You get structs, enums, traits, generics and closures instead.
+- **Plain C.** The only dependency is [yyjson](https://github.com/ibireme/yyjson), and CMake
+  downloads it for you.
 
-Values are immutable. "Changing" a player gives you a new player, and the old one stays as
-it was. This is cheaper than it sounds, because memory is only copied when something else
-still uses the old value.
-
-There are no classes. You work with structs, enums, traits, generics and closures. The
-[examples](examples/README.md) go through all of them and are the best place to learn the
-language. You can run and change them in the
-[playground](https://vladbelousoff.github.io/jazz/), without installing anything.
-
-Jazz itself is written in plain C. It depends only on
-[yyjson](https://github.com/ibireme/yyjson), which CMake downloads for you.
-
-## Building
+## Getting started
 
 You need CMake 3.21 or newer and a C17 compiler.
 
@@ -57,52 +54,28 @@ cmake --build build
 build/jazz examples/hello.jz
 ```
 
-With Visual Studio, the program ends up in `build/Debug` instead of `build`.
+With Visual Studio, look for the program in `build/Debug`. If you move `jazz`, **move the
+`lib` directory next to it too**, or imports like `json` stop working.
 
-The build also copies the [lib](lib) directory next to the program. If you move `jazz`
-somewhere else, move `lib` along with it, or imports like `json` won't be found.
+| Command | What it does |
+| --- | --- |
+| `jazz file.jz one two` | Runs a script with the arguments `one` and `two` |
+| `jazz --ast file.jz` | Prints the syntax tree as JSON |
+| `jazz --bytecode file.jz` | Prints the compiled instructions |
 
-## Running scripts
+## The library
 
-`jazz file.jz` runs a script. Anything you put after the file name is passed on to the
-script, even if it looks like an option.
+Basics like `print`, `input` and `map` are always there. Import the rest:
 
-Two options help when you want to see what Jazz makes of your code: `jazz --ast file.jz`
-prints the syntax tree as JSON, and `jazz --bytecode file.jz` prints the compiled
-instructions.
+| Package | What it's for |
+| --- | --- |
+| [`console`](lib/console.jz) | Printing to `stderr`, or without a new line ([example](examples/builtins.jz)) |
+| [`fs`](lib/fs.jz) | Text files and directories ([example](examples/files.jz)) |
+| [`json`](lib/json.jz) | Turning any value into JSON |
+| [`process`](lib/process.jz) | The arguments of the script ([example](examples/arguments.jz)) |
+| [`syntax`](lib/syntax.jz) | Tokens and syntax trees, for writing your own tools ([example](examples/parsing.jz)) |
 
-Common functions like `print`, `input` and `map` are always available. The rest of the
-library has to be imported:
-
-- [`console`](lib/console.jz) prints to `stderr`, or without a new line at the end
-  ([example](examples/builtins.jz)).
-- [`fs`](lib/fs.jz) reads and writes text files, and works with directories
-  ([example](examples/files.jz)).
-- [`json`](lib/json.jz) turns any value into JSON.
-- [`process`](lib/process.jz) gives you the script's arguments
-  ([example](examples/arguments.jz)).
-- [`syntax`](lib/syntax.jz) gives you the tokens and the syntax tree of Jazz code, in case
-  you want to write your own tools ([example](examples/parsing.jz)).
-
-## The playground
-
-The playground is Jazz compiled to WebAssembly, with an editor around it. Besides the
-output, it shows the syntax tree and the bytecode of your script. Scripts run and stay in
-your browser, and the files they write are gone after each run.
-
-To build it yourself, install [Emscripten](https://emscripten.org/docs/getting_started/downloads.html):
-
-```sh
-emcmake cmake -S . -B build/web
-cmake --build build/web
-```
-
-This makes a single file, `build/web/site/index.html`, which you can open without a server.
-On Windows, `emcmake` also needs [Ninja](https://ninja-build.org) or Make.
-
-Every push to `main` [publishes](.github/workflows/playground.yml) the page on GitHub Pages.
-
-## Embedding Jazz
+## Embedding
 
 Link the library in your `CMakeLists.txt`:
 
@@ -111,8 +84,7 @@ add_subdirectory(jazz)
 target_link_libraries(app PRIVATE jz)
 ```
 
-Then give your scripts something to call. This example uses the C++20 API, but there is also
-a [C API](docs/embedding.md#the-c-api).
+Then give your scripts something to call:
 
 ```cpp
 #include "jz.hpp"
@@ -136,30 +108,42 @@ main()
 }
 ```
 
-If your scripts import `console`, `json`, `process` or `syntax`, ship those files from
-[lib](lib) with your program. Jazz looks for them in the working directory, unless you [load
-them yourself](docs/embedding.md#imports). Think twice before you ship `fs.jz`, since it lets
-scripts [read and write anything](docs/embedding.md#access-to-files) that your program can.
+This is the C++20 API, and there is [one for C](docs/embedding.md#the-c-api) too. The
+[embedding guide](docs/embedding.md) shows how to share structs, enums and objects, and
+[what to ship](docs/embedding.md#imports) with your program.
 
-The [embedding guide](docs/embedding.md) covers the rest, including how to share structs,
-enums and objects with scripts.
+## The playground
 
-## Working on Jazz itself
+The [playground](https://vladbelousoff.github.io/jazz/) is Jazz compiled to WebAssembly. Your
+scripts never leave the browser. To build it, install
+[Emscripten](https://emscripten.org/docs/getting_started/downloads.html), and on Windows also
+[Ninja](https://ninja-build.org) or Make:
 
-Run the tests with:
+```sh
+emcmake cmake -S . -B build/web
+cmake --build build/web
+```
+
+Then open `build/web/site/index.html`. Every push to `main`
+[publishes](.github/workflows/playground.yml) a new version.
+
+## Working on Jazz
 
 ```sh
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-They need a C++20 compiler, and CMake downloads [doctest](https://github.com/doctest/doctest)
-for them. Most tests are scripts that say in comments what they should print:
+The tests need a C++20 compiler. Most are scripts that say what they should print:
 
 ```
 print(1 + 2); // => 3
 ```
 
-To add one, put a file into [tests/run](tests/run). Scripts with mistakes that Jazz should
-find before they run go into [tests/fail](tests/fail), and scripts that stop with an error
-while they run go into [tests/crash](tests/crash). The comments are explained in
-[check_script.cpp](tests/check_script.cpp).
+To add one, drop a file into the right directory. [check_script.cpp](tests/check_script.cpp)
+explains the comments.
+
+| Directory | For scripts that |
+| --- | --- |
+| [tests/run](tests/run) | Work |
+| [tests/fail](tests/fail) | Have mistakes that Jazz finds before they run |
+| [tests/crash](tests/crash) | Stop with an error while they run |

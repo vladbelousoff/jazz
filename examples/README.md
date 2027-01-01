@@ -1,99 +1,71 @@
 # Learning Jazz
 
-These examples are short, and each one covers a single topic. If you're new to Jazz, read
-them in order. Open them in an editor rather than just running them, because many only show
-syntax and don't print anything.
+Each example covers one topic. If you're new, go through them in order, and **read them in an
+editor**, because many don't print anything. All but the last are also in the
+[playground](https://vladbelousoff.github.io/jazz/), where you can change and run them.
 
-## The basics
-
-1. [hello.jz](hello.jz) prints some text.
-2. [variables.jz](variables.jz) declares variables with `let` and changes them.
-3. [operators.jz](operators.jz) covers math, comparisons and `cast`.
-4. [strings.jz](strings.jz) joins and formats strings, picks out single characters, and
-   shows escapes like `\n`.
-5. [control_flow.jz](control_flow.jz) has `if`, `for` and `while`.
-6. [functions.jz](functions.jz) covers functions, named arguments and closures.
-
-## Working with data
-
-7. [structs.jz](structs.jz) shows fields, methods, and how to copy a struct with a few
-   changes.
-8. [enums.jz](enums.jz) covers `match`, and enum members that carry values.
-9. [collections.jz](collections.jz) has arrays and dictionaries.
-10. [builtins.jz](builtins.jz) uses built-in functions like `filter`, `map` and `range`, and
-    prints JSON.
-11. [optionals.jz](optionals.jz) explains `?T`, `null` and `??`, and what a null check does
-    to a type.
-12. [input.jz](input.jz) asks questions with `prompt`, and reads lines with `input` until
-    there are no more.
-
-## Reusing code
-
-13. [generics.jz](generics.jz) writes one function for many types.
-14. [traits.jz](traits.jz) shares behavior between types, and limits what a generic function
-    accepts.
-15. [imports.jz](imports.jz) splits a script into several files. It uses [game.jz](game.jz)
-    and [game/math.jz](game/math.jz).
-
-## Using the library
-
-16. [files.jz](files.jz) reads and writes files, and lists directories.
-17. [arguments.jz](arguments.jz) reads the arguments of a script and prints to `stderr`.
-18. [parsing.jz](parsing.jz) looks at the tokens and syntax trees of Jazz code.
-
-## Talking to the host program
-
-19. [externals.jz](externals.jz) declares functions and types that come from the program
-    Jazz is embedded in.
-20. [expressions.jz](expressions.jz) combines most of the above in longer expressions. It
-    won't run on its own, because it needs a program that implements `loadPlayer`.
+| | Example | What you'll see |
+| --- | --- | --- |
+| | **The basics** | |
+| 1 | [hello.jz](hello.jz) | Printing text |
+| 2 | [variables.jz](variables.jz) | Declaring variables with `let`, and changing them |
+| 3 | [operators.jz](operators.jz) | Math, comparisons and `cast` |
+| 4 | [strings.jz](strings.jz) | Joining, formatting, single characters, escapes like `\n` |
+| 5 | [control_flow.jz](control_flow.jz) | `if`, `for` and `while` |
+| 6 | [functions.jz](functions.jz) | Functions, named arguments and closures |
+| | **Working with data** | |
+| 7 | [structs.jz](structs.jz) | Fields, methods, and copies with a few changes |
+| 8 | [enums.jz](enums.jz) | `match`, and members that carry values |
+| 9 | [collections.jz](collections.jz) | Arrays and dictionaries |
+| 10 | [builtins.jz](builtins.jz) | `filter`, `map`, `range` and friends, and JSON |
+| 11 | [optionals.jz](optionals.jz) | `?T`, `null`, `??`, and what a null check does to a type |
+| 12 | [input.jz](input.jz) | Asking questions with `prompt`, reading lines with `input` |
+| | **Reusing code** | |
+| 13 | [generics.jz](generics.jz) | One function for many types |
+| 14 | [traits.jz](traits.jz) | Shared behavior, and limits for generic functions |
+| 15 | [imports.jz](imports.jz) | A script in several files, with [game.jz](game.jz) and [game/math.jz](game/math.jz) |
+| | **Using the library** | |
+| 16 | [files.jz](files.jz) | Reading and writing files, listing directories |
+| 17 | [arguments.jz](arguments.jz) | Script arguments, and printing to `stderr` |
+| 18 | [parsing.jz](parsing.jz) | Tokens and syntax trees of Jazz code |
+| | **Talking to a host program** | |
+| 19 | [externals.jz](externals.jz) | Functions and types that come from your program |
+| 20 | [expressions.jz](expressions.jz) | Most of the above combined. Needs a program with `loadPlayer`, so it won't run on its own |
 
 ## Imports and packages
 
-Import paths start in the directory you run `jazz` from, not in the one the script is in.
-`imports.jz` and `parsing.jz` both load other files, so run them from this directory:
+**Imports start in the directory you run `jazz` from**, not next to the script. `imports.jz`
+and `parsing.jz` load other files, so run them from here:
 
 ```sh
 cd examples
 ../build/jazz imports.jz
 ```
 
-A file runs only once, no matter how many other files import it.
-
-To put the names of a file into a namespace, start it with a `package` line. Several files
-can share a package, and files without that line all share one that has no name.
-
-Names can only have ASCII letters, digits and `_`. That goes for packages too, and for the
-files and directories in an import.
-
-Other files can only use what you mark with `export`. Everything else is private to its
-file, so two files can each have their own `helper`.
+A `package` line gives the names in a file a prefix, and several files can share one. Only
+what you **`export`** is visible to other files:
 
 ```
+package game;
+
 export struct Player { hp: int }
 export isAlive(player: Player) -> bool { return check(player.hp); }
 
 check(hp: int) -> bool { return hp > 0; } // Private
 ```
 
-After importing this, you can write `Player` or `game.Player`. The short form looks in your
-own file and package first, and then in the packages you import. If two of the imported
-packages have a `Player`, Jazz asks you to write the package. The long form always means the
-one in `game`.
+After `import game;`, both `Player` and `game.Player` work. Your own file and package win over
+imported ones. If two imported packages have a `Player`, you have to write the package.
 
-Variables can't be exported. The ones outside of functions are global variables, and only
-the code of the same file that is outside of functions too can use them. That includes
-blocks like `if` and `for`, and closures, which get a copy. Functions and the defaults of
-fields can't use them. Pass the value as an argument instead, or write a function that
-returns it:
+Good to know:
 
-```
-export maxHp() -> int { return 100; }
-```
+- **Import what you use**, in every file. You don't get the imports of the files you import.
+- **A file runs once**, no matter how many others import it.
+- **Variables stay in their file.** You can't export them, and functions can't see the global
+  ones. Only closures can, and they get a copy. Pass an argument instead, or export a function
+  like `maxHp() -> int { return 100; }`.
+- **Builtins are taken.** `map` needs no import, but you can't reuse its name.
+- **Names are ASCII letters, digits and `_`**, including the files and directories you import.
 
-Every file has to import what it uses, including library packages like `json`. It doesn't
-get the imports of the files it imports. Builtins like `map` need no import, but that also
-means you can't use their names for your own things.
-
-Once you know your way around the language, the [embedding guide](../docs/embedding.md)
-explains how to use it in your own program.
+Ready to use Jazz in your own program? Continue with the
+[embedding guide](../docs/embedding.md).
