@@ -63,7 +63,7 @@ update(world: World, dt: float) -> World {
 1. **A missing function stops the script from loading**, even if nothing calls it. So `jazz` can't
    run scripts that are made for another program anymore, like
    [externals.jz](../examples/externals.jz). But a typo in a name shows up immediately.
-2. **Function types get an optional result**, as functions have. Today a script can't declare a
+2. **Function types get an optional result**, as functions have. So a script can declare a
    callback without one, like `f: (int)`.
 3. **There is no memory limit for now**, so a script can still use up all memory. A limit would need
    the size of every block, which release builds don't keep.
@@ -576,5 +576,5 @@ Each step leaves Jazz working:
 3. **Done:** types for registered functions, and the check on load.
 4. **Done:** the guard.
 5. **Done:** kinds, names and fields of values, `jz_script_has_type` and `jz::bind`.
-6. Function types without a result.
+6. **Done:** function types without a result.
 7. Update the design for native packages.

@@ -63,3 +63,14 @@ outer() {
 }
 let none = () => { return outer(); };
 // error 27: The expression has no value
+
+notify(f: (int)) {
+  let result = f(1);
+  // error 16: The expression has no value
+  f("a");
+  // error 5: Argument 1 must be int, not string
+}
+notify((n: int) => n);
+// error 8: The argument `f` must be (int), not (int) -> int
+apply(1, (n: int) => notify((m: int) => {}));
+// error 10: The argument `f` must be (int) -> int, not (int)

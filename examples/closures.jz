@@ -32,6 +32,16 @@ makeAdder(bonus: int) -> (int) -> int {
 let addFive = makeAdder(5);
 print(addFive(10)); // => 15
 
+// Without a result, the type ends after the parameters
+repeat(times: int, action: (int)) {
+  for i in range(0, times) {
+    action(i);
+  }
+}
+repeat(2, (i: int) => print("Round " + i.toString()));
+// => Round 0
+// => Round 1
+
 // They keep a copy, so later changes don't matter
 let prefix = "Hello, ";
 let greet = (name: string) => prefix + name;

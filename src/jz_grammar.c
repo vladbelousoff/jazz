@@ -182,7 +182,7 @@ static const jz_grammar_item jz_grammar[][11] = {
     {.punct = JZ_TOKEN_PUNCT_LPAREN},
     {.rule = JZ_RULE_TYPE, .separator = JZ_TOKEN_PUNCT_COMMA},
     {.punct = JZ_TOKEN_PUNCT_RPAREN},
-    {.rule = JZ_RULE_RETURN_TYPE},
+    {.rule = JZ_RULE_RETURN_TYPE, .flags = JZ_OPTIONAL},
   },
   [JZ_RULE_BLOCK] = {
     {.punct = JZ_TOKEN_PUNCT_LBRACE},

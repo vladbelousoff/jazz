@@ -263,15 +263,15 @@ Your functions can call scripts as well, even the one that runs. Only the destru
 Scripts can also give you functions, which you can keep:
 
 ```cpp
-std::vector<jz::function<bool(int32_t)>> handlers;
-vm.bind("onHit", [&](jz::function<bool(int32_t)> handler) {
+std::vector<jz::function<void(int32_t)>> handlers;
+vm.bind("onHit", [&](jz::function<void(int32_t)> handler) {
   handlers.push_back(std::move(handler));
 });
 ```
 
 ```
-external onHit(handler: (int) -> bool);
-onHit((amount: int) => amount > 10);
+external onHit(handler: (int));
+onHit((amount: int) => print(amount));
 ```
 
 **To load a changed file**, move the state through a C++ type:
@@ -312,7 +312,7 @@ vm.bind("spend", [&score](int32_t points) -> jz::result<int32_t> {
 | `struct` | Your type, or a `std::shared_ptr` to it, with [`jz::as_struct`](#structs) |
 | `enum` | An `enum class`, an `enum` or a `std::variant`, with [`jz::as_enum`](#enums) |
 | `external struct` | Your type, with [`jz::as_handle`](#handles) |
-| `(A) -> R` | [`jz::function<R(A)>`](#calling-a-script) |
+| `(A) -> R`, or `(A)` without a result | [`jz::function<R(A)>`, `jz::function<void(A)>`](#calling-a-script) |
 | Anything | [`jz::value`](#values-of-any-type) |
 
 A `std::string_view` parameter is only valid until your function returns. To return something
@@ -622,6 +622,7 @@ Spell the type like in a script, but without the names of the parameters:
 | `external playSound(name: string);` | `"(string)"` |
 | `external find(name: string) -> ?Player;` | `"(string) -> ?Player"` |
 | `external width() -> int;` in `Texture` | `"(Texture) -> int"`, as methods start with `self` |
+| `external onHit(handler: (int));` | `"((int))"` |
 | `external get<T>(entity: int) -> ?T;` | `"(int) -> ?_"`, as `_` is any type |
 
 Pass `NULL` to turn the check off. Then look at every argument yourself, as in `add_score`.

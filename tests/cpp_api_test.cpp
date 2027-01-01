@@ -892,7 +892,7 @@ TEST_CASE_FIXTURE(machine, "pairs keep the order of a dictionary")
     expect(turn(["z": 1, "a": 2, "m": 3]).toString() == "{\"m\":3,\"a\":2,\"z\":1}");
   )"));
   CHECK(seen == entries{{"z", 1}, {"a", 2}, {"m", 3}});
-  CHECK_FALSE(vm.load("external turn(pairs: [int]) -> [string: int];"));
+  CHECK_FALSE(vm.load("test.jz", "external turn(pairs: [int]) -> [string: int];"));
 
   /* An empty array isn't an empty dictionary */
   jz::value any;
@@ -1291,6 +1291,37 @@ TEST_CASE_FIXTURE(machine, "a running function can call scripts")
   CHECK(again(100) == 100);
   CHECK(again(1000) != 1000);
   CHECK(again(100) == 100);
+}
+
+TEST_CASE_FIXTURE(machine, "callbacks don't need a result")
+{
+  std::vector<jz::function<void(int32_t)>> handlers;
+  std::vector<int32_t> seen;
+  vm.bind("onHit", [&](jz::function<void(int32_t)> handler) {
+    handlers.push_back(std::move(handler));
+  });
+  vm.bind("see", [&](int32_t amount) { seen.push_back(amount); });
+  jz::script script = vm.load("test.jz", R"(
+    external onHit(handler: (int));
+    external see(amount: int);
+    stop(amount: int) { [0][amount]; }
+    later(amount: int) -> () { return () => see(amount); }
+    onHit((amount: int) => see(amount + 1));
+    onHit(see);
+    onHit(stop);
+  )");
+  CHECK(script.run());
+  CHECK(handlers.size() == 3);
+  for (size_t i = 0; i < handlers.size(); ++i) {
+    CHECK(handlers[i](5) == (i < 2));
+  }
+  CHECK(seen == std::vector<int32_t>{6, 5});
+
+  auto later = script.find<jz::function<void()>(int32_t)>("later");
+  CHECK((*later(7))());
+  CHECK(seen.back() == 7);
+  CHECK_FALSE(vm.load("test.jz", "external onHit(handler: (int) -> int);"));
+  CHECK_FALSE(script.find<jz::function<int32_t()>(int32_t)>("later"));
 }
 
 TEST_CASE_FIXTURE(machine, "the host keeps functions of a script")

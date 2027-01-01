@@ -179,3 +179,43 @@ manyArguments(prefix: string) -> string {
   return join(x, "2", x, "4");
 }
 print(manyArguments(">")); // => >x>2x>4
+
+// The type of a function without a result has no arrow
+each<T>(items: [T], f: (T)) {
+  for item in items {
+    f(item);
+  }
+}
+show(n: int) {
+  print(n);
+}
+each([1, 2], show);
+// => 1
+// => 2
+each(["a"], (text: string) => print(text)); // => a
+each([1], (n: int) => {});
+
+later(n: int) -> () {
+  return () => print(n);
+}
+later(3)(); // => 3
+let actions: [()] = [later(4), () => show(5)];
+for action in actions {
+  action();
+}
+// => 4
+// => 5
+
+struct Listener { onHit: ?(int) = null }
+let listener = Listener { onHit: show };
+let onHit = listener.onHit;
+if onHit != null {
+  onHit(6); // => 6
+}
+print(Listener {}.onHit == null); // => true
+
+// Brackets around a name are still a part of a comparison
+let low = 1;
+let high = 2;
+print(low < (high)); // => true
+print([low < (high), high > low]); // => [true,true]
