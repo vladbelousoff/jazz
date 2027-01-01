@@ -3175,6 +3175,7 @@ jz_check_closure(jz_checker* checker, const jz_ast_node* node)
   jz_type_list types = jz_check_params(checker, node, NULL, &params);
   jz_hir_function* function = jz_check_add_function(checker, "closure", token);
   function->params = params;
+  function->is_closure = true;
 
   jz_closure closure = {0};
   closure.last_capture = &closure.captures;

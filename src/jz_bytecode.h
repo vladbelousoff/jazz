@@ -116,6 +116,7 @@
   X(MAKE_VARIANT, CONST) /* R[A] = K[Bx](R[A+1], R[A+2], ...), moves */        \
   X(UNPACK, A)           /* R[A+1], R[A+2], ... = the values of R[A], moves */ \
   X(NEW_ARRAY, INT)                                                            \
+  X(RESERVE_ARRAY, ABC) /* R[A] = [] with room for R[B] - R[C] items */        \
   X(APPEND, AB) /* R[A] = [..R[A], R[B]], moves */                             \
   X(EXTEND, AB)                                                                \
   X(NEW_DICT, A)                                                               \

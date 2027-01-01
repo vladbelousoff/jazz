@@ -279,6 +279,7 @@ struct jz_hir_function
   const char* file; /* NULL for the script itself */
   uint32_t line;
   bool external;
+  bool is_closure; /* Written inside of an expression, also without captures */
   const jz_type* type;
   jz_variable* params;    /* As many as its type has */
   jz_variable** captures; /* Only closures have them */

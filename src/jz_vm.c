@@ -987,6 +987,13 @@ next:
       OUT_OF_MEMORY;
     }
     NEXT;
+  OP(RESERVE_ARRAY) {
+    int64_t count = (int64_t)B.i32 - C.i32;
+    if (!jz_array_new(count > 0 ? (size_t)count : 0, &A)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  }
   OP(APPEND) {
     jz_array_object* array = jz_value_array(A);
     if (array->object.count == 1 && array->count < array->capacity) {

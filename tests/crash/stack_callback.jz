@@ -1,6 +1,7 @@
 // Builtins that call functions use the stack of C, which has its own limit
 deep(text: string, n: int) -> string {
-  return reduce([text], "", (rest: string, item: string) => rest + deep(item, n + 1)); // runtime error in `deep`: Stack overflow
+  let join = (rest: string, item: string) => rest + deep(item, n + 1);
+  return reduce([text], "", join); // runtime error in `deep`: Stack overflow
 }
 
 deep("a", 0);

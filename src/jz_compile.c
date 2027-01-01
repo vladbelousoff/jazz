@@ -329,15 +329,21 @@ jz_emit_global(jz_compiler* compiler,
 }
 
 static void
+jz_place_local(jz_variable* local, int reg)
+{
+  local->reg = (uint16_t)reg;
+  local->borrow_count = 0;
+  local->moved_in = 0;
+}
+
+static void
 jz_add_local(jz_compiler* compiler, jz_variable* local, int reg)
 {
   compiler->locals = jz_compile_require(
     compiler, jz_grow(compiler->locals, &compiler->local_capacity,
                       (size_t)compiler->local_count + 1,
                       sizeof(*compiler->locals)));
-  local->reg = (uint16_t)reg;
-  local->borrow_count = 0;
-  local->moved_in = 0;
+  jz_place_local(local, reg);
   compiler->locals[compiler->local_count++] = local;
 }
 
@@ -1248,9 +1254,17 @@ jz_compile_variant(jz_compiler* compiler, const jz_expr* expr, int dest)
   compiler->top = top;
 }
 
+/* Runs a short callback of a builtin in a loop, or returns false */
+static bool
+jz_compile_inline_call(jz_compiler* compiler, const jz_expr* expr, int dest);
+
 static void
 jz_compile_call(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
+  if (jz_compile_inline_call(compiler, expr, dest)) {
+    return;
+  }
+
   if (jz_is_array_length(expr)) {
     const jz_variable* array = jz_flat_array(expr->call.args[0].value);
     if (array) {
@@ -2352,6 +2366,236 @@ jz_compile_assign_local(jz_compiler* compiler, const jz_stmt* stmt)
     jz_emit_abc(compiler, stmt->line, JZ_OP_CLEAR, local->reg, 0, 0);
   }
   jz_emit_abc(compiler, stmt->line, JZ_OP_MOVE, local->reg, reg, 0);
+}
+
+typedef enum
+{
+  JZ_INLINE_MAP,
+  JZ_INLINE_REDUCE,
+  JZ_INLINE_FILTER,
+  JZ_INLINE_FIND,
+  JZ_INLINE_ANY,
+  JZ_INLINE_ALL,
+  JZ_INLINE_NONE,
+} jz_inline_kind;
+
+static jz_inline_kind
+jz_find_inline_kind(const jz_expr* expr)
+{
+  static const char* const names[] = {
+    [JZ_INLINE_MAP] = ".map",
+    [JZ_INLINE_REDUCE] = ".reduce",
+    [JZ_INLINE_FILTER] = ".filter",
+    [JZ_INLINE_FIND] = ".find",
+    [JZ_INLINE_ANY] = ".any",
+    [JZ_INLINE_ALL] = ".all",
+  };
+
+  int kind = 0;
+  while (kind < JZ_INLINE_NONE && !jz_is_builtin_call(expr, names[kind])) {
+    ++kind;
+  }
+  return (jz_inline_kind)kind;
+}
+
+/* Only for a closure that does nothing but return an expression */
+static const jz_hir_function*
+jz_inline_callback(const jz_expr* expr, const jz_type* type)
+{
+  const jz_hir_function* function =
+    expr->kind == JZ_EXPR_FUNCTION  ? expr->function
+    : expr->kind == JZ_EXPR_CLOSURE ? expr->closure.function
+                                    : NULL;
+  if (!function || !function->is_closure || function->type != type
+      || !function->body || function->body->kind != JZ_STMT_RETURN
+      || !function->body->value) {
+    return NULL;
+  }
+
+  return function;
+}
+
+/* Every round reads the captured values, so they can't move */
+static void
+jz_compile_inline_captures(jz_compiler* compiler, const jz_expr* expr)
+{
+  if (expr->kind != JZ_EXPR_CLOSURE) {
+    return;
+  }
+
+  const jz_hir_function* function = expr->closure.function;
+  for (size_t i = 0; i < function->capture_count; ++i) {
+    jz_variable* capture = function->captures[i];
+    int reg = jz_alloc_registers(compiler, capture->type);
+    jz_compile_as(compiler, expr->closure.captures[i], capture->type, reg);
+    jz_add_local(compiler, capture, reg);
+    ++capture->borrow_count;
+  }
+}
+
+/* One round for an item. The jumps in `found` leave the loop with the item */
+static void
+jz_compile_inline_round(jz_compiler* compiler,
+                        jz_inline_kind kind,
+                        const jz_hir_function* function,
+                        int item,
+                        int dest,
+                        size_t* found)
+{
+  const jz_expr* value = function->body->value;
+  uint32_t line = value->line;
+  int top = compiler->top;
+  int local_count = compiler->local_count;
+  jz_region parent;
+  compiler->region = jz_enter_region(compiler, &parent);
+
+  /* A test leaves the item as it is, and nothing has to know if it moved */
+  bool is_test = kind != JZ_INLINE_MAP && kind != JZ_INLINE_REDUCE;
+  jz_variable* param = &function->params[kind == JZ_INLINE_REDUCE ? 1 : 0];
+  int reg = item;
+  if (jz_type_is_flat(param->type)) {
+    reg = jz_alloc_registers(compiler, param->type);
+    jz_emit_abc(compiler, line, JZ_OP_UNBOX, reg, item, 0);
+    if (!is_test) {
+      jz_emit_abc(compiler, line, JZ_OP_CLEAR, item, 0, 0);
+    }
+  }
+
+  if (is_test) {
+    jz_place_local(param, reg);
+    ++param->borrow_count;
+    size_t rejected = 0;
+    if (kind == JZ_INLINE_FILTER) {
+      jz_compile_branch(compiler, value, false, &rejected);
+      jz_emit_abc(compiler, line, JZ_OP_APPEND, dest, item, 0);
+    } else {
+      jz_compile_branch(compiler, value, kind != JZ_INLINE_ALL, found);
+    }
+    jz_patch_jumps(compiler, rejected);
+    jz_emit_clear_boxed(compiler, line, param->type, item);
+  } else {
+    jz_add_local(compiler, param, reg);
+    if (kind == JZ_INLINE_MAP) {
+      int mapped = jz_alloc_register(compiler);
+      jz_compile_boxed(compiler, value, mapped);
+      jz_emit_abc(compiler, line, JZ_OP_APPEND, dest, mapped, 0);
+    } else {
+      jz_variable* total = &function->params[0];
+      jz_stmt assign = {
+        .line = line,
+        .local = total,
+        .value = function->body->value,
+      };
+      jz_compile_assign_local(compiler, &assign);
+      total->moved_in = 0; /* It has a new value */
+    }
+    jz_clear_locals(compiler, line, local_count);
+  }
+
+  compiler->region = parent;
+  compiler->local_count = local_count;
+  compiler->top = top;
+}
+
+static bool
+jz_compile_inline_call(jz_compiler* compiler, const jz_expr* expr, int dest)
+{
+  jz_inline_kind kind = jz_find_inline_kind(expr);
+  if (kind == JZ_INLINE_NONE) {
+    return false;
+  }
+
+  const jz_type_list types = expr->call.function->type->function.params;
+  const jz_expr* args[3];
+  for (size_t i = 0; i < expr->call.arg_count; ++i) {
+    args[expr->call.args[i].slot] = expr->call.args[i].value;
+  }
+  const jz_expr* items = args[0];
+  const jz_expr* callback = args[types.count - 1];
+  const jz_hir_function* function =
+    jz_inline_callback(callback, types.items[types.count - 1]);
+  if (!function) {
+    return false;
+  }
+  if (!jz_analyze_locals(function)) {
+    jz_compile_fail(compiler, "Out of memory");
+  }
+
+  uint32_t line = expr->line;
+  int top = compiler->top;
+  int local_count = compiler->local_count;
+  bool is_range = jz_is_builtin_call(items, ".range");
+  bool is_flat = kind == JZ_INLINE_REDUCE && jz_type_is_flat(expr->type);
+  int total = is_flat ? jz_alloc_registers(compiler, expr->type) : dest;
+  int loop = jz_alloc_width(compiler, 3); /* See JZ_OP_NEXT */
+  for (size_t i = 0; i < expr->call.arg_count; ++i) {
+    const jz_expr* value = expr->call.args[i].value;
+    if (value == callback) {
+      jz_compile_inline_captures(compiler, callback);
+    } else if (value != items) {
+      jz_compile_as(compiler, value, expr->type, total);
+    } else if (is_range) {
+      jz_compile_args_at(compiler, items, loop);
+    } else {
+      jz_compile_expr(compiler, items, loop);
+    }
+  }
+
+  if (!is_range) {
+    jz_emit_abx(compiler, line, JZ_OP_LOAD_INT, loop + 1, 0);
+  }
+  if (kind == JZ_INLINE_MAP && is_range) {
+    jz_emit_abc(compiler, line, JZ_OP_RESERVE_ARRAY, dest, loop + 1, loop);
+  } else if (kind == JZ_INLINE_MAP) {
+    jz_emit_abc(compiler, line, JZ_OP_LENGTH, loop + 2, loop, 0);
+    jz_emit_abc(compiler, line, JZ_OP_RESERVE_ARRAY, dest, loop + 2, loop + 1);
+  } else if (kind == JZ_INLINE_FILTER) {
+    jz_emit_abx(compiler, line, JZ_OP_NEW_ARRAY, dest, 0);
+  } else if (kind == JZ_INLINE_REDUCE) {
+    jz_place_local(&function->params[0], total);
+  }
+
+  size_t found = 0;
+  size_t skip = jz_emit_jump(compiler, line,
+                             is_range ? JZ_OP_NEXT_INT : JZ_OP_NEXT, loop);
+  size_t start = compiler->code_count;
+  jz_compile_inline_round(compiler, kind, function, loop + 2, dest, &found);
+  size_t repeat = jz_emit_jump(compiler, line,
+                               is_range ? JZ_OP_LOOP_INT : JZ_OP_LOOP, loop);
+  jz_patch_jump_to(compiler, repeat, start);
+  jz_patch_jump(compiler, skip);
+
+  if (kind == JZ_INLINE_FIND) {
+    jz_emit_abc(compiler, line, JZ_OP_LOAD_NULL, dest, 0, 0);
+  } else if (kind == JZ_INLINE_ANY || kind == JZ_INLINE_ALL) {
+    jz_emit_abc(compiler, line, JZ_OP_LOAD_BOOL, dest, kind == JZ_INLINE_ALL,
+                0);
+  }
+  if (found) {
+    size_t end = jz_emit_jump(compiler, line, JZ_OP_JUMP, 0);
+    jz_patch_jumps(compiler, found);
+    if (kind == JZ_INLINE_FIND) {
+      jz_emit_abc(compiler, line, JZ_OP_MOVE, dest, loop + 2, 0);
+    } else {
+      jz_emit_clear_boxed(compiler, line, types.items[0]->element, loop + 2);
+      jz_emit_abc(compiler, line, JZ_OP_LOAD_BOOL, dest,
+                  kind == JZ_INLINE_ANY, 0);
+    }
+    jz_patch_jump(compiler, end);
+  }
+
+  if (is_flat) {
+    jz_emit_abx(compiler, line, JZ_OP_BOX, total,
+                expr->type->struct_info->index);
+    jz_emit_abc(compiler, line, JZ_OP_MOVE, dest, total, 0);
+  }
+  jz_clear_locals(compiler, line, local_count);
+  if (!is_range) {
+    jz_emit_clear(compiler, line, items->type, loop);
+  }
+  compiler->local_count = local_count;
+  compiler->top = top;
+  return true;
 }
 
 static void

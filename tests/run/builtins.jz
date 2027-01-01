@@ -60,6 +60,7 @@ countDown(n: int) -> int {
   if n > 0 {
     next = [n - 1];
   }
-  return reduce(next, 1, (sum: int, m: int) => sum + countDown(m));
+  let add = (sum: int, m: int) => sum + countDown(m);
+  return reduce(next, 1, add);
 }
 print(countDown(200)); // => 201
