@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(jazz C)
+project(jazz VERSION 0.1.0 LANGUAGES C)
 
 # Without a build type there would be no optimization at all
 get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
@@ -29,6 +29,7 @@ include(FetchContent)
 FetchContent_Declare(yyjson
   URL https://github.com/ibireme/yyjson/archive/refs/tags/0.13.0.tar.gz
   URL_HASH SHA256=34e0f62a2bc11ab20d601e8ca1cc2b2079503aa45119a19133d89d19b94a0fae)
+set(YYJSON_INSTALL OFF)
 FetchContent_MakeAvailable(yyjson)
 
 # The sources are UTF-8, which only MSVC has to be told
@@ -81,6 +82,7 @@ target_compile_definitions(jz PRIVATE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>)
 
 add_executable(jazz jazz.c)
 target_link_libraries(jazz PRIVATE jz)
+target_compile_definitions(jazz PRIVATE JAZZ_VERSION="${PROJECT_VERSION}")
 
 # The program looks for these next to itself. The last two are for packages that
 # it has to build
@@ -96,5 +98,13 @@ if(PROJECT_IS_TOP_LEVEL)
   else()
     enable_testing()
     add_subdirectory(tests)
+
+    # What cpack puts into the archive of a release
+    install(TARGETS jazz DESTINATION .)
+    install(DIRECTORY lib include cmake examples DESTINATION .
+      PATTERN build EXCLUDE)
+    install(FILES LICENSE DESTINATION .)
+    install(FILES ${yyjson_SOURCE_DIR}/LICENSE DESTINATION . RENAME LICENSE-yyjson)
+    include(CPack)
   endif()
 endif()

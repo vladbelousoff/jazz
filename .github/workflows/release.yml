@@ -1,0 +1,67 @@
+# Builds and tests Jazz on every system. A tag like v0.1.0 also makes a draft of
+# a release, which you can check and publish on GitHub
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # An old system, because programs don't start on older ones
+          - runner: ubuntu-24.04
+            container: almalinux:8
+          - runner: ubuntu-24.04-arm
+            container: almalinux:8
+          - runner: windows-2025
+          - runner: windows-11-arm
+          - runner: macos-15
+          - runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.3"
+    steps:
+      - if: matrix.container
+        run: |
+          dnf install -y cmake make gcc-toolset-13-gcc-c++
+          echo /opt/rh/gcc-toolset-13/root/usr/bin >> "$GITHUB_PATH"
+      - uses: actions/checkout@v7
+      # On Windows, jazz shouldn't need another download to start
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure --parallel 4
+      - run: bash .github/pack.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.runner }}
+          path: release/*
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" release/* --draft --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

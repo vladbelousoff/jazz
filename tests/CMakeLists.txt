@@ -13,6 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 FetchContent_Declare(doctest
   URL https://github.com/doctest/doctest/archive/refs/tags/v2.4.12.tar.gz
   URL_HASH SHA256=73381c7aa4dee704bd935609668cf41880ea7f19fa0504a200e13b74999c2d70)
+set(DOCTEST_NO_INSTALL ON)
 FetchContent_MakeAvailable(doctest)
 
 # The APIs for C and C++, which find the library in the working directory
@@ -53,6 +54,10 @@ set(output ${CMAKE_CURRENT_BINARY_DIR}/paths)
 file(MAKE_DIRECTORY ${output})
 add_test(NAME paths WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/paths
   COMMAND check_script $<TARGET_FILE:jazz> scripts/main.jz ${output}/main.jz)
+
+add_test(NAME version COMMAND jazz --version)
+set_tests_properties(version PROPERTIES
+  PASS_REGULAR_EXPRESSION "^jazz ${CMAKE_PROJECT_VERSION} [a-z]+-[a-z0-9]+\r?\n$")
 
 add_test(NAME packages_option WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/packages
   COMMAND check_script $<TARGET_FILE:jazz> scripts/option.jz ${output}/option.jz

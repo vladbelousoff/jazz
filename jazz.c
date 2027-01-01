@@ -3,6 +3,7 @@
 #endif
 
 #include "jz_tools.h"
+#include "src/jz_native.h"
 #include "src/jz_system.h"
 #include "src/jz_util.h"
 
@@ -289,6 +290,10 @@ jazz_main(int argc, char* argv[])
 
   /* The script gets everything after its path, also options */
   for (int i = 1; i < argc && !path; ++i) {
+    if (strcmp(argv[i], "--version") == 0) {
+      printf("jazz %s %s\n", JAZZ_VERSION, jz_native_system);
+      return true;
+    }
     if (strcmp(argv[i], "--ast") == 0) {
       prints_ast = true;
     } else if (strcmp(argv[i], "--bytecode") == 0) {

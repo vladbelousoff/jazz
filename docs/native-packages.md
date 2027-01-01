@@ -383,7 +383,5 @@ the working directory. On Linux and macOS, packages can't see each other's funct
 
 ## What's next
 
-- **Releases** with `jazz`, `lib`, `include` and `cmake`, so that nobody has to build Jazz to try a
-  package.
-- **No `jazz add` yet.** People share archives, and the command can come later without changing any
-  package.
+**There is no `jazz add` yet.** People share archives, and the command can come later without changing
+any package.

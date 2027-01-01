@@ -46,7 +46,18 @@ print(hero.hp); // 100, the original didn't change
 
 ## Getting started
 
-You need CMake 3.21 or newer and a C17 compiler.
+**Download** the archive for your system from the
+[releases](https://github.com/vladbelousoff/jazz/releases), unpack it, and run an example:
+
+```sh
+./jazz examples/hello.jz
+```
+
+- **On macOS**, run `xattr -dr com.apple.quarantine .` in the directory first. Otherwise macOS refuses
+  to start programs that you downloaded.
+- **On Linux**, you need glibc 2.28 or newer, which distributions have since about 2019.
+
+**Or build it yourself**, with CMake 3.21 or newer and a C17 compiler:
 
 ```sh
 cmake -S . -B build
@@ -62,6 +73,7 @@ directories `lib`, `include` and `cmake` next to it too**, or imports stop worki
 | `jazz file.jz one two` | Runs a script with the arguments `one` and `two` |
 | `jazz --ast file.jz` | Prints the syntax tree as JSON |
 | `jazz --bytecode file.jz` | Prints the compiled instructions |
+| `jazz --version` | Prints the version and the system, like `jazz 0.1.0 linux-x64` |
 | `jazz --packages directory file.jz` | Also looks for [packages](docs/native-packages.md) in this directory |
 
 ## The library
@@ -170,3 +182,13 @@ explains the comments. The [examples](examples) are tested the same way.
 | [tests/crash](tests/crash) | Stop with an error while they run |
 | [tests/packages](tests/packages) | Import packages |
 | [tests/native](tests/native) | Import packages with a library in C or C++ |
+
+### Making a release
+
+1. Change the version in the first lines of [CMakeLists.txt](CMakeLists.txt), and push it to `main`.
+2. Push a tag with the same version, like `git tag v0.1.0 && git push origin v0.1.0`.
+3. [GitHub](.github/workflows/release.yml) builds and tests Jazz on Windows, Linux and macOS, and makes
+   a **draft** with an archive for each. Check it on the page with the releases, and publish it.
+
+To only build and test everywhere, start the workflow `Release` by hand. Without a tag, it makes no
+draft.
