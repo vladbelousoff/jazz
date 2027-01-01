@@ -265,6 +265,11 @@ as_enum(const char* name, Members... members)
  * `save` creates a value that `out` owns, and only sets it when it succeeds.
  * It can explain a failure with jz_script_error, and take a T&& when T can't be
  * copied. Either can be left out.
+ *
+ *   static constexpr const char* type = "float";
+ *
+ * This is the type in the script, which is checked when it loads. Without it,
+ * any type is fine until a value doesn't fit.
  */
 template <class T>
 struct converter;
@@ -476,6 +481,8 @@ struct converter<value>
 template <>
 struct converter<bool>
 {
+  static constexpr const char* type = "bool";
+
   static bool
   load(jz_script*, jz_value from, bool& out) { return jz_get_bool(from, &out); }
 
@@ -491,6 +498,8 @@ struct converter<bool>
 template <detail::integer T>
 struct converter<T>
 {
+  static constexpr const char* type = "int";
+
   static bool
   load(jz_script*, jz_value from, T& out)
   {
@@ -522,6 +531,8 @@ template <class T>
   requires detail::one_of<T, float, double>
 struct converter<T>
 {
+  static constexpr const char* type = "float";
+
   static bool
   load(jz_script*, jz_value from, T& out)
   {
@@ -546,6 +557,8 @@ struct converter<T>
 template <>
 struct converter<std::string_view>
 {
+  static constexpr const char* type = "string";
+
   static bool
   load(jz_script*, jz_value from, std::string_view& out)
   {
@@ -569,6 +582,8 @@ struct converter<std::string_view>
 template <>
 struct converter<std::string>
 {
+  static constexpr const char* type = "string";
+
   static bool
   load(jz_script* script, jz_value from, std::string& out)
   {
@@ -591,6 +606,8 @@ struct converter<std::string>
 template <>
 struct converter<const char*>
 {
+  static constexpr const char* type = "string";
+
   static bool
   save(jz_script* script, const char* from, jz_value* out)
   {
@@ -1150,6 +1167,115 @@ struct call_result<void>
 template <class S>
 class function;
 
+namespace detail {
+
+/*
+ * How a script spells a type. What the host gets can be null for a pointer, so
+ * it is optional. What the script gets isn't, as the script can declare either,
+ * and null only fails if it comes up.
+ */
+template <class T>
+struct spelling
+{
+  static std::string
+  of(bool) { return "_"; }
+};
+
+template <class T>
+std::string
+spell(bool into_host)
+{
+  if constexpr (requires { std::string(converter<T>::type); }) {
+    return converter<T>::type;
+  } else if constexpr (requires { type_of<T>.name.text; }) {
+    return type_of<T>.name.text;
+  } else {
+    return spelling<T>::of(into_host);
+  }
+}
+
+template <class T>
+struct pointer_spelling
+{
+  static std::string
+  of(bool into_host)
+  {
+    return (into_host ? "?" : "") + spell<std::remove_cv_t<T>>(into_host);
+  }
+};
+
+template <handle T>
+struct spelling<T*> : pointer_spelling<T>
+{};
+
+template <class T>
+struct spelling<std::unique_ptr<T>> : pointer_spelling<T>
+{};
+
+template <class T>
+struct spelling<std::shared_ptr<T>> : pointer_spelling<T>
+{};
+
+template <class T>
+struct spelling<std::optional<T>>
+{
+  static std::string
+  of(bool into_host)
+  {
+    std::string inner = spell<T>(into_host);
+    return inner.starts_with('?') || inner == "_" ? inner : "?" + inner;
+  }
+};
+
+template <class T>
+struct spelling<std::vector<T>>
+{
+  static std::string
+  of(bool into_host) { return "[" + spell<T>(into_host) + "]"; }
+};
+
+template <class K, class V, class... Options>
+struct spelling<std::unordered_map<K, V, Options...>>
+{
+  static std::string
+  of(bool into_host)
+  {
+    return "[" + spell<K>(into_host) + ": " + spell<V>(into_host) + "]";
+  }
+};
+
+template <class T>
+struct spelling<result<T>>
+{
+  static std::string
+  of(bool into_host) { return spell<T>(into_host); }
+};
+
+/* The arguments go the other way */
+template <class R, class... Args>
+std::string
+spell_function(bool into_host)
+{
+  std::string text = "(";
+  ((text += (text.size() > 1 ? ", " : "")
+          + spell<std::remove_cvref_t<Args>>(!into_host)),
+   ...);
+  text += ")";
+  if constexpr (!std::is_void_v<R> && !std::same_as<R, result<void>>) {
+    text += " -> " + spell<std::remove_cvref_t<R>>(into_host);
+  }
+  return text;
+}
+
+template <class R, class... Args>
+struct spelling<function<R(Args...)>>
+{
+  static std::string
+  of(bool into_host) { return spell_function<R, Args...>(into_host); }
+};
+
+} // namespace detail
+
 /*
  * A function of a script, or an empty one. Keeps the script loaded. A call
  * returns a std::optional, or a bool for void. It is empty or false after a
@@ -1300,14 +1426,15 @@ public:
 
   /*
    * Finds a function by its full name, like "game.update" or "Player.heal".
-   * Empty when there is none. The types are only checked by calls.
+   * Empty when there is none, or when it has another type, which is reported.
    */
   template <class S>
   [[nodiscard]] function<S>
   find(const char* name) const
   {
     jz_value found;
-    return jz_script_find(raw_, name, &found)
+    std::string type = detail::spell<function<S>>(true);
+    return jz_script_find(raw_, name, type.c_str(), &found)
            ? function<S>(value::adopt(raw_, found))
            : function<S>();
   }
@@ -1474,17 +1601,14 @@ write_result(jz_script* script, T&& from, jz_value* out)
 template <class F, bool takes_script, class R, class... Args>
 struct external_call
 {
+  static std::string
+  type() { return spell_function<R, Args...>(false); }
+
   /* An exception can't pass through C code, so noexcept ends the process */
   static bool
-  call(jz_script* running, const jz_value* args, size_t arg_count,
-       jz_value* out, void* user) noexcept
+  call(jz_script* running, const jz_value* args, size_t, jz_value* out,
+       void* user) noexcept
   {
-    if (arg_count != sizeof...(Args)) {
-      jz_script_error(running, "The host function takes %zu arguments, not %zu",
-                      sizeof...(Args), arg_count);
-      return false;
-    }
-
     return call(running, args, out, *static_cast<F*>(user),
                 std::index_sequence_for<Args...>());
   }
@@ -1592,8 +1716,8 @@ public:
   /*
    * Implements an `external` function with a function pointer, a lambda or a
    * member of a handle type, which gets `self`. Methods are named after their
-   * struct, for example "Texture.width". The types have to match the
-   * declaration in the script.
+   * struct, for example "Texture.width". Scripts that declare it with other
+   * types don't load.
    *
    * With a `const jz::script&` before its other parameters, a function also
    * gets the script that calls it. A name can be bound again, but scripts that
@@ -1605,10 +1729,11 @@ public:
   bind(const std::string& name, F&& function)
   {
     using type = std::decay_t<F>;
+    using external = detail::external<type>;
     detail::closure<type> state(std::forward<F>(function));
     if (!raw_ || !state
-        || !jz_vm_register(get(), name.c_str(), detail::external<type>::call,
-                           state.get(), state.release)) {
+        || !jz_vm_register(get(), name.c_str(), external::type().c_str(),
+                           external::call, state.get(), state.release)) {
       return false;
     }
 

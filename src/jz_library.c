@@ -496,7 +496,7 @@ jz_library_register(jz_vm* vm)
   };
 
   for (size_t i = 0; i < jz_countof(functions); ++i) {
-    if (!jz_vm_register(vm, functions[i].name, functions[i].fn, NULL,
+    if (!jz_vm_register(vm, functions[i].name, NULL, functions[i].fn, NULL,
                         NULL)) {
       return false;
     }

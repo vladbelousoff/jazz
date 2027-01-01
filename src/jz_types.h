@@ -205,5 +205,13 @@ jz_type_width(const jz_type* type)
 size_t
 jz_struct_offset(const jz_struct_info* info, size_t field);
 
+/*
+ * Whether a value can go between the host and the script, where the host spells
+ * its type like in a script, and `_` is any type. Only reads the text, so it
+ * needs no memory, and a wrong text or an unknown name just doesn't fit.
+ */
+bool
+jz_type_fits_host(const jz_type* type, const char* host, bool from_host);
+
 const char*
 jz_type_format(const jz_type* type, char* buffer, size_t size);

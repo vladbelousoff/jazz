@@ -99,12 +99,17 @@ jz_vm_free(jz_vm* vm);
  * with `package game;`, all names start with it, like "game.Texture". A name
  * can be registered again, but scripts that are loaded keep the old function.
  *
+ * The type is spelled like in a script, for example "(string, [int]) -> bool",
+ * and starts with the struct for a method. `_` is any type. Scripts that
+ * declare something else don't load, and NULL turns that check off.
+ *
  * `release` can be NULL. It gets `user` when nothing needs the function
  * anymore, at the latest when the machine is freed, but not when this fails.
  */
 bool
 jz_vm_register(jz_vm* vm,
                const char* name,
+               const char* type,
                jz_external_fn fn,
                void* user,
                void (*release)(void* user));
@@ -192,10 +197,14 @@ jz_script_run(jz_script* script);
 
 /*
  * Finds a function by its full name, like "game.update" or "Player.heal".
- * Generic and external functions can't be found. The caller owns the result.
+ * Generic and external functions can't be found. The type is the same as for
+ * jz_vm_register, and another one is reported. The caller owns the result.
  */
 bool
-jz_script_find(const jz_script* script, const char* name, jz_value* out);
+jz_script_find(const jz_script* script,
+               const char* name,
+               const char* type,
+               jz_value* out);
 
 /*
  * Calls a function of a script, also while one runs, but not while an object

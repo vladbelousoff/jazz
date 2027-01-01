@@ -26,7 +26,8 @@ Scripts run on a machine: `jz::vm` in C++, `jz_vm` in C.
   script fails.
 - **One per thread.** Threads can't share scripts or values either.
 - **Register your functions first.** A script only loads if your program has everything that it
-  declares as `external`. You can replace a function later, but loaded scripts keep the old one.
+  declares as `external`, [with the same types](#types-have-to-match). You can replace a function
+  later, but loaded scripts keep the old one.
 
 A loaded script is a `jz::script` in C++, and a `jz_script` in C. **Load it once**, then call its
 functions as often as you like.
@@ -39,6 +40,21 @@ functions as often as you like.
 - **Without its machine**, a script can't run anymore, but you can still read its values.
 
 Scripts have to be UTF-8.
+
+### Types have to match
+
+Jazz compares your functions with what the script declares, **before anything runs**:
+
+```
+Error at game.jz:1:10: `add` is (float, int) -> int in the script, but (int, int) -> int in the host
+```
+
+- **In C++**, this needs nothing from you. In C, you [spell the type](#types-in-c) yourself.
+- **Your functions can accept more** than the script declares, and return less. So a `?Texture`
+  parameter is fine for `Texture`, and a `Texture` result for `?Texture`.
+- **Generic functions** are checked for each type that the script uses.
+- **Structs and enums** are only compared by name. If their fields don't fit, calls fail.
+- **Functions that you find in a script** are checked in the same way.
 
 ### State
 
@@ -211,10 +227,11 @@ while (world && is_running) {
 
 - **Names are [full names](#names)**, like `"game.update"` or `"Player.heal"`. Generic functions can't
   be found.
-- **Check if it's there** with `if (update)`. An empty function does nothing when you call it, and so
-  does an empty script, which you get if loading fails.
+- **Check if it's there** with `if (update)`. It's empty if the script has no such function, or one
+  with [other types](#types-have-to-match), which is reported. An empty function does nothing when you
+  call it, and so does an empty script, which you get if loading fails.
 - **A call returns a `std::optional`**, or a `bool` for `void`. It is empty after a failure, and the
-  reason [was reported](#problems). Wrong types fail too.
+  reason [was reported](#problems).
 - **`std::move` a `jz::value`** to [give it away](#state).
 
 Your functions can call scripts as well, even the one that runs. Only the destructor of a
@@ -284,6 +301,8 @@ the direction you don't need:
 ```cpp
 template <>
 struct jz::converter<celsius> {
+  static constexpr const char* type = "float"; // In the script
+
   static bool load(jz_script*, jz_value from, celsius& out) {
     return jz_get_float(from, &out.degrees);
   }
@@ -294,6 +313,8 @@ struct jz::converter<celsius> {
   }
 };
 ```
+
+Without `type`, the script can declare anything, and calls fail if a value doesn't fit.
 
 ### Structs
 
@@ -504,7 +525,7 @@ main(void)
 
   const char text[] = "external addScore(points: int) -> int;\n"
                       "print(addScore(10)); // 10\n";
-  jz_vm_register(vm, "addScore", add_score, &score, NULL);
+  jz_vm_register(vm, "addScore", "(int) -> int", add_score, &score, NULL);
   jz_script* script = jz_script_load_text(vm, "score.jz", text, strlen(text));
   bool ok = jz_script_run(script);
   jz_script_release(script);
@@ -522,7 +543,7 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | --- | --- |
 | `jz_vm_new()` | Creates a machine, or returns `NULL` when out of memory |
 | `jz_vm_free(vm)` | Frees a machine. `NULL` is fine |
-| `jz_vm_register(vm, name, fn, user, release)` | Implements an `external` function, or replaces it |
+| `jz_vm_register(vm, name, type, fn, user, release)` | Implements an `external` function, or replaces it |
 | `jz_vm_set_loader(vm, loader, user, release)` | Changes how [files](#imports) are found. `NULL` goes back to the default |
 | `jz_vm_set_reporter(vm, reporter, user, release)` | Changes where [problems](#problems) go. `NULL` goes back to `stderr` |
 | `jz_source_set(source, text, length)` | Gives the text of a file to Jazz, which copies it |
@@ -531,7 +552,7 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_script_load_text(vm, file, text, length)` | The same with a text. The file is only for messages, and can be `NULL` |
 | `jz_script_retain(script)`<br>`jz_script_release(script)` | Adds or drops a reference. `NULL` is fine |
 | `jz_script_run(script)` | Runs what is outside of functions. `NULL` just fails, so you can check once |
-| `jz_script_find(script, name, &out)` | Finds a function |
+| `jz_script_find(script, name, type, &out)` | Finds a function with this [type](#types-in-c) |
 | `jz_call(function, args, count, &out)` | [Calls](#calling-a-script-in-c) a function |
 | `jz_script_error(script, fmt, ...)` | Explains why your function fails |
 | `jz_script_type_arg(script, index, &name)` | Tells what a [type parameter](#generic-functions) is |
@@ -550,6 +571,19 @@ Functions that can fail return `false`, and only write to `out` when they succee
   anymore. Pass `NULL` if you free it yourself, after the machine.
 - **Return `false`** to stop the script. If you already set `result`, it is released for you.
 
+### Types in C
+
+Spell the type like in a script, but without the names of the parameters:
+
+| Script | Type |
+| --- | --- |
+| `external playSound(name: string);` | `"(string)"` |
+| `external find(name: string) -> ?Player;` | `"(string) -> ?Player"` |
+| `external width() -> int;` in `Texture` | `"(Texture) -> int"`, as methods start with `self` |
+| `external get<T>(entity: int) -> ?T;` | `"(int) -> ?_"`, as `_` is any type |
+
+Pass `NULL` to turn the check off. Then look at every argument yourself, as in `add_score`.
+
 ### Calling a script in C
 
 `jz_call` takes over the arguments, even when it fails. So [the state](#state) changes in place, if you
@@ -557,7 +591,7 @@ don't retain it:
 
 ```c
 jz_value update;
-if (jz_script_find(script, "update", &update)) {
+if (jz_script_find(script, "update", "(World, float) -> World", &update)) {
   jz_value args[] = {world, jz_float(0.016f)};
   world = jz_null(); // It's gone, even if the call fails
   ok = jz_call(update, args, 2, &world);

@@ -24,6 +24,7 @@
 typedef struct jz_external
 {
   char* name; /* NULL when it was replaced */
+  char* type; /* NULL when the host didn't say */
   jz_external_fn fn;
   void* user;
   void (*release)(void* user);
@@ -147,6 +148,7 @@ jz_external_free(jz_vm* vm, jz_external* external)
     external->release(external->user);
   }
   jz_free(external->name);
+  jz_free(external->type);
   jz_free(external);
 }
 
@@ -188,22 +190,34 @@ jz_vm_find_external(const jz_vm* vm, const char* name)
   return external;
 }
 
+static char*
+jz_vm_copy_text(const char* text)
+{
+  size_t size = strlen(text) + 1;
+  char* copy = jz_malloc(size);
+  if (copy) {
+    memcpy(copy, text, size);
+  }
+  return copy;
+}
+
 bool
 jz_vm_register(jz_vm* vm,
                const char* name,
+               const char* type,
                jz_external_fn fn,
                void* user,
                void (*release)(void* user))
 {
-  size_t size = strlen(name) + 1;
   jz_external* external = jz_malloc(sizeof(*external));
-  char* copy = jz_malloc(size);
-  if (!external || !copy) {
+  char* name_copy = jz_vm_copy_text(name);
+  char* type_copy = type ? jz_vm_copy_text(type) : NULL;
+  if (!external || !name_copy || (type && !type_copy)) {
     jz_free(external);
-    jz_free(copy);
+    jz_free(name_copy);
+    jz_free(type_copy);
     return false;
   }
-  memcpy(copy, name, size);
 
   /* Scripts that are loaded still point to the old one */
   jz_external* old = jz_vm_find_external(vm, name);
@@ -215,7 +229,8 @@ jz_vm_register(jz_vm* vm,
   }
 
   *external = (jz_external){
-    .name = copy,
+    .name = name_copy,
+    .type = type_copy,
     .fn = fn,
     .user = user,
     .release = release,
@@ -1594,6 +1609,27 @@ jz_script_release(jz_script* script)
   jz_structs_trim();
 }
 
+/* Otherwise it reports that the host has another type for the function */
+static bool
+jz_script_check_type(const jz_script* script,
+                     const jz_function* function,
+                     const char* host,
+                     bool from_host)
+{
+  if (!host || jz_type_fits_host(function->type, host, from_host)) {
+    return true;
+  }
+
+  char declared[256];
+  jz_report_mistake(script->vm ? &script->vm->reporter : NULL, function->file,
+                    function->line, function->column,
+                    "`%s` is %s in the script, but %s in the host",
+                    function->name,
+                    jz_type_format(function->type, declared, sizeof(declared)),
+                    host);
+  return false;
+}
+
 bool
 jz_script_bind(jz_script* script)
 {
@@ -1612,7 +1648,9 @@ jz_script_bind(jz_script* script)
                         function->column, "The host has no function `%s`",
                         function->host_name);
       ok = false;
+      continue;
     }
+    ok &= jz_script_check_type(script, function, function->host->type, true);
   }
   if (!ok) {
     return false;
@@ -1629,11 +1667,17 @@ jz_script_bind(jz_script* script)
 }
 
 bool
-jz_script_find(const jz_script* script, const char* name, jz_value* out)
+jz_script_find(const jz_script* script,
+               const char* name,
+               const char* type,
+               jz_value* out)
 {
   for (size_t i = 0; script && i < script->program.function_count; ++i) {
     const jz_function* function = &script->program.functions[i];
     if (function->can_find && strcmp(function->name, name) == 0) {
+      if (!jz_script_check_type(script, function, type, false)) {
+        return false;
+      }
       *out = jz_value_from_pointer(JZ_TAG_FUNCTION, function);
       return true;
     }

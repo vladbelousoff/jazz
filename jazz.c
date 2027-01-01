@@ -153,7 +153,8 @@ jazz_run(const char* input,
   }
 
   jz_vm_set_loader(vm, jazz_load, directory, NULL);
-  bool ok = jz_vm_register(vm, "process.args", jazz_get_args, args, NULL);
+  bool ok = jz_vm_register(vm, "process.args", "() -> [string]", jazz_get_args,
+                           args, NULL);
   if (ok && prints_bytecode) {
     ok = jz_print_bytecode(vm, input);
   } else if (ok) {

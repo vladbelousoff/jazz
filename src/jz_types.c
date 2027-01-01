@@ -369,8 +369,11 @@ jz_type_write(jz_type_writer* writer, const jz_type* type)
         }
         jz_type_write(writer, type->function.params.items[i]);
       }
-      jz_type_put(writer, ") -> ");
-      jz_type_write(writer, type->function.result);
+      jz_type_put(writer, ")");
+      if (type->function.result->kind != JZ_TYPE_VOID) {
+        jz_type_put(writer, " -> ");
+        jz_type_write(writer, type->function.result);
+      }
       break;
     case JZ_TYPE_STRUCT:
       jz_type_put(writer, type->struct_info->name.text);
@@ -394,4 +397,119 @@ jz_type_format(const jz_type* type, char* buffer, size_t size)
   }
 
   return buffer;
+}
+
+static bool
+jz_host_type_accept(const char** text, const char* wanted)
+{
+  size_t length = strlen(wanted);
+  *text += strspn(*text, " ");
+  if (strncmp(*text, wanted, length) != 0) {
+    return false;
+  }
+
+  *text += length;
+  return true;
+}
+
+static bool
+jz_host_type_name(const char** text, const jz_type* type)
+{
+  static const char letters[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.";
+  *text += strspn(*text, " ");
+  const char* name = *text;
+  size_t length = strspn(name, letters);
+  *text += length;
+  if (length == 0) {
+    return false;
+  }
+  if (!type || (length == 1 && *name == '_')) {
+    return true;
+  }
+
+  /* All other types have punctuation, so they can't be equal */
+  char buffer[512];
+  jz_type_format(type, buffer, sizeof(buffer));
+  return strlen(buffer) == length && memcmp(buffer, name, length) == 0;
+}
+
+/* Moves the text to the end of the type. NULL fits every type */
+static bool
+jz_host_type_fits(const char** text, const jz_type* type, bool from_host)
+{
+  if (jz_host_type_accept(text, "?")) {
+    if (type && type->kind == JZ_TYPE_OPTIONAL) {
+      type = type->element;
+    } else if (type && type->kind == JZ_TYPE_NULL) {
+      type = NULL;
+    } else if (type && from_host) {
+      return false;
+    }
+    return jz_host_type_fits(text, type, from_host);
+  }
+
+  if (type && type->kind == JZ_TYPE_OPTIONAL && from_host) {
+    type = type->element;
+  }
+  jz_type_kind kind = type ? type->kind : JZ_TYPE_ERROR;
+
+  if (jz_host_type_accept(text, "[")) {
+    bool is_array = kind == JZ_TYPE_ARRAY || kind == JZ_TYPE_EMPTY_ARRAY;
+    bool is_dict = kind == JZ_TYPE_DICT || kind == JZ_TYPE_EMPTY_DICT;
+    const jz_type* first = kind == JZ_TYPE_ARRAY ? type->element
+                         : kind == JZ_TYPE_DICT  ? type->dict.key
+                                                 : NULL;
+    if ((type && !is_array && !is_dict)
+        || !jz_host_type_fits(text, first, from_host)) {
+      return false;
+    }
+    if (!jz_host_type_accept(text, ":")) {
+      return !is_dict && jz_host_type_accept(text, "]");
+    }
+    const jz_type* value = kind == JZ_TYPE_DICT ? type->dict.value : NULL;
+    return !is_array && jz_host_type_fits(text, value, from_host)
+        && jz_host_type_accept(text, "]");
+  }
+
+  if (jz_host_type_accept(text, "(")) {
+    if (type && kind != JZ_TYPE_FUNCTION) {
+      return false;
+    }
+
+    /* The arguments go the other way */
+    size_t count = 0;
+    if (!jz_host_type_accept(text, ")")) {
+      do {
+        if (type && count == type->function.params.count) {
+          return false;
+        }
+        const jz_type* param = type ? type->function.params.items[count] : NULL;
+        if (!jz_host_type_fits(text, param, !from_host)) {
+          return false;
+        }
+        ++count;
+      } while (jz_host_type_accept(text, ","));
+      if (!jz_host_type_accept(text, ")")) {
+        return false;
+      }
+    }
+    if (type && count != type->function.params.count) {
+      return false;
+    }
+
+    const jz_type* result = type ? type->function.result : NULL;
+    return jz_host_type_accept(text, "->")
+           ? jz_host_type_fits(text, result, from_host)
+           : !result || result->kind == JZ_TYPE_VOID;
+  }
+
+  return jz_host_type_name(text, type);
+}
+
+bool
+jz_type_fits_host(const jz_type* type, const char* host, bool from_host)
+{
+  return jz_host_type_fits(&host, type, from_host)
+      && host[strspn(host, " ")] == 0;
 }

@@ -1,7 +1,7 @@
 # The new C and C++ APIs
 
-> **This is partly done.** Loaded scripts, `jz_call` and the reporter are in
-> Jazz, and the [embedding guide](embedding.md) explains them. The rest is a design, tested with
+> **This is partly done.** Loaded scripts, `jz_call`, the reporter and types
+> that are checked on load are in Jazz, and the [embedding guide](embedding.md) explains them. The rest is a design, tested with
 > [a prototype](#what-was-tested) on Linux. See [the steps](#steps).
 
 At first, a program could only run a script from start to end. In the new API, **it loads a script once
@@ -164,9 +164,8 @@ ok = jz_call(update, args, 2, &world);
 `vm.bind` knows the C++ types, so Jazz compares them with the declaration before the script starts:
 
 ```
-Error: `add` is (float, int) -> int in the script, but (int, int) -> int in the host
-Error: The host has no function `nope`
-Error: The host needs the type `Texture` for `load`, the script has to declare it
+Error at game.jz:1:10: `add` is (float, int) -> int in the script, but (int, int) -> int in the host
+Error at game.jz:2:10: The host has no function `nope`
 ```
 
 In C, you spell the type like in a script. `_` fits everything, and `NULL` turns the check off:
@@ -522,7 +521,8 @@ on load anyway.
   failure, only the registers of that call are cleared.
 - **Arguments are checked** against the declared types. That looks at every item of an array, but
   not into structs, so keep a big state in a struct.
-- **The type of the host is read into a `jz_type`**, and compared with `jz_type_assignable`.
+- **The type of the host stays a text**, and is compared with the declared type while reading it. So
+  it needs no memory, and doesn't have to know the types of the script.
 - **The guard is a counter** in calls and in jumps backwards.
 
 ### Native packages
@@ -573,8 +573,8 @@ Each step leaves Jazz working:
 1. **Done:** loaded scripts, with `jz_script_run`, `jz_script_find`, `jz_call` and `jz_get_kind`.
    Missing functions are reported on load. `exec`, `jz_init` and `jz_shutdown` are gone.
 2. **Done:** the reporter, for all problems. Mistakes in the syntax look like all others now.
-3. Types for registered functions, and the check on load.
+3. **Done:** types for registered functions, and the check on load.
 4. The guard.
-5. Kinds, names and fields of values.
+5. Kinds, names and fields of values, and `jz_script_has_type`.
 6. Function types without a result.
 7. Update the design for native packages.

@@ -123,6 +123,8 @@ inline constexpr auto jz::type_of<track> =
 template <>
 struct jz::converter<celsius>
 {
+  static constexpr const char* type = "float";
+
   static bool
   load(jz_script*, jz_value from, celsius& out) { return jz_get_float(from, &out.degrees); }
 
@@ -1197,7 +1199,11 @@ TEST_CASE_FIXTURE(reporting_machine, "what fails while a script runs is reported
   CHECK(reported() == "Runtime error at line 2 of test.jz in `<main>`: Division by zero\n");
 
   jz::script script = vm.load("game.jz", game);
-  CHECK_FALSE(script.find<int32_t(int32_t)>("divide")(1));
+  auto any = script.find<int32_t(jz::value, int32_t)>("divide");
+  CHECK_FALSE(any(*script.make("text"), 1));
+  CHECK(reported() == "Runtime error: Argument 1 of `divide` must be int\n");
+  jz_value arg = jz_int(1);
+  CHECK_FALSE(jz_call(any.get().get(), &arg, 1, nullptr));
   CHECK(reported() == "Runtime error: `divide` takes 2 arguments, not 1\n");
   CHECK_FALSE(script.find<int32_t(int32_t)>("nest")(1));
   CHECK(reported() == "Runtime error at line 13 of game.jz in `nest`: Stack overflow\n");
@@ -1211,7 +1217,8 @@ TEST_CASE_FIXTURE(reporting_machine, "every problem is reported once")
 {
   jz::script script = vm.load("game.jz", game);
   auto divide = script.find<int32_t(int32_t, int32_t)>("divide");
-  auto wrong = script.find<int32_t(std::string, int32_t)>("divide");
+  auto any = script.find<int32_t(jz::value, int32_t)>("divide");
+  auto wrong = [&] { any(*script.make("text"), 0); };
   const std::string division = "Runtime error at line 12 of game.jz in `divide`: Division by zero\n";
   const std::string type = "Runtime error: Argument 1 of `divide` must be int\n";
 
@@ -1220,9 +1227,9 @@ TEST_CASE_FIXTURE(reporting_machine, "every problem is reported once")
     divide(1, 0);
     return jz::error("No number");
   });
-  vm.bind("goOnWrong", [&] { wrong("", 0); });
+  vm.bind("goOnWrong", [&] { wrong(); });
   vm.bind("explainWrong", [&]() -> jz::result<int32_t> {
-    wrong("", 0);
+    wrong();
     return jz::error("No number");
   });
   vm.bind("make", [&](const jz::script& own) { return own.make(counter{1}).has_value(); });
@@ -1247,6 +1254,113 @@ TEST_CASE_FIXTURE(reporting_machine, "every problem is reported once")
   CHECK_FALSE(run(vm, "external goOn(); goOn(); let zero = 0; 1 / zero;"));
   CHECK(reported()
         == division + "Runtime error at line 1 of test.jz in `<main>`: Division by zero\n");
+}
+
+TEST_CASE_FIXTURE(reporting_machine, "types are checked when a script loads")
+{
+  int calls = 0;
+  vm.bind("add", [&](int32_t a, int32_t) { return ++calls + a; });
+  const char* text = "add(1.0, 2);\nexternal add(a: float, b: int) -> int;";
+  CHECK_FALSE(vm.load("game.jz", text));
+  CHECK(calls == 0);
+  CHECK(problems.size() == 1);
+  CHECK(problems[0].kind == JZ_REPORT_LOAD);
+  CHECK(reported()
+        == "Error at game.jz:2:10: `add` is (float, int) -> int in the script, "
+           "but (int, int) -> int in the host\n");
+
+  /* Once for each type that a generic function is used with */
+  vm.bind("show", [](std::optional<int32_t>) {});
+  CHECK_FALSE(vm.load("game.jz", R"(external show<T>(value: T);
+    show(1); show(null); show(cast<?int>(1)); show("a"); show([1]);)"));
+  CHECK(problems.size() == 2);
+  problems.clear();
+
+  jz::script script = vm.load("game.jz", game);
+  CHECK_FALSE(script.find<int32_t(int32_t, float)>("divide"));
+  CHECK(reported()
+        == "Error at game.jz:12:3: `divide` is (int, int) -> int in the script, "
+           "but (int, float) -> int in the host\n");
+  CHECK(script.find<jz::value(jz::value, jz::value)>("divide"));
+  CHECK(problems.empty());
+}
+
+TEST_CASE_FIXTURE(reporting_machine, "the types of C++ have to match the script")
+{
+  const std::string types = R"(
+    struct Vec2 { x: float = 0.0, y: float = 0.0 }
+    enum State { Idle, Running }
+    external struct Texture;
+    external struct Texture2;
+  )";
+  auto declared = [&](const std::string& type) {
+    bool ok = static_cast<bool>(vm.load("game.jz", types + "external f" + type + ";"));
+    CHECK(problems.size() == (ok ? 0 : 1));
+    problems.clear();
+    return ok;
+  };
+
+  vm.bind("f", [](bool, uint8_t, int64_t, double, std::string_view, const std::string&) {});
+  CHECK(declared("(a: bool, b: int, c: int, d: float, e: string, f: string)"));
+  CHECK_FALSE(declared("(a: bool, b: int, c: int, d: float, e: string)"));
+  CHECK_FALSE(declared("(a: bool, b: int, c: int, d: float, e: string, f: string) -> int"));
+
+  vm.bind("f", [](const vec2&, state, std::vector<std::optional<vec2>>,
+                  std::unordered_map<std::string, int32_t>) {});
+  CHECK(declared("(a: Vec2, b: State, c: [?Vec2], d: [string: int])"));
+  CHECK(declared("(a: Vec2, b: State, c: [Vec2], d: [string: int])"));
+  CHECK_FALSE(declared("(a: ?Vec2, b: State, c: [Vec2], d: [string: int])"));
+  CHECK_FALSE(declared("(a: Vec2, b: Vec2, c: [Vec2], d: [string: int])"));
+  CHECK_FALSE(declared("(a: Vec2, b: State, c: [Vec2], d: [int: int])"));
+
+  /* A reference can't be null, a pointer can */
+  vm.bind("f", [](texture&, texture*, std::shared_ptr<texture>) {});
+  CHECK(declared("(a: Texture, b: Texture, c: Texture)"));
+  CHECK(declared("(a: Texture, b: ?Texture, c: ?Texture)"));
+  CHECK_FALSE(declared("(a: ?Texture, b: Texture, c: Texture)"));
+  CHECK_FALSE(declared("(a: Texture, b: Texture2, c: Texture)"));
+
+  vm.bind("f", []() -> texture* { return nullptr; });
+  CHECK(declared("() -> ?Texture"));
+  CHECK(declared("() -> Texture"));
+  CHECK_FALSE(declared("()"));
+  CHECK_FALSE(declared("() -> [Texture]"));
+
+  vm.bind("f", []() -> std::optional<int32_t> { return 1; });
+  CHECK(declared("() -> ?int"));
+  CHECK_FALSE(declared("() -> int"));
+  vm.bind("f", []() -> jz::result<int32_t> { return 1; });
+  CHECK(declared("() -> ?int"));
+  CHECK(declared("() -> int"));
+  vm.bind("f", []() -> jz::result<void> { return {}; });
+  CHECK(declared("()"));
+  CHECK_FALSE(declared("() -> int"));
+
+  vm.bind("f", [](jz::value, std::vector<jz::value>) { return jz::value(); });
+  CHECK(declared("(a: ?Vec2, b: [State]) -> string"));
+  CHECK(declared("(a: () -> int, b: [[int]])"));
+  CHECK_FALSE(declared("(a: int, b: int)"));
+
+  vm.bind("f", [](jz::function<std::optional<int32_t>(texture*)>) {});
+  CHECK(declared("(a: (Texture) -> int)"));
+  CHECK(declared("(a: (?Texture) -> ?int)"));
+  CHECK_FALSE(declared("(a: (Texture) -> string)"));
+  CHECK_FALSE(declared("(a: (Texture, int) -> int)"));
+  CHECK_FALSE(declared("(a: () -> int)"));
+
+  /* A converter of the host says its type itself */
+  vm.bind("f", [](celsius, std::vector<celsius>) {});
+  CHECK(declared("(a: float, b: [float])"));
+  CHECK_FALSE(declared("(a: float, b: [int])"));
+
+  /* With a method, and with the script before the other parameters */
+  vm.bind("f", [](const jz::script&, int32_t) {});
+  CHECK(declared("(a: int)"));
+  vm.bind("Texture.width", &texture::width);
+  CHECK(vm.load("game.jz", "external struct Texture; "
+                           "struct Texture impl { external width() -> int; }"));
+  CHECK_FALSE(vm.load("game.jz", "external struct Texture; "
+                                 "struct Texture impl { external width() -> float; }"));
 }
 
 TEST_CASE_FIXTURE(machine, "a reporter can't call scripts")
