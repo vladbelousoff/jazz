@@ -55,13 +55,14 @@ build/jazz examples/hello.jz
 ```
 
 With Visual Studio, look for the program in `build/Debug`. If you move `jazz`, **move the
-`lib` directory next to it too**, or imports like `json` stop working.
+directories `lib`, `include` and `cmake` next to it too**, or imports stop working.
 
 | Command | What it does |
 | --- | --- |
 | `jazz file.jz one two` | Runs a script with the arguments `one` and `two` |
 | `jazz --ast file.jz` | Prints the syntax tree as JSON |
 | `jazz --bytecode file.jz` | Prints the compiled instructions |
+| `jazz --packages directory file.jz` | Also looks for [packages](docs/native-packages.md) in this directory |
 
 ## The library
 
@@ -74,6 +75,9 @@ Basics like `print`, `input` and `range` are always there. Import the rest:
 | [`json`](lib/json.jz) | Turning any value into JSON ([example](examples/output.jz)) |
 | [`process`](lib/process.jz) | The arguments of the script ([example](examples/arguments.jz)) |
 | [`syntax`](lib/syntax.jz) | Tokens and syntax trees, for writing your own tools ([example](examples/parsing.jz)) |
+
+**Need more?** [Packages](docs/native-packages.md) can add anything that C and C++ can do. Put them
+into `packages` next to your script, and `jazz` builds them when you import them.
 
 ## Embedding
 
@@ -151,3 +155,5 @@ explains the comments. The [examples](examples) are tested the same way.
 | [tests/run](tests/run) | Work |
 | [tests/fail](tests/fail) | Have mistakes that Jazz finds before they run |
 | [tests/crash](tests/crash) | Stop with an error while they run |
+| [tests/packages](tests/packages) | Import packages |
+| [tests/native](tests/native) | Import packages with a library in C or C++ |

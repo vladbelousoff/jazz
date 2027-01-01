@@ -1,0 +1,3 @@
+package foreign_name;
+
+export external one() -> int;

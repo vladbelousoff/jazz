@@ -35,7 +35,7 @@ endif()
 
 # Scripts that say in comments what they print
 add_executable(check_script check_script.cpp)
-foreach(directory tests/run tests/fail tests/crash examples)
+foreach(directory tests/run tests/fail tests/crash tests/packages examples)
   set(source ${PROJECT_SOURCE_DIR}/${directory})
   get_filename_component(directory ${directory} NAME)
   set(output ${CMAKE_CURRENT_BINARY_DIR}/${directory})
@@ -53,11 +53,43 @@ file(MAKE_DIRECTORY ${output})
 add_test(NAME paths WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/paths
   COMMAND check_script $<TARGET_FILE:jazz> scripts/main.jz ${output}/main.jz)
 
-# The library is found in every directory
+add_test(NAME packages_option WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/packages
+  COMMAND check_script $<TARGET_FILE:jazz> scripts/option.jz ${output}/option.jz
+    "--packages option")
+
+# The library and the packages next to jazz are found in every directory
 add_test(NAME unicode_path COMMAND ${CMAKE_COMMAND}
   -DJAZZ=$<TARGET_FILE:jazz> -DLIB=${PROJECT_SOURCE_DIR}/lib
   -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/unicode_path
   -P ${CMAKE_CURRENT_SOURCE_DIR}/unicode_path.cmake)
+
+# Packages with libraries. Some are ready, and jazz builds the others
+set(source ${CMAKE_CURRENT_SOURCE_DIR}/native)
+set(output ${CMAKE_CURRENT_BINARY_DIR}/native)
+file(MAKE_DIRECTORY ${output}/output)
+add_test(NAME native_setup COMMAND ${CMAKE_COMMAND}
+  -DSOURCE=${source} -DOUTPUT=${output} -P ${source}/setup.cmake)
+set_tests_properties(native_setup PROPERTIES FIXTURES_SETUP native)
+file(GLOB scripts CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)
+foreach(script IN LISTS scripts)
+  add_test(NAME native/${script} WORKING_DIRECTORY ${output}
+    COMMAND check_script $<TARGET_FILE:jazz> ${script} ${output}/output/${script})
+  set_tests_properties(native/${script} PROPERTIES FIXTURES_REQUIRED native)
+endforeach()
+add_test(NAME native_build COMMAND ${CMAKE_COMMAND}
+  -DJAZZ=$<TARGET_FILE:jazz> -DSOURCE=${source}
+  -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/native_build -P ${source}/build.cmake)
+
+find_package(Jazz REQUIRED NO_MODULE PATHS ${PROJECT_SOURCE_DIR}/cmake NO_DEFAULT_PATH)
+foreach(name ticket missing_function wrong_type fails fails_silently foreign_name
+    twice other_version)
+  jz_add_package(${name} native/library.c)
+  target_compile_definitions(${name} PRIVATE NAME=${name})
+  set_target_properties(${name} PROPERTIES OUTPUT_NAME library SUFFIX .so
+    LIBRARY_OUTPUT_DIRECTORY $<1:${output}/packages/${name}>)
+endforeach()
+target_compile_definitions(other_version PRIVATE OTHER_VERSION)
+set_target_properties(other_version PROPERTIES C_VISIBILITY_PRESET default)
 
 # The examples also show all of the syntax
 set(source ${PROJECT_SOURCE_DIR}/examples)

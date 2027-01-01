@@ -1,10 +1,11 @@
 #ifndef _WIN32
-#define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700 /* For realpath */
 #endif
 
 #include "jz_system.h"
 
 #include "jz_memory.h"
+#include "jz_utf8.h"
 #include "jz_util.h"
 
 #include <errno.h>
@@ -19,6 +20,14 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <unistd.h>
+#ifndef __EMSCRIPTEN__
+#include <dlfcn.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#endif
 #endif
 
 static int
@@ -232,6 +241,232 @@ jz_system_list(const char* path, jz_system_entry_fn fn, void* user)
   return !error;
 }
 
+bool
+jz_system_stat(const char* path, uint64_t* size, uint64_t* time)
+{
+  jz_wide_path wide;
+  WIN32_FILE_ATTRIBUTE_DATA data;
+  if (!jz_system_widen(path, &wide)
+      || !GetFileAttributesExW(wide.text, GetFileExInfoStandard, &data)) {
+    return false;
+  }
+
+  *size = (uint64_t)data.nFileSizeHigh << 32 | data.nFileSizeLow;
+  *time = (uint64_t)data.ftLastWriteTime.dwHighDateTime << 32
+        | data.ftLastWriteTime.dwLowDateTime;
+  return true;
+}
+
+bool
+jz_system_rename(const char* from, const char* to)
+{
+  jz_wide_path wide_from;
+  jz_wide_path wide_to;
+  return jz_system_widen(from, &wide_from) && jz_system_widen(to, &wide_to)
+      && MoveFileExW(wide_from.text, wide_to.text, MOVEFILE_REPLACE_EXISTING);
+}
+
+bool
+jz_system_absolute(const char* path, char* buffer, size_t size)
+{
+  jz_wide_path wide;
+  jz_wide_path full;
+  if (!jz_system_widen(path, &wide)) {
+    return false;
+  }
+
+  DWORD length = GetFullPathNameW(wide.text, (DWORD)jz_countof(full.text),
+                                  full.text, NULL);
+  return length > 0 && length < jz_countof(full.text)
+      && WideCharToMultiByte(CP_UTF8,
+                             0,
+                             full.text,
+                             -1,
+                             buffer, (int)size,
+                             NULL,
+                             NULL)
+           > 0;
+}
+
+intptr_t
+jz_system_lock(const char* path)
+{
+  jz_wide_path wide;
+  if (!jz_system_widen(path, &wide)) {
+    return -1;
+  }
+
+  for (;;) {
+    HANDLE file = CreateFileW(wide.text, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file != INVALID_HANDLE_VALUE) {
+      return (intptr_t)file;
+    }
+    if (GetLastError() != ERROR_SHARING_VIOLATION) {
+      errno = EACCES;
+      return -1;
+    }
+    Sleep(50);
+  }
+}
+
+void
+jz_system_unlock(intptr_t lock)
+{
+  CloseHandle((HANDLE)lock);
+}
+
+/* Only looks in PATH, and not in the working directory like Windows does */
+static bool
+jz_system_find_program(const char* name, jz_wide_path* out)
+{
+  jz_wide_path wide;
+  DWORD size = GetEnvironmentVariableW(L"PATH", NULL, 0);
+  wchar_t* path = size ? jz_malloc(size * sizeof(*path)) : NULL;
+  bool ok = path && jz_system_widen(name, &wide)
+         && GetEnvironmentVariableW(L"PATH", path, size) < size;
+  if (ok) {
+    DWORD length = SearchPathW(path, wide.text, L".exe",
+                               (DWORD)jz_countof(out->text), out->text, NULL);
+    ok = length > 0 && length < jz_countof(out->text);
+  }
+  jz_free(path);
+  return ok;
+}
+
+/* Joins the arguments in the way that programs split them again */
+static wchar_t*
+jz_system_join(const char* const* args)
+{
+  size_t size = 1;
+  for (const char* const* arg = args; *arg; ++arg) {
+    size += strlen(*arg) * 2 + 3;
+  }
+
+  char* joined = jz_malloc(size);
+  wchar_t* wide = jz_malloc(size * sizeof(*wide));
+  if (joined && wide) {
+    char* out = joined;
+    for (const char* const* arg = args; *arg; ++arg) {
+      *out++ = '"';
+      size_t slashes = 0;
+      for (const char* c = *arg; *c; ++c) {
+        if (*c == '"') {
+          memset(out, '\\', slashes + 1);
+          out += slashes + 1;
+        }
+        slashes = *c == '\\' ? slashes + 1 : 0;
+        *out++ = *c;
+      }
+      memset(out, '\\', slashes);
+      out += slashes;
+      *out++ = '"';
+      *out++ = ' ';
+    }
+    *out = 0;
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, joined, -1, wide,
+                             (int)size)) {
+      wide[0] = 0;
+    }
+  } else {
+    jz_free(wide);
+    wide = NULL;
+  }
+  jz_free(joined);
+  return wide;
+}
+
+int
+jz_system_run(const char* const* args, const char* output)
+{
+  jz_wide_path program;
+  jz_wide_path file;
+  if (!jz_system_find_program(args[0], &program)) {
+    errno = ENOENT;
+    return -1;
+  }
+
+  wchar_t* line = jz_system_join(args);
+  SECURITY_ATTRIBUTES inherited = {sizeof(inherited), NULL, TRUE};
+  HANDLE log = INVALID_HANDLE_VALUE;
+  if (line && jz_system_widen(output, &file)) {
+    log = CreateFileW(file.text, GENERIC_WRITE, FILE_SHARE_READ, &inherited,
+                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+  }
+
+  STARTUPINFOW startup = {
+    .cb = sizeof(startup),
+    .dwFlags = STARTF_USESTDHANDLES,
+    .hStdOutput = log,
+    .hStdError = log,
+  };
+  PROCESS_INFORMATION process;
+  DWORD code = (DWORD)-1;
+  if (log != INVALID_HANDLE_VALUE
+      && CreateProcessW(program.text,
+                        line,
+                        NULL,
+                        NULL,
+                        TRUE,
+                        CREATE_NO_WINDOW,
+                        NULL,
+                        NULL,
+                        &startup,
+                        &process)) {
+    WaitForSingleObject(process.hProcess, INFINITE);
+    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hProcess);
+    CloseHandle(process.hThread);
+  }
+  if (log != INVALID_HANDLE_VALUE) {
+    CloseHandle(log);
+  }
+  jz_free(line);
+  errno = EACCES;
+  return (int)code;
+}
+
+static const void*
+jz_system_load_error(char* message, size_t size)
+{
+  DWORD error = GetLastError();
+  wchar_t wide[256];
+  DWORD length = FormatMessageW(
+    FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, error, 0,
+    wide, (DWORD)jz_countof(wide), NULL);
+  while (length > 0 && wide[length - 1] <= L' ') {
+    wide[--length] = 0;
+  }
+  char text[jz_countof(wide) * 3];
+  if (length == 0
+      || !WideCharToMultiByte(CP_UTF8, 0, wide, -1, text, (int)sizeof(text),
+                              NULL, NULL)) {
+    jz_utf8_format(text, sizeof(text), "Error %lu", error);
+  }
+  jz_utf8_format(message, size, "%s", text);
+  return NULL;
+}
+
+const void*
+jz_system_load(const char* path, const char* symbol, char* message, size_t size)
+{
+  /* Other libraries come from the same directory or from the system */
+  char full[sizeof(jz_wide_path)];
+  jz_wide_path wide;
+  if (!jz_system_absolute(path, full, sizeof(full))
+      || !jz_system_widen(full, &wide)) {
+    jz_utf8_format(message, size, "The path is too long");
+    return NULL;
+  }
+
+  HMODULE library = LoadLibraryExW(wide.text, NULL,
+                                   LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR
+                                     | LOAD_LIBRARY_SEARCH_SYSTEM32);
+  const void* found =
+    library ? (const void*)GetProcAddress(library, symbol) : NULL;
+  return found ? found : jz_system_load_error(message, size);
+}
+
 #else
 
 int
@@ -305,5 +540,146 @@ jz_system_list(const char* path, jz_system_entry_fn fn, void* user)
   errno = error;
   return !error;
 }
+
+bool
+jz_system_stat(const char* path, uint64_t* size, uint64_t* time)
+{
+  struct stat info;
+  if (stat(path, &info) != 0) {
+    return false;
+  }
+
+#ifdef __APPLE__
+  uint64_t nanoseconds = (uint64_t)info.st_mtimensec;
+#else
+  uint64_t nanoseconds = (uint64_t)info.st_mtim.tv_nsec;
+#endif
+  *size = (uint64_t)info.st_size;
+  *time = (uint64_t)info.st_mtime * 1000000000 + nanoseconds;
+  return true;
+}
+
+bool
+jz_system_rename(const char* from, const char* to)
+{
+  return rename(from, to) == 0;
+}
+
+bool
+jz_system_absolute(const char* path, char* buffer, size_t size)
+{
+  char* full = realpath(path, NULL);
+  bool ok = full && strlen(full) < size;
+  if (ok) {
+    strcpy(buffer, full);
+  }
+  free(full);
+  return ok;
+}
+
+intptr_t
+jz_system_lock(const char* path)
+{
+  int file = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0666);
+  struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+  while (file >= 0 && fcntl(file, F_SETLKW, &lock) != 0) {
+    if (errno != EINTR) {
+      int error = errno;
+      close(file);
+      errno = error;
+      return -1;
+    }
+  }
+
+  return file;
+}
+
+void
+jz_system_unlock(intptr_t lock)
+{
+  close((int)lock);
+}
+
+#ifdef __EMSCRIPTEN__
+
+int
+jz_system_run(const char* const* args, const char* output)
+{
+  (void)args;
+  (void)output;
+  errno = ENOENT;
+  return -1;
+}
+
+const void*
+jz_system_load(const char* path, const char* symbol, char* message, size_t size)
+{
+  (void)path;
+  (void)symbol;
+  jz_utf8_format(message, size, "A browser can't load libraries");
+  return NULL;
+}
+
+#else
+
+int
+jz_system_run(const char* const* args, const char* output)
+{
+  extern char** environ;
+  posix_spawn_file_actions_t actions;
+  int error = posix_spawn_file_actions_init(&actions);
+  if (error) {
+    errno = error;
+    return -1;
+  }
+
+  pid_t process;
+  error = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null",
+                                           O_RDONLY, 0);
+  if (!error) {
+    error = posix_spawn_file_actions_addopen(
+      &actions, STDOUT_FILENO, output, O_CREAT | O_WRONLY | O_TRUNC, 0666);
+  }
+  if (!error) {
+    error = posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO,
+                                             STDERR_FILENO);
+  }
+  if (!error) {
+    error = posix_spawnp(&process, args[0], &actions, NULL, (char* const*)args,
+                         environ);
+  }
+  posix_spawn_file_actions_destroy(&actions);
+  if (error) {
+    errno = error;
+    return -1;
+  }
+
+  int status;
+  while (waitpid(process, &status, 0) < 0) {
+    if (errno != EINTR) {
+      return -1;
+    }
+  }
+  /* Some systems only notice in the new process that there is no program */
+  if (WIFEXITED(status) && WEXITSTATUS(status) == 127) {
+    errno = ENOENT;
+    return -1;
+  }
+  return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+}
+
+const void*
+jz_system_load(const char* path, const char* symbol, char* message, size_t size)
+{
+  void* library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+  const void* found = library ? dlsym(library, symbol) : NULL;
+  if (!found) {
+    const char* error = dlerror();
+    jz_utf8_format(message, size, "%s", error ? error : "Unknown error");
+  }
+  return found;
+}
+
+#endif
 
 #endif

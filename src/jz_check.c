@@ -776,6 +776,19 @@ jz_check_unknown(jz_checker* checker, const char* what, jz_path path)
     return;
   }
 
+  /* The file with this name can have another package, or none */
+  const jz_import* own = checker->module->imports;
+  while (own && own->module->name.id != name->ident.id) {
+    own = own->next;
+  }
+  if (own && own->module->package->name.id != name->ident.id
+      && own->name.id == own->module->package->name.id) {
+    jz_check_error(checker, name,
+                   "Unknown %s `%.*s`, %s doesn't have `package %.*s;`", what,
+                   jz_ident_args(name), own->module->file, jz_ident_args(name));
+    return;
+  }
+
   /* Its names are only known when some file imports it */
   jz_name package = {0};
   if (jz_module_is_library(name->ident.id)) {

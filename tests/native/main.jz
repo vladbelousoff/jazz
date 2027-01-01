@@ -1,0 +1,15 @@
+import hello;
+import fast;
+
+print(hello.add(20, 1)); // => 21
+print(hello.double(21)); // => 42
+print(fast.each([1, 2, 3], (n: int) => n * n)); // => [1,4,9]
+print(hello.half(4)); // => 2
+
+let counter = fast.newCounter();
+print([counter.next(), counter.next()]); // => [1,2]
+print(counter); // => <fast.Counter>
+print(fast.swap(Point { x: 1, y: 2 })); // => {"x":2,"y":1}
+print(fast.typeName([1.5])); // => [float]
+
+hello.half(3); // runtime error in `<main>`: 3 is odd

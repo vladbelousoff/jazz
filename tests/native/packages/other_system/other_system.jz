@@ -1,0 +1,3 @@
+package other_system;
+
+export external one() -> int;

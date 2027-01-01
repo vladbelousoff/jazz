@@ -1,0 +1,3 @@
+package near;
+
+export where() -> string { return "next to the script"; }

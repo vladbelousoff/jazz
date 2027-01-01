@@ -13,9 +13,10 @@ struct jz_script
   jz_vm* vm; /* NULL when the machine is gone */
   jz_script* next;
   jz_program program;
+  struct jz_external* externals; /* From the libraries of its packages */
 };
 
-/* Adds a loaded script to its machine, unless the host lacks a function */
+/* Adds a loaded script to its machine, unless a function is missing */
 bool
 jz_script_bind(jz_script* script);
 
@@ -45,5 +46,22 @@ jz_callback_call(jz_callback* callback, jz_value* out);
 jz_loader
 jz_vm_loader(const jz_vm* vm);
 
+/* NULL when no packages were added */
+const jz_directory*
+jz_vm_packages(const jz_vm* vm);
+
 jz_reporter*
 jz_vm_reporter(jz_vm* vm);
+
+/* What a library calls while its package starts. Otherwise these do nothing */
+
+bool
+jz_vm_register_package(jz_vm* vm,
+                       const char* name,
+                       const char* type,
+                       jz_external_fn fn,
+                       void* user,
+                       void (*release)(void* user));
+
+void
+jz_vm_package_error(jz_vm* vm, const char* message);

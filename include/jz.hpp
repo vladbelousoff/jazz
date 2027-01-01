@@ -1849,6 +1849,26 @@ public:
   }
 
   /*
+   * Lets scripts import the packages in this directory, when the loader doesn't
+   * have such a file. The directory added first wins.
+   */
+  bool
+  add_packages(const std::string& directory)
+  {
+    return raw_ && jz_vm_add_packages(get(), directory.c_str());
+  }
+
+  /*
+   * Runs CMake for packages with source code but without a library for this
+   * system. Needs the directory with JazzConfig.cmake.
+   */
+  bool
+  build_packages(const std::string& cmake)
+  {
+    return raw_ && jz_vm_build_packages(get(), cmake.c_str());
+  }
+
+  /*
    * The reporter gets every problem that would go to stderr otherwise. It can't
    * use the machine, and the texts are only valid until it returns.
    */

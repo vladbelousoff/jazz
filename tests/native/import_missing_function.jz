@@ -1,0 +1,2 @@
+import missing_function;
+// fails: Error at packages/missing_function/missing_function.jz:4:17: `missing_function.two` is missing in packages/missing_function/library.so

@@ -1,0 +1,6 @@
+// With `--packages option`, which comes even before files of the script
+import helper;
+import near;
+
+print(helper.help()); // => the option
+print(near.where()); // => next to the script

@@ -2,6 +2,7 @@
 
 #include "jz_library.h"
 #include "jz_memory.h"
+#include "jz_native.h"
 #include "jz_utf8.h"
 #include "jz_util.h"
 #include "jz_value.h"
@@ -40,6 +41,14 @@ typedef struct jz_external
   size_t use_count; /* By functions of loaded scripts */
   struct jz_external* next;
 } jz_external;
+
+/* The library of a package that registers its functions */
+typedef struct
+{
+  const jz_manifest* manifest;
+  jz_script* script;
+  char error[512];
+} jz_package_start;
 
 typedef struct
 {
@@ -85,6 +94,9 @@ struct jz_vm
 
   jz_loader loader;
   void (*release_loader)(void* user);
+  jz_directory* packages;
+  char* cmake;                /* NULL if it can't build packages */
+  jz_package_start* starting; /* NULL unless a package starts */
   jz_reporter reporter;
   jz_guard guard;
   uint32_t steps; /* Until the guard is asked, and 0 is the most */
@@ -147,9 +159,9 @@ jz_vm_new(void)
 }
 
 static void
-jz_external_free(jz_vm* vm, jz_external* external)
+jz_external_free(jz_external** list, jz_external* external)
 {
-  jz_external** link = &vm->externals;
+  jz_external** link = list;
   while (*link != external) {
     link = &(*link)->next;
   }
@@ -163,6 +175,14 @@ jz_external_free(jz_vm* vm, jz_external* external)
   jz_free(external);
 }
 
+static void
+jz_script_free_externals(jz_script* script)
+{
+  while (script->externals) {
+    jz_external_free(&script->externals, script->externals);
+  }
+}
+
 void
 jz_vm_free(jz_vm* vm)
 {
@@ -172,13 +192,20 @@ jz_vm_free(jz_vm* vm)
 
   for (jz_script* script = vm->scripts; script; script = script->next) {
     script->vm = NULL;
+    jz_script_free_externals(script);
   }
   while (vm->externals) {
-    jz_external_free(vm, vm->externals);
+    jz_external_free(&vm->externals, vm->externals);
   }
   if (vm->release_loader) {
     vm->release_loader(vm->loader.user);
   }
+  while (vm->packages) {
+    jz_directory* next = vm->packages->next;
+    jz_free(vm->packages);
+    vm->packages = next;
+  }
+  jz_free(vm->cmake);
   if (vm->reporter.release) {
     vm->reporter.release(vm->reporter.user);
   }
@@ -194,9 +221,8 @@ jz_vm_free(jz_vm* vm)
 }
 
 static jz_external*
-jz_vm_find_external(const jz_vm* vm, const char* name)
+jz_find_external(jz_external* external, const char* name)
 {
-  jz_external* external = vm->externals;
   while (external && !(external->name && strcmp(external->name, name) == 0)) {
     external = external->next;
   }
@@ -215,13 +241,9 @@ jz_vm_copy_text(const char* text)
   return copy;
 }
 
-bool
-jz_vm_register(jz_vm* vm,
-               const char* name,
-               const char* type,
-               jz_external_fn fn,
-               void* user,
-               void (*release)(void* user))
+/* Returns NULL when out of memory */
+static jz_external*
+jz_external_add(jz_external** list, const char* name, const char* type)
 {
   jz_external* external = jz_malloc(sizeof(*external));
   char* name_copy = jz_vm_copy_text(name);
@@ -230,27 +252,102 @@ jz_vm_register(jz_vm* vm,
     jz_free(external);
     jz_free(name_copy);
     jz_free(type_copy);
-    return false;
-  }
-
-  /* Scripts that are loaded still point to the old one */
-  jz_external* old = jz_vm_find_external(vm, name);
-  if (old && old->use_count > 0) {
-    jz_free(old->name);
-    old->name = NULL;
-  } else if (old) {
-    jz_external_free(vm, old);
+    return NULL;
   }
 
   *external = (jz_external){
     .name = name_copy,
     .type = type_copy,
-    .fn = fn,
-    .user = user,
-    .release = release,
-    .next = vm->externals,
+    .next = *list,
   };
-  vm->externals = external;
+  *list = external;
+  return external;
+}
+
+bool
+jz_vm_register(jz_vm* vm,
+               const char* name,
+               const char* type,
+               jz_external_fn fn,
+               void* user,
+               void (*release)(void* user))
+{
+  jz_external* old = jz_find_external(vm->externals, name);
+  jz_external* external = jz_external_add(&vm->externals, name, type);
+  if (!external) {
+    return false;
+  }
+
+  external->fn = fn;
+  external->user = user;
+  external->release = release;
+
+  /* Scripts that are loaded still point to the old one */
+  if (old && old->use_count > 0) {
+    jz_free(old->name);
+    old->name = NULL;
+  } else if (old) {
+    jz_external_free(&vm->externals, old);
+  }
+  return true;
+}
+
+void
+jz_vm_package_error(jz_vm* vm, const char* message)
+{
+  if (vm->starting) {
+    jz_utf8_format(vm->starting->error, sizeof(vm->starting->error), "%s",
+                   message);
+  }
+}
+
+/* Whether the name is like `hello.add` in the package `hello` */
+static bool
+jz_manifest_owns(const jz_manifest* manifest, const char* name)
+{
+  size_t length = strlen(manifest->name.text);
+  return strncmp(name, manifest->name.text, length) == 0 && name[length] == '.';
+}
+
+bool
+jz_vm_register_package(jz_vm* vm,
+                       const char* name,
+                       const char* type,
+                       jz_external_fn fn,
+                       void* user,
+                       void (*release)(void* user))
+{
+  jz_package_start* start = vm->starting;
+  if (!start) {
+    return false;
+  }
+
+  char message[256];
+  const char* package = start->manifest->name.text;
+  if (!jz_manifest_owns(start->manifest, name)) {
+    const char* dot = strrchr(name, '.');
+    jz_utf8_format(message, sizeof(message),
+                   "It can't register `%s`, only names like `%s.%s`", name,
+                   package, dot ? dot + 1 : name);
+    jz_vm_package_error(vm, message);
+    return false;
+  }
+  if (jz_find_external(start->script->externals, name)) {
+    jz_utf8_format(message, sizeof(message), "It registers `%s` twice", name);
+    jz_vm_package_error(vm, message);
+    return false;
+  }
+
+  jz_external* external =
+    jz_external_add(&start->script->externals, name, type);
+  if (!external) {
+    jz_vm_package_error(vm, "Out of memory");
+    return false;
+  }
+
+  external->fn = fn;
+  external->user = user;
+  external->release = release;
   return true;
 }
 
@@ -354,6 +451,50 @@ jz_loader
 jz_vm_loader(const jz_vm* vm)
 {
   return vm->loader;
+}
+
+bool
+jz_vm_add_packages(jz_vm* vm, const char* directory)
+{
+  /* Also for a slash and the zero */
+  size_t length = strlen(directory);
+  jz_directory* added = jz_malloc(sizeof(*added) + length + 2);
+  if (!added) {
+    return false;
+  }
+
+  memcpy(added->path, directory, length);
+  if (length > 0 && *jz_path_basename(directory)) {
+    added->path[length++] = '/';
+  }
+  added->path[length] = 0;
+  added->next = NULL;
+
+  jz_directory** last = &vm->packages;
+  while (*last) {
+    last = &(*last)->next;
+  }
+  *last = added;
+  return true;
+}
+
+bool
+jz_vm_build_packages(jz_vm* vm, const char* cmake)
+{
+  char* copy = jz_vm_copy_text(cmake);
+  if (!copy) {
+    return false;
+  }
+
+  jz_free(vm->cmake);
+  vm->cmake = copy;
+  return true;
+}
+
+const jz_directory*
+jz_vm_packages(const jz_vm* vm)
+{
+  return vm->packages;
 }
 
 void
@@ -1680,7 +1821,7 @@ jz_script_unbind(jz_script* script)
   for (size_t i = 0; i < script->program.function_count; ++i) {
     jz_external* external = script->program.functions[i].host;
     if (external && --external->use_count == 0 && !external->name) {
-      jz_external_free(vm, external);
+      jz_external_free(&vm->externals, external);
     }
   }
 }
@@ -1694,6 +1835,7 @@ jz_script_release(jz_script* script)
 
   if (script->vm) {
     jz_script_unbind(script);
+    jz_script_free_externals(script);
   }
   jz_program_free(&script->program);
   jz_free(script);
@@ -1705,6 +1847,7 @@ static bool
 jz_script_check_type(const jz_script* script,
                      const jz_function* function,
                      const char* host,
+                     const char* origin,
                      bool from_host)
 {
   if (!host || jz_type_fits_host(function->type, host, from_host)) {
@@ -1712,36 +1855,140 @@ jz_script_check_type(const jz_script* script,
   }
 
   char declared[256];
-  jz_report_mistake(script->vm ? &script->vm->reporter : NULL, function->file,
-                    function->line, function->column,
-                    "`%s` is %s in the script, but %s in the host",
+  jz_report_mistake(script->vm ? &script->vm->reporter : NULL,
+                    function->file,
+                    function->line,
+                    function->column,
+                    "`%s` is %s in the script, but %s in %s",
                     function->name,
                     jz_type_format(function->type, declared, sizeof(declared)),
-                    host);
+                    host,
+                    origin);
   return false;
+}
+
+/* The installed package that a function belongs to, or NULL */
+static jz_manifest*
+jz_script_package(const jz_script* script, const char* name)
+{
+  jz_manifest* manifest = script->program.manifests;
+  while (manifest && !jz_manifest_owns(manifest, name)) {
+    manifest = manifest->next;
+  }
+
+  return manifest;
+}
+
+/* Lets the library of a package register its functions, after its dependencies */
+static bool
+jz_script_init_package(jz_script* script, jz_manifest* manifest)
+{
+  if (!manifest->is_needed) {
+    return true;
+  }
+
+  manifest->is_needed = false;
+  const jz_dependency* dependency = manifest->dependencies;
+  for (; dependency; dependency = dependency->next) {
+    jz_manifest* other = script->program.manifests;
+    while (other && other->name.id != dependency->name.id) {
+      other = other->next;
+    }
+    if (other && !jz_script_init_package(script, other)) {
+      return false;
+    }
+  }
+
+  jz_vm* vm = script->vm;
+  const jz_package_export* library;
+  if (!jz_native_load(manifest, vm->cmake, &script->program.arena,
+                      &vm->reporter, &library)) {
+    return false;
+  }
+  if (!library) {
+    return true;
+  }
+
+  jz_package_start start = {.manifest = manifest, .script = script};
+  vm->starting = &start;
+  bool ok = library->init(vm);
+  vm->starting = NULL;
+  if (!ok) {
+    jz_report_mistake(&vm->reporter, NULL, 0, 0,
+                      "The package `%s` can't start%s%s", manifest->name.text,
+                      *start.error ? ": " : "", start.error);
+  }
+  return ok;
+}
+
+/* The functions of the host come first, and maybe no library is needed then */
+static bool
+jz_script_init_packages(jz_script* script)
+{
+  const jz_program* program = &script->program;
+  for (size_t i = 0; i < program->function_count; ++i) {
+    const jz_function* function = &program->functions[i];
+    if (function->external
+        && !jz_find_external(script->vm->externals, function->host_name)) {
+      jz_manifest* manifest = jz_script_package(script, function->host_name);
+      if (manifest) {
+        manifest->is_needed = true;
+      }
+    }
+  }
+
+  jz_manifest* manifest = program->manifests;
+  for (; manifest; manifest = manifest->next) {
+    if (!jz_script_init_package(script, manifest)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool
+jz_script_bind_function(jz_script* script, jz_function* function)
+{
+  const char* name = function->host_name;
+  const char* origin = "the host";
+  function->host = jz_find_external(script->vm->externals, name);
+  if (!function->host) {
+    const jz_manifest* manifest = jz_script_package(script, name);
+    if (manifest && manifest->file) {
+      origin = manifest->file;
+    }
+    function->host = jz_find_external(script->externals, name);
+  }
+
+  if (!function->host) {
+    bool is_host = strcmp(origin, "the host") == 0;
+    jz_report_mistake(&script->vm->reporter, function->file, function->line,
+                      function->column,
+                      is_host ? "The host has no function `%s`"
+                              : "`%s` is missing in %s",
+                      name, origin);
+    return false;
+  }
+
+  return jz_script_check_type(script, function, function->host->type, origin,
+                              true);
 }
 
 bool
 jz_script_bind(jz_script* script)
 {
+  if (!jz_script_init_packages(script)) {
+    return false;
+  }
+
   const jz_program* program = &script->program;
   bool ok = true;
   for (size_t i = 0; i < program->function_count; ++i) {
     jz_function* function = &program->functions[i];
     function->script = script;
-    if (!function->external) {
-      continue;
+    if (function->external) {
+      ok &= jz_script_bind_function(script, function);
     }
-
-    function->host = jz_vm_find_external(script->vm, function->host_name);
-    if (!function->host) {
-      jz_report_mistake(&script->vm->reporter, function->file, function->line,
-                        function->column, "The host has no function `%s`",
-                        function->host_name);
-      ok = false;
-      continue;
-    }
-    ok &= jz_script_check_type(script, function, function->host->type, true);
   }
   if (!ok) {
     return false;
@@ -1766,7 +2013,7 @@ jz_script_find(const jz_script* script,
   for (size_t i = 0; script && i < script->program.function_count; ++i) {
     const jz_function* function = &script->program.functions[i];
     if (function->can_find && strcmp(function->name, name) == 0) {
-      if (!jz_script_check_type(script, function, type, false)) {
+      if (!jz_script_check_type(script, function, type, "the host", false)) {
         return false;
       }
       *out = jz_value_from_pointer(JZ_TAG_FUNCTION, function);

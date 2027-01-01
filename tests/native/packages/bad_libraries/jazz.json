@@ -1,0 +1,7 @@
+{
+  "name": "bad_libraries",
+  "version": "1.0.0",
+  "libraries": {
+    "linux-x64": 1
+  }
+}

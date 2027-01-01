@@ -1,0 +1,12 @@
+{
+  "name": "missing_function",
+  "version": "1.0.0",
+  "libraries": {
+    "linux-x64": "library.so",
+    "linux-arm64": "library.so",
+    "macos-x64": "library.so",
+    "macos-arm64": "library.so",
+    "windows-x64": "library.so",
+    "windows-arm64": "library.so"
+  }
+}

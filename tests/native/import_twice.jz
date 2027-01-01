@@ -1,0 +1,2 @@
+import twice;
+// fails: Error: The package `twice` can't start: It registers `twice.one` twice

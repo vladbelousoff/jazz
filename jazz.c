@@ -105,11 +105,12 @@ jazz_find_directory(const char* arg, char* buffer, size_t size)
   return snprintf(buffer, size, "./") > 0;
 }
 
-/* Where imports come from. Both are empty or end with a slash */
+/* Where imports come from. The first two are empty or end with a slash */
 typedef struct
 {
   char jazz[JAZZ_PATH_MAX];
   char script[JAZZ_PATH_MAX];
+  const char* packages; /* From the command line, or NULL */
 } jazz_directories;
 
 static bool
@@ -125,7 +126,30 @@ jazz_read_from(jz_source* source,
       && jz_source_read(source, file);
 }
 
-/* The library comes first, so that no script can replace it */
+/* Whether the directory from the command line has the package of this file */
+static bool
+jazz_is_installed(const jazz_directories* directories, const char* path)
+{
+  if (!directories->packages) {
+    return false;
+  }
+
+  char manifest[2 * JAZZ_PATH_MAX];
+  int length = snprintf(manifest, sizeof(manifest), "%s/%.*s/jazz.json",
+                        directories->packages, (int)strcspn(path, "/."), path);
+  FILE* file = length > 0 && (size_t)length < sizeof(manifest)
+               ? jz_system_open(manifest, "rb")
+               : NULL;
+  if (file) {
+    fclose(file);
+  }
+  return file != NULL;
+}
+
+/*
+ * The library comes first, so that no script can replace it. What isn't here can
+ * still be a package.
+ */
 static bool
 jazz_load(jz_source* source, const char* path, void* user)
 {
@@ -135,7 +159,30 @@ jazz_load(jz_source* source, const char* path, void* user)
 
   const jazz_directories* directories = user;
   return jazz_read_from(source, directories->jazz, "lib/", path)
-      || jazz_read_from(source, directories->script, "", path);
+      || (!jazz_is_installed(directories, path)
+          && jazz_read_from(source, directories->script, "", path));
+}
+
+static bool
+jazz_add_packages(jz_vm* vm, const jazz_directories* directories)
+{
+  if (directories->packages
+      && !jz_vm_add_packages(vm, directories->packages)) {
+    return false;
+  }
+
+  const char* const parents[] = {directories->script, directories->jazz};
+  for (size_t i = 0; i < jz_countof(parents); ++i) {
+    char directory[JAZZ_PATH_MAX + sizeof("packages")];
+    snprintf(directory, sizeof(directory), "%spackages", parents[i]);
+    if (!jz_vm_add_packages(vm, directory)) {
+      return false;
+    }
+  }
+
+  char cmake[JAZZ_PATH_MAX + sizeof("cmake")];
+  snprintf(cmake, sizeof(cmake), "%scmake", directories->jazz);
+  return jz_vm_build_packages(vm, cmake);
 }
 
 /* What follows the script on the command line */
@@ -180,7 +227,8 @@ jazz_run(const char* input,
 
   jz_vm_set_loader(vm, jazz_load, directories, NULL);
   bool ok = jz_vm_register(vm, "process.args", "() -> [string]", jazz_get_args,
-                           args, NULL);
+                           args, NULL)
+         && jazz_add_packages(vm, directories);
 #ifdef __EMSCRIPTEN__
   ok = ok && jazz_register_host(vm);
 #endif
@@ -235,6 +283,7 @@ jazz_main(int argc, char* argv[])
   bool prints_bytecode = false;
   bool prints_ast = false;
   const char* path = NULL;
+  const char* packages = NULL;
   bool valid = true;
   jazz_args args = {0};
 
@@ -244,6 +293,8 @@ jazz_main(int argc, char* argv[])
       prints_ast = true;
     } else if (strcmp(argv[i], "--bytecode") == 0) {
       prints_bytecode = true;
+    } else if (strcmp(argv[i], "--packages") == 0 && i + 1 < argc) {
+      packages = argv[++i];
     } else if (argv[i][0] == '-') {
       valid = false;
     } else {
@@ -253,12 +304,14 @@ jazz_main(int argc, char* argv[])
   }
 
   if (!valid || !path) {
-    fprintf(stderr, "Usage: %s [--ast | --bytecode] <file> [<argument>...]\n",
+    fprintf(stderr,
+            "Usage: %s [--ast | --bytecode] [--packages <directory>] <file> "
+            "[<argument>...]\n",
             jz_path_basename(argv[0]));
     return false;
   }
 
-  jazz_directories directories;
+  jazz_directories directories = {.packages = packages};
   if (!jazz_find_directory(argv[0], directories.jazz,
                            sizeof(directories.jazz))) {
     fprintf(stderr, "The path of %s is too long\n", argv[0]);

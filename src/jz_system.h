@@ -1,6 +1,8 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 /*
@@ -36,3 +38,40 @@ typedef bool (*jz_system_entry_fn)(const char* name,
 /* In no particular order. Links count as what they point to */
 bool
 jz_system_list(const char* path, jz_system_entry_fn fn, void* user);
+
+/* The time of the last change only makes sense next to another one */
+bool
+jz_system_stat(const char* path, uint64_t* size, uint64_t* time);
+
+/* Replaces an existing file */
+bool
+jz_system_rename(const char* from, const char* to);
+
+/* The same path from the root on. Returns false if the buffer is too small */
+bool
+jz_system_absolute(const char* path, char* buffer, size_t size);
+
+/*
+ * Waits until no other process has the lock on this file, which stays there.
+ * Returns -1 after an error.
+ */
+intptr_t
+jz_system_lock(const char* path);
+
+void
+jz_system_unlock(intptr_t lock);
+
+/*
+ * Runs a program without a shell, and waits for it. The arguments start with
+ * its name and end with NULL, and what it prints goes to the file. Returns its
+ * exit code, or -1 after an error, which is ENOENT if there is no such program.
+ */
+int
+jz_system_run(const char* const* args, const char* output);
+
+/*
+ * Loads a dynamic library, which stays loaded until the process ends, and finds
+ * a variable in it. Otherwise the message says what is wrong.
+ */
+const void*
+jz_system_load(const char* path, const char* symbol, char* message, size_t size);

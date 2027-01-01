@@ -1,0 +1,3 @@
+package url;
+// error 9: The package `url` belongs to packages/url
+import hello;

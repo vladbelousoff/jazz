@@ -1,0 +1,8 @@
+package hello;
+
+import fast;
+
+export external add(a: int, b: int) -> int;
+export external half(n: int) -> int;
+
+export double(n: int) -> int { return fast.twice(n); }

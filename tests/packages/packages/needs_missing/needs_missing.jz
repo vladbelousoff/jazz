@@ -1,0 +1,3 @@
+package needs_missing;
+
+import missing;

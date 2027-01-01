@@ -1,0 +1,26 @@
+import no_manifest;
+// fails: Error: The package in packages/no_manifest has no jazz.json
+import bad_json;
+// fails: Error at packages/bad_json/jazz.json:3:22: This isn't valid JSON: unexpected character, expected a string key
+import no_object;
+// fails: Error: packages/no_object/jazz.json must be a JSON object
+import no_name;
+// fails: Error: packages/no_name/jazz.json needs a `name`
+import other_name;
+// fails: Error: The package in packages/other_name is called `Other_name` in its jazz.json
+import no_version;
+// fails: Error: packages/no_version/jazz.json needs a version like "1.2.0" for `version`
+import bad_version;
+// fails: Error: packages/bad_version/jazz.json needs a version like "1.2.0" for `version`
+import bad_list;
+// fails: Error: `dependencies` in packages/bad_list/jazz.json must be an object like {"url": "1.2.0"}
+import bad_needs;
+// fails: Error: packages/bad_needs/jazz.json needs a version like "1.2.0" for `url`
+import no_package;
+// fails: Error at packages/no_package/no_package.jz:1:1: Every file of the package `no_package` needs `package no_package;`
+import no_file;
+// error 8: Can't read the module `no_file` from packages/no_file/no_file.jz
+import hello.nothing;
+// error 8: Can't read the module `hello.nothing` from packages/hello/nothing.jz
+import nobody;
+// error 8: Can't read the module `nobody` from nobody.jz

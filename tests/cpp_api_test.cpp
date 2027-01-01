@@ -1485,6 +1485,69 @@ TEST_CASE_FIXTURE(reporting_machine, "mistakes in scripts are reported")
   CHECK(problems[0].message == "The value of `a` must be int, not string");
 }
 
+TEST_CASE_FIXTURE(reporting_machine, "scripts can import packages")
+{
+  const char* text = "import helper; print(helper.help());";
+  CHECK_FALSE(vm.load("game.jz", text));
+  CHECK(reported()
+        == "Error at game.jz:1:8: Can't read the module `helper` from helper.jz\n");
+
+  /* The first directory wins, and one that doesn't exist is fine */
+  std::string seen;
+  vm.bind("see", [&](std::string name) { seen += name + "\n"; });
+  text = "external see(name: string); import helper; see(helper.help());";
+  CHECK(vm.add_packages("../tests/packages/nothing"));
+  CHECK(vm.add_packages("../tests/packages/option/"));
+  CHECK(vm.add_packages("../tests/packages/packages"));
+  CHECK(vm.load("game.jz", text).run());
+  CHECK(vm.load("game.jz", "external see(name: string); import hello; see(greet(\"Ada\"));").run());
+  CHECK(seen == "the option\nHello Ada\n");
+
+  /* The files of the program come first, but not for a package */
+  seen.clear();
+  vm.set_loader([](std::string_view path) -> std::optional<std::string> {
+    if (path == "helper.jz") {
+      return "package mine; export help() -> string { return \"the program\"; }"s;
+    }
+    if (path == "engine.jz") {
+      return "package engine; export version() -> int { return 7; }"s;
+    }
+    return std::nullopt;
+  });
+  CHECK(vm.load("game.jz", "external see(name: string); import helper; import url; see(help());").run());
+  CHECK(vm.load("game.jz", "external see(name: string); import tool; see(tool.version().toString());").run());
+  CHECK(seen == "the program\n7\n");
+
+  /* And nobody can replace the library */
+  CHECK_FALSE(vm.load("game.jz", "import fs;"));
+  CHECK(reported() == "Error at game.jz:1:8: Can't read the module `fs` from fs.jz\n");
+}
+
+TEST_CASE_FIXTURE(reporting_machine, "a program decides about the libraries of packages")
+{
+  vm.add_packages("../tests/native/packages");
+  const char* text = "import hello; external see(n: int); see(hello.add(1, 2)); see(hello.double(3));";
+  int32_t seen = 0;
+  vm.bind("see", [&](int32_t n) { seen = seen * 100 + n; });
+  CHECK_FALSE(vm.load("game.jz", text));
+  CHECK(problems.size() == 1);
+  CHECK(problems[0].message.starts_with("The package `fast` has no library for "));
+  CHECK(problems[0].message.ends_with(", and this program can't build it"));
+
+  /* It isn't needed when the program has all functions itself */
+  vm.bind("hello.add", [](int32_t a, int32_t b) { return 10 * (a + b); });
+  vm.bind("hello.half", [](int32_t n) { return n / 2; });
+  vm.bind("fast.twice", [](int32_t n) { return 20 * n; });
+  vm.bind("fast.each", [](jz::value items, jz::value) { return items; });
+  for (const char* name : {"fast.newCounter", "fast.Counter.next", "fast.swap", "fast.typeName"}) {
+    CHECK(jz_vm_register(vm.get(), name, nullptr, [](auto...) { return false; }, nullptr, nullptr));
+  }
+  problems.clear();
+  CHECK(vm.load("game.jz", text).run());
+  CHECK(problems.empty());
+  CHECK(seen == 3060);
+}
+
 TEST_CASE_FIXTURE(reporting_machine, "what fails while a script runs is reported")
 {
   CHECK_FALSE(run(vm, "let zero = 0;\nprint(1 / zero);"));

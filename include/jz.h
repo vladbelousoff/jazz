@@ -134,6 +134,22 @@ jz_vm_set_loader(jz_vm* vm,
                  void* user,
                  void (*release)(void* user));
 
+/*
+ * Lets scripts import the packages in this directory, when the loader doesn't
+ * have such a file. The directory added first wins, and it doesn't have to
+ * exist. Returns false when out of memory.
+ */
+bool
+jz_vm_add_packages(jz_vm* vm, const char* directory);
+
+/*
+ * Runs CMake for packages with source code but without a library for this
+ * system. Until this is called, scripts can't use them. Needs the directory with
+ * JazzConfig.cmake, which has to be next to `include`.
+ */
+bool
+jz_vm_build_packages(jz_vm* vm, const char* cmake);
+
 typedef enum
 {
   JZ_REPORT_LOAD, /* The script has a mistake, or needs what the host lacks */

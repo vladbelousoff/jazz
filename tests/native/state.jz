@@ -1,0 +1,5 @@
+import ticket;
+import unused; // Its library is missing, but no function needs it
+
+print([ticket.next(), ticket.next()]); // => [1,2]
+print(unused.one()); // => 1

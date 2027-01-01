@@ -1,0 +1,11 @@
+package hello;
+
+import hello.words;
+import json;
+import url;
+
+export greet(name: string) -> string { return word() + " " + name; }
+
+export link() -> string { return json.encode(url.parse("a")); }
+
+export fail() -> int { return [1][5]; }

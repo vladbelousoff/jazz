@@ -1,0 +1,5 @@
+package tool;
+
+import engine; // Not a package, so it has to come from the program
+
+export version() -> int { return engine.version(); }

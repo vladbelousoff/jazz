@@ -1,0 +1,12 @@
+{
+  "name": "no_file",
+  "version": "1.0.0",
+  "libraries": {
+    "linux-x64": "missing.so",
+    "linux-arm64": "missing.so",
+    "macos-x64": "missing.so",
+    "macos-arm64": "missing.so",
+    "windows-x64": "missing.so",
+    "windows-arm64": "missing.so"
+  }
+}

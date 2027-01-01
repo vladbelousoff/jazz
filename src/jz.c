@@ -43,7 +43,9 @@ jz_load(jz_vm* vm,
   jz_names names = {0};
   jz_hir_program checked = {0};
   bool ok = jz_modules_load(&modules,
+                            &program->manifests,
                             jz_vm_loader(vm),
+                            jz_vm_packages(vm),
                             reporter,
                             &arena,
                             &program->arena,

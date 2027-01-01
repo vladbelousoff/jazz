@@ -1,0 +1,8 @@
+{
+  "name": "hello",
+  "version": "1.0.0",
+  "description": "Ignored by Jazz",
+  "dependencies": {
+    "url": "1.2.0"
+  }
+}

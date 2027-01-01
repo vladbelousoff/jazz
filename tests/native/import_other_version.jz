@@ -1,0 +1,2 @@
+import other_version;
+// fails: Error: Can't load packages/other_version/library.so for the package `other_version`: It was built for another version of Jazz

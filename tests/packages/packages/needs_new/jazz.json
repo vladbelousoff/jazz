@@ -1,0 +1,7 @@
+{
+  "name": "needs_new",
+  "version": "1.0.0",
+  "dependencies": {
+    "url": "1.4.0"
+  }
+}

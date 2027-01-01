@@ -1,0 +1,8 @@
+{
+  "name": "other_system",
+  "version": "1.0.0",
+  "libraries": {
+    "amiga": "hello.library",
+    "commodore": "hello.so"
+  }
+}

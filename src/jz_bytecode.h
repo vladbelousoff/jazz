@@ -206,6 +206,7 @@ jz_decode_sbx(jz_instruction instruction)
 }
 
 struct jz_script;
+struct jz_manifest;
 struct jz_external;
 
 typedef struct jz_function
@@ -248,6 +249,7 @@ typedef struct
   size_t enum_count;
   const char** global_names;
   size_t global_count;
+  struct jz_manifest* manifests; /* Of the installed packages it imports */
 } jz_program;
 
 void

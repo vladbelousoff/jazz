@@ -2,10 +2,15 @@
 set(directory ${OUTPUT}/é_ж_猫)
 file(REMOVE_RECURSE ${directory})
 file(COPY ${JAZZ} ${LIB} DESTINATION ${directory})
-file(WRITE ${directory}/main.jz "import json;\nprint(json.encode([1]));\n")
+file(WRITE ${directory}/packages/one/jazz.json
+  "{\"name\": \"one\", \"version\": \"1.0.0\"}")
+file(WRITE ${directory}/packages/one/one.jz
+  "package one; export one() -> int { return 1; }")
+file(WRITE ${directory}/scripts/main.jz
+  "import json;\nimport one;\nprint(json.encode([one()]));\n")
 
 get_filename_component(name ${JAZZ} NAME)
-execute_process(COMMAND ${directory}/${name} ${directory}/main.jz
+execute_process(COMMAND ${directory}/${name} ${directory}/scripts/main.jz
   OUTPUT_VARIABLE output ERROR_VARIABLE error RESULT_VARIABLE result)
 if(NOT result EQUAL 0 OR NOT output MATCHES "^\\[1\\]\r?\n$")
   message(FATAL_ERROR "jazz failed with ${result}: ${output}${error}")

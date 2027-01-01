@@ -109,9 +109,12 @@ write_lines(const std::string& path, const std::vector<std::string>& lines)
 
 /* Returns the exit code, or -1 when the program crashes */
 static int
-run(const std::string& program, const std::string& script, const std::string& base)
+run(const std::string& program,
+    const std::string& options,
+    const std::string& script,
+    const std::string& base)
 {
-  std::string command = "\"" + program + "\" \"" + script + "\" < \"" + base
+  std::string command = "\"" + program + "\" " + options + " \"" + script + "\" < \"" + base
                       + ".in\" > \"" + base + ".out\" 2> \"" + base + ".err\"";
 #ifdef _WIN32
   /* cmd removes the first and the last quote */
@@ -143,14 +146,16 @@ compare(const char* what,
 int
 main(int argc, char** argv)
 {
-  if (argc != 4) {
-    std::cerr << "Usage: check_script <jazz> <script> <path for the output>\n";
+  if (argc != 4 && argc != 5) {
+    std::cerr << "Usage: check_script <jazz> <script> <path for the output> "
+                 "[<options>]\n";
     return 1;
   }
 
   expectations expected = read_expectations(argv[2]);
   write_lines(std::string(argv[3]) + ".in", expected.input);
-  int exit_code = run(argv[1], argv[2], argv[3]);
+  int exit_code =
+    run(argv[1], argc == 5 ? argv[4] : "", argv[2], argv[3]);
   std::vector<std::string> output = read_lines(std::string(argv[3]) + ".out");
   std::vector<std::string> errors = read_lines(std::string(argv[3]) + ".err");
   std::sort(errors.begin(), errors.end());

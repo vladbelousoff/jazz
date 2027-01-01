@@ -185,6 +185,19 @@ The loader gets every import, including library files like `json.jz`, and the pa
 you load without its text. It also gets the paths for `syntax.parseFile`, and in C,
 `jz_source_is_import(source)` tells them apart. Each file is loaded only once per script.
 
+### Packages
+
+Scripts can also import [packages](native-packages.md), which may bring their own library in C or
+C++. **They can't until you allow it:**
+
+```cpp
+vm.add_packages("packages");     // A directory with packages
+vm.build_packages("jazz/cmake"); // Runs CMake for those with only source code
+```
+
+Your loader and your functions win over packages. See
+[what to know before you do this](native-packages.md#programs-that-embed-jazz).
+
 ## Input and output
 
 Scripts use your program's `stdin` and `stdout` unless you register your own functions:
@@ -596,6 +609,8 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_vm_set_loader(vm, loader, user, release)` | Changes how [files](#imports) are found. `NULL` goes back to the default |
 | `jz_vm_set_reporter(vm, reporter, user, release)` | Changes where [problems](#problems) go. `NULL` goes back to `stderr` |
 | `jz_vm_set_guard(vm, steps, guard, user, release)` | Sets what can [stop a script](#endless-scripts). `NULL` removes it |
+| `jz_vm_add_packages(vm, directory)` | Lets scripts import the [packages](#packages) in a directory |
+| `jz_vm_build_packages(vm, cmake)` | Lets it run CMake for packages with only source code |
 | `jz_source_set(source, text, length)` | Gives the text of a file to Jazz, which copies it |
 | `jz_source_read(source, path)` | Reads the text of a file |
 | `jz_source_is_import(source)` | Tells a loader if the path is for an `import` |

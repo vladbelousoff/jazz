@@ -1,0 +1,13 @@
+import hello;
+import hello.words as other;
+import helper;
+import url;
+
+print(hello.greet("Ada")); // => Hello Ada
+print(greet("Bob")); // => Hello Bob
+print(hello.link()); // => {"text":"a"}
+print(other.word()); // => Hello
+print(url.parse("b")); // => {"text":"b"}
+
+// Files of the script win
+print(help()); // => helper.jz

@@ -41,9 +41,11 @@ add_library(jz STATIC
   src/jz_library.c
   src/jz_liveness.c
   src/jz_log.c
+  src/jz_manifest.c
   src/jz_memory.c
   src/jz_module.c
   src/jz_names.c
+  src/jz_native.c
   src/jz_report.c
   src/jz_syntax.c
   src/jz_system.c
@@ -57,7 +59,7 @@ add_library(jz STATIC
   src/jz_vm.c)
 target_include_directories(jz PUBLIC include)
 find_package(Threads REQUIRED)
-target_link_libraries(jz PRIVATE yyjson Threads::Threads)
+target_link_libraries(jz PRIVATE yyjson Threads::Threads ${CMAKE_DL_LIBS})
 if(UNIX)
   target_link_libraries(jz PRIVATE m)
 endif()
@@ -72,10 +74,13 @@ target_compile_definitions(jz PRIVATE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>)
 add_executable(jazz jazz.c)
 target_link_libraries(jazz PRIVATE jz)
 
-# The program looks for the library next to itself
-add_custom_target(jazz_library COMMAND ${CMAKE_COMMAND} -E copy_directory
-  ${CMAKE_CURRENT_SOURCE_DIR}/lib $<TARGET_FILE_DIR:jazz>/lib)
-add_dependencies(jazz jazz_library)
+# The program looks for these next to itself. The last two are for packages that
+# it has to build
+foreach(directory lib include cmake)
+  add_custom_target(jazz_${directory} COMMAND ${CMAKE_COMMAND} -E copy_directory
+    ${CMAKE_CURRENT_SOURCE_DIR}/${directory} $<TARGET_FILE_DIR:jazz>/${directory})
+  add_dependencies(jazz jazz_${directory})
+endforeach()
 
 if(PROJECT_IS_TOP_LEVEL)
   if(EMSCRIPTEN)

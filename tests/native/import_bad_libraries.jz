@@ -1,0 +1,2 @@
+import bad_libraries;
+// fails: Error: `libraries` in packages/bad_libraries/jazz.json must be an object like {"linux-x64": "linux-x64/hello.so"}

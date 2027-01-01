@@ -16,6 +16,8 @@ typedef struct
   jz_module* loading;
   jz_package* packages;
   jz_loader source_loader;
+  const jz_directory* directories;
+  jz_manifest** manifests;
   const char* directory;
   jz_reporter* reporter;
   jz_arena* arena;
@@ -121,9 +123,10 @@ jz_module_join(jz_arena* arena,
 }
 
 static jz_module*
-jz_module_find(jz_module* module, jz_id name)
+jz_module_find(jz_module* module, jz_id name, const jz_manifest* manifest)
 {
-  while (module && module->name.id != name) {
+  while (module
+         && (module->name.id != name || module->manifest != manifest)) {
     module = module->next;
   }
 
@@ -199,6 +202,26 @@ jz_module_add_names(jz_module_loader* loader, const jz_module* module)
   return true;
 }
 
+/* Nobody else can use the name of an installed package */
+static bool
+jz_module_check_package(jz_module_loader* loader,
+                        const jz_module* module,
+                        const jz_package* package,
+                        const jz_token* token)
+{
+  if (package->manifest == module->manifest) {
+    return true;
+  }
+
+  const jz_manifest* manifest =
+    module->manifest ? module->manifest : package->manifest;
+  token = module->manifest ? package->token : token;
+  jz_report_mistake(loader->reporter, token->file, token->line, token->column,
+                    "The package `%s` belongs to %s", manifest->name.text,
+                    manifest->directory);
+  return false;
+}
+
 /* Returns NULL after an error */
 static const jz_package*
 jz_module_package(jz_module_loader* loader, const jz_module* module)
@@ -239,14 +262,28 @@ jz_module_package(jz_module_loader* loader, const jz_module* module)
     return NULL;
   }
 
+  if (module->manifest && name.id != module->manifest->name.id) {
+    const jz_token* start = token ? token : module->tokens.items;
+    jz_report_mistake(loader->reporter, start->file, start->line, start->column,
+                      "Every file of the package `%s` needs `package %s;`",
+                      module->manifest->name.text, module->manifest->name.text);
+    return NULL;
+  }
+
   const jz_package* found = loader->packages;
   for (; found; found = found->next) {
     if (found->name.id == name.id) {
-      return found;
+      return jz_module_check_package(loader, module, found, token) ? found
+                                                                   : NULL;
     }
   }
 
-  *package = (jz_package){.name = name, .next = loader->packages};
+  *package = (jz_package){
+    .name = name,
+    .token = token,
+    .manifest = module->manifest,
+    .next = loader->packages,
+  };
   loader->packages = package;
   return package;
 }
@@ -275,42 +312,210 @@ jz_module_read(const jz_module_loader* loader, const char* file)
 static jz_module*
 jz_module_load(jz_module_loader* loader,
                jz_name name,
+               const jz_manifest* manifest,
                const char* file,
                const char* input);
 
-static jz_module*
-jz_module_import(jz_module_loader* loader, const jz_ast_node* node)
+/* Returns false after an error. It is NULL when there is no such package */
+static bool
+jz_module_find_installed(jz_module_loader* loader,
+                         const jz_token* token,
+                         const jz_manifest** out)
 {
-  const jz_ast_node* path = node->children.first->next;
-  const jz_token* token = path->children.first->token;
-  const char* text = jz_module_join(loader->names, path, '.', "");
-  const char* file =
-    jz_module_join(loader->names, path, '/', JZ_MODULE_EXTENSION);
-  if (!text || !file) {
-    jz_report_out_of_memory(loader->reporter);
-    return NULL;
+  jz_manifest* manifest = *loader->manifests;
+  while (manifest && manifest->name.id != token->ident.id) {
+    manifest = manifest->next;
   }
 
-  jz_name name = {text, jz_id_of(text)};
-  if (!jz_module_add_name(loader, token, text, strlen(text), name.id)) {
-    return NULL;
+  if (!manifest && loader->directories) {
+    char* text = jz_arena_alloc(loader->names, token->ident.length + 1);
+    if (!text) {
+      jz_report_out_of_memory(loader->reporter);
+      return false;
+    }
+
+    memcpy(text, token->ident.start, token->ident.length);
+    text[token->ident.length] = 0;
+    jz_name name = {text, token->ident.id};
+    if (!jz_manifest_find(loader->directories, name, loader->names,
+                          loader->reporter, &manifest)) {
+      return false;
+    }
+    if (manifest) {
+      manifest->next = *loader->manifests;
+      *loader->manifests = manifest;
+    }
   }
 
-  /* A module that is still loading is part of an import cycle */
-  jz_module* module = jz_module_find(*loader->modules, name.id);
-  module = module ? module : jz_module_find(loader->loading, name.id);
+  *out = manifest;
+  return true;
+}
+
+/* Whether a package can import another one, which is NULL if nobody has it */
+static bool
+jz_module_check_dependency(jz_module_loader* loader,
+                           const jz_manifest* manifest,
+                           const jz_token* token,
+                           const jz_manifest* installed)
+{
+  const jz_dependency* needed =
+    jz_manifest_dependency(manifest, token->ident.id);
+  if (!needed && !installed) {
+    return true;
+  }
+
+  if (!needed) {
+    jz_report_mistake(loader->reporter, token->file, token->line, token->column,
+                      "The package `%s` needs `%s` in the `dependencies` of "
+                      "its jazz.json",
+                      manifest->name.text, installed->name.text);
+  } else if (!installed) {
+    jz_report_mistake(loader->reporter, token->file, token->line, token->column,
+                      "The package `%s` needs `%s` %s, which isn't installed",
+                      manifest->name.text, needed->name.text,
+                      needed->version.text);
+  } else if (!jz_version_fits(&installed->version, &needed->version)) {
+    jz_report_mistake(loader->reporter,
+                      token->file,
+                      token->line,
+                      token->column,
+                      "The package `%s` needs `%s` %s, but %s has %s",
+                      manifest->name.text,
+                      needed->name.text,
+                      needed->version.text,
+                      installed->directory,
+                      installed->version.text);
+  } else {
+    return true;
+  }
+
+  return false;
+}
+
+/* The name as in the script, and the file that the loader gets for it */
+typedef struct
+{
+  const jz_token* token;
+  jz_name name;
+  const char* file;
+} jz_module_path;
+
+/* A module that is still loading is part of an import cycle */
+static jz_module*
+jz_module_find_loaded(const jz_module_loader* loader,
+                      jz_id name,
+                      const jz_manifest* manifest)
+{
+  jz_module* module = jz_module_find(*loader->modules, name, manifest);
+  return module ? module : jz_module_find(loader->loading, name, manifest);
+}
+
+/* Returns false after an error. The module is NULL when there is no such file */
+static bool
+jz_module_import_file(jz_module_loader* loader,
+                      const jz_module_path* path,
+                      jz_module** out)
+{
+  *out = jz_module_find_loaded(loader, path->name.id, NULL);
+  if (*out) {
+    return true;
+  }
+
+  const char* input = jz_module_read(loader, path->file);
+  if (!input) {
+    return true;
+  }
+
+  *out = jz_module_load(loader, path->name, NULL, path->file, input);
+  return *out != NULL;
+}
+
+/* `hello` is hello/hello.jz in the directory, and `hello.words` hello/words.jz */
+static jz_module*
+jz_module_import_installed(jz_module_loader* loader,
+                           const jz_module_path* path,
+                           const jz_manifest* manifest)
+{
+  jz_module* module = jz_module_find_loaded(loader, path->name.id, manifest);
   if (module) {
     return module;
   }
 
-  const char* input = jz_module_read(loader, file);
-  if (!input) {
-    jz_report_mistake(loader->reporter, token->file, token->line, token->column,
-                      "Can't read the module `%s` from %s", text, file);
+  const char* rest = strchr(path->file, '/');
+  rest = rest ? rest + 1 : path->file;
+  size_t size = strlen(manifest->directory) + strlen(rest) + 2;
+  char* file = jz_arena_alloc(loader->names, size);
+  if (!file) {
+    jz_report_out_of_memory(loader->reporter);
     return NULL;
   }
 
-  return jz_module_load(loader, name, file, input);
+  snprintf(file, size, "%s/%s", manifest->directory, rest);
+  const char* input = jz_loader_read((jz_loader){0}, loader->arena, file);
+  if (!input) {
+    jz_report_mistake(loader->reporter, path->token->file, path->token->line,
+                      path->token->column,
+                      "Can't read the module `%s` from %s", path->name.text,
+                      file);
+    return NULL;
+  }
+
+  return jz_module_load(loader, path->name, manifest, file, input);
+}
+
+static jz_module*
+jz_module_import(jz_module_loader* loader,
+                 const jz_ast_node* node,
+                 const jz_manifest* from)
+{
+  const jz_ast_node* names = node->children.first->next;
+  const char* text = jz_module_join(loader->names, names, '.', "");
+  const jz_module_path path = {
+    .token = names->children.first->token,
+    .name = {text, text ? jz_id_of(text) : 0},
+    .file = jz_module_join(loader->names, names, '/', JZ_MODULE_EXTENSION),
+  };
+  if (!text || !path.file) {
+    jz_report_out_of_memory(loader->reporter);
+    return NULL;
+  }
+  if (!jz_module_add_name(loader, path.token, text, strlen(text),
+                          path.name.id)) {
+    return NULL;
+  }
+
+  /* Packages can't replace the library */
+  bool is_library = jz_module_is_library(path.token->ident.id);
+  jz_module* module = NULL;
+  if ((!from || is_library) && !jz_module_import_file(loader, &path, &module)) {
+    return NULL;
+  }
+
+  if (!module && !is_library) {
+    const jz_manifest* installed;
+    if (from && from->name.id == path.token->ident.id) {
+      installed = from;
+    } else if (!jz_module_find_installed(loader, path.token, &installed)
+               || (from
+                   && !jz_module_check_dependency(loader, from, path.token,
+                                                  installed))) {
+      return NULL;
+    }
+
+    if (installed) {
+      return jz_module_import_installed(loader, &path, installed);
+    }
+    if (from && !jz_module_import_file(loader, &path, &module)) {
+      return NULL;
+    }
+  }
+
+  if (!module) {
+    jz_report_mistake(loader->reporter, path.token->file, path.token->line,
+                      path.token->column,
+                      "Can't read the module `%s` from %s", text, path.file);
+  }
+  return module;
 }
 
 /* `as` gives the package another name in this file */
@@ -387,6 +592,7 @@ jz_module_add_import(jz_module_loader* loader,
 static jz_module*
 jz_module_load(jz_module_loader* loader,
                jz_name name,
+               const jz_manifest* manifest,
                const char* file,
                const char* input)
 {
@@ -399,6 +605,7 @@ jz_module_load(jz_module_loader* loader,
   *module = (jz_module){
     .name = name,
     .file = file,
+    .manifest = manifest,
     .next = loader->loading,
   };
   loader->loading = module;
@@ -430,7 +637,7 @@ jz_module_load(jz_module_loader* loader,
 
       node = node->children.first;
       if (node->rule == JZ_RULE_IMPORT) {
-        const jz_module* imported = jz_module_import(loader, node);
+        const jz_module* imported = jz_module_import(loader, node, manifest);
         ok &= imported && jz_module_add_import(loader, node, module, imported);
       }
     }
@@ -446,7 +653,9 @@ jz_module_load(jz_module_loader* loader,
 
 bool
 jz_modules_load(jz_module** modules,
+                jz_manifest** manifests,
                 jz_loader source_loader,
+                const jz_directory* directories,
                 jz_reporter* reporter,
                 jz_arena* arena,
                 jz_arena* names,
@@ -456,11 +665,14 @@ jz_modules_load(jz_module** modules,
                 const char* input)
 {
   *modules = NULL;
+  *manifests = NULL;
 
   jz_module_loader loader = {
     .modules = modules,
+    .manifests = manifests,
     .last = modules,
     .source_loader = source_loader,
+    .directories = directories,
     .directory = directory,
     .reporter = reporter,
     .arena = arena,
@@ -476,7 +688,7 @@ jz_modules_load(jz_module** modules,
     }
   }
 
-  return jz_module_load(&loader, (jz_name){0}, file, input) != NULL;
+  return jz_module_load(&loader, (jz_name){0}, NULL, file, input) != NULL;
 }
 
 void

@@ -1,0 +1,3 @@
+package twice;
+
+export external one() -> int;

@@ -1,0 +1,2 @@
+import foreign_name;
+// fails: Error: The package `foreign_name` can't start: It can't register `hello.add`, only names like `foreign_name.add`

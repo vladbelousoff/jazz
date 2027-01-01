@@ -1,0 +1,3 @@
+package wrong_type;
+
+export external one() -> string;

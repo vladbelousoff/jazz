@@ -1,0 +1,5 @@
+package hello;
+
+import hello; // A cycle is fine
+
+export word() -> string { return "Hello"; }

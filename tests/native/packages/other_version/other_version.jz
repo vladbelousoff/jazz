@@ -1,0 +1,3 @@
+package other_version;
+
+export external one() -> int;

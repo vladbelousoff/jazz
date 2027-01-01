@@ -2,32 +2,14 @@
 
 #include "jz.h"
 #include "jz_arena.h"
+#include "jz_manifest.h"
 #include "jz_names.h"
 #include "jz_parser.h"
 #include "jz_report.h"
+#include "jz_source.h"
 #include "jz_token.h"
 
 #include <stdbool.h>
-
-typedef struct
-{
-  jz_loader_fn fn; /* NULL to read from the disk */
-  void* user;
-} jz_loader;
-
-struct jz_source
-{
-  jz_arena* arena;
-  const char* text; /* NULL until the loader finds it */
-  bool is_import;
-};
-
-/*
- * For a path that isn't an import, so it starts in the working directory. The
- * text lives in the arena, and is NULL when there is no such file.
- */
-const char*
-jz_loader_read(jz_loader loader, jz_arena* arena, const char* path);
 
 /*
  * A namespace: all files that start with the same `package name;`. The files
@@ -36,6 +18,8 @@ jz_loader_read(jz_loader loader, jz_arena* arena, const char* path);
 typedef struct jz_package
 {
   jz_name name;
+  const jz_token* token;       /* Where the first file names it, or NULL */
+  const jz_manifest* manifest; /* NULL if it isn't installed */
   struct jz_package* next;
 } jz_package;
 
@@ -53,6 +37,7 @@ typedef struct jz_module
 {
   jz_name name;
   const char* file;
+  const jz_manifest* manifest; /* The installed package it's from, or NULL */
   jz_token_array tokens;
   const jz_ast_node* root;
   const jz_package* package;
@@ -62,7 +47,8 @@ typedef struct jz_module
 
 /*
  * Parses the script and everything it imports, each file once. `import a.b;`
- * asks the loader for a/b.jz, no matter which file contains it.
+ * asks the loader for a/b.jz, no matter which file contains it, and then looks
+ * for the installed package `a`. Files of a package do it the other way around.
  * Imported modules come before the ones that need them, the script is last.
  *
  * The modules live in the arena, but their names go to `names`, because errors
@@ -73,10 +59,14 @@ typedef struct jz_module
  * is empty.
  *
  * All names in the files go to `known`, which points to their text.
+ *
+ * The manifests of the packages live in `names` too.
  */
 bool
 jz_modules_load(jz_module** modules,
+                jz_manifest** manifests,
                 jz_loader source_loader,
+                const jz_directory* directories,
                 jz_reporter* reporter,
                 jz_arena* arena,
                 jz_arena* names,
