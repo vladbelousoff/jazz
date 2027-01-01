@@ -13,6 +13,7 @@ program with `external`, and your program implements it under the same name. Tha
 | Keep the state of a script | [State](#state) |
 | Show errors in my program | [Problems](#problems) |
 | Stop a script that takes too long | [Endless scripts](#endless-scripts) |
+| Debug scripts from an editor | [Debugging](debugging.md#in-your-program) |
 | Stop a script with an error | [C++](#errors), [C](#external-functions) |
 | Share structs and enums | [C++](#structs), [C](#values) |
 | Let scripts hold my objects | [C++](#handles), [C](#handles-in-c) |
@@ -608,6 +609,8 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_vm_set_loader(vm, loader, user, release)` | Changes how [files](#imports) are found. `NULL` goes back to the default |
 | `jz_vm_set_reporter(vm, reporter, user, release)` | Changes where [problems](#problems) go. `NULL` goes back to `stderr` |
 | `jz_vm_set_guard(vm, steps, guard, user, release)` | Sets what can [stop a script](#endless-scripts). `NULL` removes it |
+| `jz_vm_debug(vm, address)` | Lets a [debugger](debugging.md#in-your-program) connect, and returns the port or 0 |
+| `jz_vm_wait_for_debugger(vm)` | Waits until one is there. Fails if it doesn't want the script to run |
 | `jz_vm_add_packages(vm, directory)` | Lets scripts import the [packages](#packages) in a directory |
 | `jz_vm_build_packages(vm, include)` | Lets it run CMake for packages with only source code |
 | `jz_source_set(source, text, length)` | Gives the text of a file to Jazz, which copies it |

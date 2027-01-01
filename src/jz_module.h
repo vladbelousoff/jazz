@@ -2,6 +2,7 @@
 
 #include "jz.h"
 #include "jz_arena.h"
+#include "jz_bytecode.h"
 #include "jz_manifest.h"
 #include "jz_names.h"
 #include "jz_parser.h"
@@ -55,16 +56,18 @@ typedef struct jz_module
  * at runtime need them. Free the modules even when this fails.
  *
  * The file of the script is only for reports, can be NULL, and isn't copied.
- * Without a loader, imports start in the directory, which ends with a slash or
+ * `disk` is where it really is, if it's known. Without a loader, imports start in the directory, which ends with a slash or
  * is empty.
  *
  * All names in the files go to `known`, which points to their text.
  *
- * The manifests of the packages live in `names` too.
+ * The manifests of the packages live in `names` too, and so does the list of
+ * files, which can be NULL if nobody needs it.
  */
 bool
 jz_modules_load(jz_module** modules,
                 jz_manifest** manifests,
+                jz_program_file** files,
                 jz_loader source_loader,
                 const jz_directory* directories,
                 jz_reporter* reporter,
@@ -73,6 +76,7 @@ jz_modules_load(jz_module** modules,
                 jz_names* known,
                 const char* directory,
                 const char* file,
+                const char* disk,
                 const char* input);
 
 /* Returns NULL when no module of the library has this name */

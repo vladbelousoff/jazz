@@ -29,13 +29,19 @@ typedef struct
 {
   jz_program* program;
   jz_reporter* reporter;
+  bool debugs;
   jmp_buf failure;
 
   const jz_hir_function* source;
   jz_instruction* code;
   uint32_t* lines;
+  uint32_t* scopes; /* Only for a debugger, like `debug_locals` */
   size_t code_count;
   size_t code_capacity;
+  jz_debug_local* debug_locals;
+  size_t debug_local_count;
+  size_t debug_local_capacity;
+  const jz_variable* assigned; /* By the statement that is being compiled */
   jz_value* constants;
   size_t constant_count;
   size_t constant_capacity;
@@ -73,7 +79,15 @@ static void
 jz_emit(jz_compiler* compiler, uint32_t line, jz_instruction instruction)
 {
   size_t needed = compiler->code_count + 1;
-  size_t capacity = compiler->code_capacity; /* The same for both arrays */
+  size_t capacity = compiler->code_capacity; /* The same for all arrays */
+  if (compiler->debugs) {
+    compiler->scopes = jz_compile_require(
+      compiler, jz_grow(compiler->scopes, &capacity, needed, sizeof(uint32_t)));
+    capacity = compiler->code_capacity;
+    int count = compiler->local_count;
+    compiler->scopes[compiler->code_count] =
+      count > 0 ? compiler->locals[count - 1]->debug_index : 0;
+  }
   compiler->lines = jz_compile_require(
     compiler, jz_grow(compiler->lines, &capacity, needed, sizeof(uint32_t)));
   compiler->code = jz_compile_require(
@@ -338,6 +352,26 @@ jz_place_local(jz_variable* local, int reg)
 }
 
 static void
+jz_add_debug_local(jz_compiler* compiler, jz_variable* local)
+{
+  size_t count = compiler->debug_local_count;
+  compiler->debug_locals = jz_compile_require(
+    compiler, jz_grow(compiler->debug_locals, &compiler->debug_local_capacity,
+                      count + 1, sizeof(*compiler->debug_locals)));
+  int outer = compiler->local_count;
+  compiler->debug_locals[count] = (jz_debug_local){
+    .name = local->name.text,
+    .type = local->type,
+    .outer = outer > 0 ? compiler->locals[outer - 1]->debug_index : 0,
+    .reg = local->reg,
+    .item_count = local->item_count,
+    .is_flat = jz_variable_is_flat(local),
+  };
+  compiler->debug_local_count = count + 1;
+  local->debug_index = (uint32_t)count + 1;
+}
+
+static void
 jz_add_local(jz_compiler* compiler, jz_variable* local, int reg)
 {
   compiler->locals = jz_compile_require(
@@ -345,6 +379,9 @@ jz_add_local(jz_compiler* compiler, jz_variable* local, int reg)
                       (size_t)compiler->local_count + 1,
                       sizeof(*compiler->locals)));
   jz_place_local(local, reg);
+  if (compiler->debugs) {
+    jz_add_debug_local(compiler, local);
+  }
   compiler->locals[compiler->local_count++] = local;
 }
 
@@ -675,6 +712,17 @@ jz_compile_boxed_operand(jz_compiler* compiler, const jz_expr* expr)
   return operand;
 }
 
+/*
+ * Whether the last use can take the value out of the variable. A debugger still
+ * shows it after that, unless the statement replaces it anyway.
+ */
+static bool
+jz_can_move(const jz_compiler* compiler, const jz_variable* local)
+{
+  return local->borrow_count == 0
+      && (!compiler->debugs || compiler->assigned == local);
+}
+
 static void
 jz_compile_local(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
@@ -683,7 +731,7 @@ jz_compile_local(jz_compiler* compiler, const jz_expr* expr, int dest)
    * Moving on the last use keeps the count at 1, which lets updates change the
    * object in place.
    */
-  bool last = expr->is_last_use && local->borrow_count == 0;
+  bool last = expr->is_last_use && jz_can_move(compiler, local);
   if (jz_variable_is_flat(local)) {
     jz_emit_copy(compiler, expr->line, jz_variable_width(local), dest,
                  local->reg);
@@ -862,7 +910,7 @@ jz_compile_string_append(jz_compiler* compiler,
 {
   const jz_expr* lhs = expr->binary.lhs;
   bool is_last = lhs->kind == JZ_EXPR_LOCAL && lhs->is_last_use
-              && lhs->variable->borrow_count == 0;
+              && jz_can_move(compiler, lhs->variable);
   bool is_new = lhs->kind == JZ_EXPR_BINARY || lhs->kind == JZ_EXPR_CALL;
   if (!is_last && !is_new) {
     return false;
@@ -1139,7 +1187,7 @@ jz_compile_access(jz_compiler* compiler, const jz_expr* expr, int dest)
   if (expr->kind == JZ_EXPR_FIELD) {
     bool can_take = expr->field.can_take
                  && (jz_comes_boxed(expr) || jz_type_is_counted(expr->type));
-    if (can_take && expr->field.object->variable->borrow_count == 0) {
+    if (can_take && jz_can_move(compiler, expr->field.object->variable)) {
       jz_emit_abc(compiler, expr->line, JZ_OP_TAKE_FIELD, dest,
                   expr->field.object->variable->reg, (int)expr->field.field);
       return;
@@ -1795,6 +1843,15 @@ jz_emit_unbox(jz_compiler* compiler, uint32_t line, int dest, int object)
   jz_emit_abc(compiler, line, JZ_OP_CLEAR, object, 0, 0);
 }
 
+/* Where a debugger can stop */
+static void
+jz_emit_statement(jz_compiler* compiler, uint32_t line)
+{
+  if (compiler->debugs && line > 0) {
+    jz_emit_abc(compiler, line, JZ_OP_STATEMENT, 0, 0, 0);
+  }
+}
+
 /* The subject is in the last register, and the arm removes it */
 static void
 jz_compile_arm(jz_compiler* compiler,
@@ -1831,6 +1888,7 @@ jz_compile_arm(jz_compiler* compiler,
   }
 
   if (arm->value) {
+    jz_emit_statement(compiler, arm->line);
     jz_compile_as(compiler, arm->value, type, dest);
   } else {
     jz_compile_block(compiler, arm->line, arm->body);
@@ -2175,6 +2233,7 @@ jz_compile_while(jz_compiler* compiler, const jz_stmt* stmt)
   size_t start = compiler->code_count;
   jz_compile_block(compiler, stmt->line, stmt->body);
   jz_patch_jumps(compiler, loop.continues);
+  jz_emit_statement(compiler, stmt->line);
   size_t repeat = 0;
   if (forever) {
     jz_emit_jump_into(compiler, stmt->line, JZ_OP_JUMP, 0, &repeat);
@@ -2530,7 +2589,8 @@ jz_compile_inline_round(jz_compiler* compiler,
   const jz_expr* value = function->body->value;
   uint32_t line = value->line;
   int top = compiler->top;
-  int local_count = compiler->local_count;
+  int outer_count = compiler->local_count;
+  int local_count = outer_count;
   jz_region parent;
   compiler->region = jz_enter_region(compiler, &parent);
 
@@ -2547,8 +2607,9 @@ jz_compile_inline_round(jz_compiler* compiler,
   }
 
   if (is_test) {
-    jz_place_local(param, reg);
+    jz_add_local(compiler, param, reg);
     ++param->borrow_count;
+    jz_emit_statement(compiler, function->body->line);
     size_t rejected = 0;
     if (kind == JZ_INLINE_FILTER) {
       jz_compile_branch(compiler, value, false, &rejected);
@@ -2559,26 +2620,34 @@ jz_compile_inline_round(jz_compiler* compiler,
     jz_patch_jumps(compiler, rejected);
     jz_emit_clear_boxed(compiler, line, param->type, item);
   } else {
+    jz_variable* total = &function->params[0];
+    if (kind == JZ_INLINE_REDUCE) {
+      jz_add_local(compiler, total, total->reg);
+      ++local_count; /* It stays for the next round */
+    }
     jz_add_local(compiler, param, reg);
+    jz_emit_statement(compiler, function->body->line);
     if (kind == JZ_INLINE_MAP) {
       int mapped = jz_alloc_register(compiler);
       jz_compile_boxed(compiler, value, mapped);
       jz_emit_abc(compiler, line, JZ_OP_APPEND, dest, mapped, 0);
     } else {
-      jz_variable* total = &function->params[0];
       jz_stmt assign = {
         .line = line,
         .local = total,
         .value = function->body->value,
       };
+      const jz_variable* assigned = compiler->assigned;
+      compiler->assigned = total;
       jz_compile_assign_local(compiler, &assign);
+      compiler->assigned = assigned;
       total->moved_in = 0; /* It has a new value */
     }
     jz_clear_locals(compiler, line, local_count);
   }
 
   compiler->region = parent;
-  compiler->local_count = local_count;
+  compiler->local_count = outer_count;
   compiler->top = top;
 }
 
@@ -2597,6 +2666,10 @@ jz_compile_inline_call(jz_compiler* compiler, const jz_expr* expr, int dest)
   }
   const jz_expr* items = args[0];
   const jz_expr* callback = args[types.count - 1];
+  /* A debugger shows a frame for it, but a range can be too large for an array */
+  if (compiler->debugs && !jz_is_builtin_call(items, ".range")) {
+    return false;
+  }
   const jz_hir_function* function =
     jz_inline_callback(callback, types.items[types.count - 1]);
   if (!function) {
@@ -2707,6 +2780,11 @@ static void
 jz_compile_statement(jz_compiler* compiler, const jz_stmt* stmt)
 {
   int top = compiler->top;
+  const jz_variable* assigned = compiler->assigned;
+  /* A `while` stops at its condition, in every round */
+  if (stmt->kind != JZ_STMT_WHILE) {
+    jz_emit_statement(compiler, stmt->line);
+  }
 
   switch (stmt->kind) {
     case JZ_STMT_EXPRESSION: {
@@ -2729,9 +2807,11 @@ jz_compile_statement(jz_compiler* compiler, const jz_stmt* stmt)
       break;
     }
     case JZ_STMT_ASSIGN_LOCAL:
+      compiler->assigned = stmt->local;
       jz_compile_assign_local(compiler, stmt);
       break;
     case JZ_STMT_ASSIGN_GLOBAL:
+      compiler->assigned = stmt->local;
       jz_compile_assign_global(compiler, stmt);
       break;
     case JZ_STMT_RETURN:
@@ -2755,6 +2835,7 @@ jz_compile_statement(jz_compiler* compiler, const jz_stmt* stmt)
       break;
   }
 
+  compiler->assigned = assigned;
   compiler->top = top;
 }
 
@@ -2816,6 +2897,7 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
 
   compiler->code_count = 0;
   compiler->constant_count = 0;
+  compiler->debug_local_count = 0;
   compiler->top = 0;
   compiler->register_count = 1;
   compiler->local_count = 0;
@@ -2846,6 +2928,16 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   function->lines = jz_compile_keep(compiler, compiler->lines,
                                     compiler->code_count,
                                     sizeof(*compiler->lines));
+  if (compiler->debugs) {
+    compiler->program->debug_functions[source->index] = (jz_debug_function){
+      .locals = jz_compile_keep(compiler, compiler->debug_locals,
+                                compiler->debug_local_count,
+                                sizeof(*compiler->debug_locals)),
+      .scopes = jz_compile_keep(compiler, compiler->scopes,
+                                compiler->code_count,
+                                sizeof(*compiler->scopes)),
+    };
+  }
   function->code_count = compiler->code_count;
   function->constants = jz_compile_keep(compiler, compiler->constants,
                                         compiler->constant_count,
@@ -2867,6 +2959,12 @@ jz_compile_program(jz_compiler* compiler, const jz_hir_program* source)
   memset(program->functions, 0, size);
   program->function_count = source->function_count;
   program->main = source->main->index;
+  if (compiler->debugs) {
+    size = source->function_count * sizeof(jz_debug_function);
+    program->debug_functions =
+      jz_compile_require(compiler, jz_arena_alloc(&program->arena, size));
+    memset(program->debug_functions, 0, size);
+  }
 
   const jz_hir_function* function = source->functions;
   for (; function; function = function->next) {
@@ -2889,9 +2987,14 @@ jz_compile_guarded(jz_compiler* compiler, const jz_hir_program* source)
 bool
 jz_compile(const jz_hir_program* source,
            jz_reporter* reporter,
+           bool debugs,
            jz_program* program)
 {
-  jz_compiler compiler = {.program = program, .reporter = reporter};
+  jz_compiler compiler = {
+    .program = program,
+    .reporter = reporter,
+    .debugs = debugs,
+  };
   bool ok = jz_compile_guarded(&compiler, source);
 
   for (size_t i = 0; i < compiler.constant_count; ++i) {
@@ -2902,5 +3005,7 @@ jz_compile(const jz_hir_program* source,
   free(compiler.locals);
   free(compiler.code);
   free(compiler.lines);
+  free(compiler.scopes);
+  free(compiler.debug_locals);
   return ok;
 }

@@ -5658,6 +5658,7 @@ jz_check_call_module(jz_checker* checker,
 {
   jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_EXPRESSION, token);
   stmt->value = jz_expr_new_call(checker, token, function, &jz_type_void);
+  stmt->line = 0; /* Nobody wrote it, so a debugger shouldn't stop there */
   return stmt;
 }
 
@@ -5759,11 +5760,14 @@ jz_check_program(jz_checker* checker,
   program->global_count = checker->global_count;
   program->global_names =
     jz_check_new_static(checker, const char*, checker->global_count);
+  program->global_types =
+    jz_check_new_static(checker, const jz_type*, checker->global_count);
   const jz_symbol* symbol = checker->symbols;
   for (; symbol; symbol = symbol->next) {
     if (symbol->kind == JZ_SYMBOL_GLOBAL) {
       const char* package = symbol->module->package->name.text;
       const char* name = symbol->global->name.text;
+      program->global_types[symbol->global->index] = symbol->global->type;
       jz_check_name_global(
         checker, &program->global_names[symbol->global->index],
         package ? jz_check_join_name(checker, package, name) : name,

@@ -1,5 +1,6 @@
 #include "jz_vm.h"
 
+#include "jz_debug.h"
 #include "jz_library.h"
 #include "jz_native.h"
 #include "jz_utf8.h"
@@ -53,14 +54,6 @@ typedef struct
 typedef struct
 {
   const jz_function* function;
-  const jz_instruction* pc;
-  jz_value* base;
-  bool boxes_result; /* The caller can't take an inline struct in registers */
-} jz_frame;
-
-typedef struct
-{
-  const jz_function* function;
   jz_frame* frame; /* Of its caller */
   jz_value* top;   /* The first register after its arguments */
 } jz_native_call;
@@ -108,6 +101,7 @@ struct jz_vm
 
   char error[512];
   bool was_reported; /* A call from the host failed, and reported the reason */
+  jz_debugger* debugger;
 };
 
 /* Registers that were never used must not look like objects */
@@ -190,6 +184,7 @@ jz_vm_free(jz_vm* vm)
     return;
   }
 
+  jz_debugger_free(vm->debugger);
   for (jz_script* script = vm->scripts; script; script = script->next) {
     script->vm = NULL;
     jz_script_free_externals(script);
@@ -553,6 +548,44 @@ jz_vm_reporter(jz_vm* vm)
   return &vm->reporter;
 }
 
+jz_script*
+jz_vm_scripts(const jz_vm* vm)
+{
+  return vm->scripts;
+}
+
+const jz_value*
+jz_vm_globals(const jz_vm* vm)
+{
+  return vm->globals;
+}
+
+jz_debugger*
+jz_vm_debugger(const jz_vm* vm)
+{
+  return vm->debugger;
+}
+
+uint16_t
+jz_vm_debug(jz_vm* vm, const char* address)
+{
+  uint16_t port;
+  jz_debugger* debugger = jz_debugger_new(vm, address, &port);
+  if (!debugger) {
+    return 0;
+  }
+
+  jz_debugger_free(vm->debugger);
+  vm->debugger = debugger;
+  return port;
+}
+
+bool
+jz_vm_wait_for_debugger(jz_vm* vm)
+{
+  return vm->debugger && jz_debugger_wait(vm->debugger);
+}
+
 static inline jz_value
 jz_vm_bool(bool value)
 {
@@ -619,6 +652,9 @@ jz_vm_call_external(jz_vm* vm,
   bool ok =
     external->fn(vm->script, base, function->param_count, &result, external->user);
   vm->native = outer;
+  if (vm->debugger) {
+    jz_debugger_hurry(vm->debugger);
+  }
   if (!ok) {
     vm->was_reported = vm->was_reported && !vm->error[0];
     if (!vm->error[0] && !vm->was_reported) {
@@ -790,8 +826,10 @@ jz_vm_move_tail_args(jz_vm* vm,
 
 #if defined(__GNUC__) || defined(__clang__)
 #define JZ_VM_THREADED 1
+#define JZ_VM_COLD     __attribute__((cold, noinline))
 #else
 #define JZ_VM_THREADED 0
+#define JZ_VM_COLD
 #endif
 
 static void
@@ -818,6 +856,35 @@ jz_vm_char(jz_vm* vm, jz_value string, size_t index, jz_value* out)
   }
   *out = jz_value_copy(*shared);
   return true;
+}
+
+/* Returns false if the debugger stops the script */
+static JZ_VM_COLD bool
+jz_vm_visit(jz_vm* vm, jz_frame* frame, const jz_instruction* pc)
+{
+  frame->pc = pc;
+  size_t count = (size_t)(frame - vm->frames) + 1;
+  bool has_breakpoint = jz_decode_a(pc[-1]) != 0;
+  if (jz_debugger_visit(vm->debugger, vm->frames, count, has_breakpoint)) {
+    return true;
+  }
+
+  jz_vm_error(vm, "The debugger stopped the script");
+  return false;
+}
+
+/* Remembers where the script failed, unless a function inside did it already */
+static JZ_VM_COLD void
+jz_vm_fail(jz_vm* vm, const jz_frame* frame)
+{
+  if (vm->frame_count > 0) {
+    return;
+  }
+
+  vm->frame_count = (size_t)(frame - vm->frames) + 1;
+  if (vm->debugger && !vm->was_reported) {
+    jz_debugger_fail(vm->debugger, vm->frames, vm->frame_count, vm->error);
+  }
 }
 
 /* On failure the frames stay as they are, for the report and the cleanup */
@@ -1490,6 +1557,11 @@ next:
     vm->block = block->previous;
     goto leave;
   }
+  OP(STATEMENT)
+    if (!jz_vm_visit(vm, frame, pc)) {
+      goto fail;
+    }
+    NEXT;
   OP(RETURN_VOID)
     regs[0] = (jz_value){.tag = JZ_TAG_NULL};
   leave:
@@ -1518,9 +1590,7 @@ out_of_string: {
 
 fail:
   frame->pc = pc;
-  if (vm->frame_count == 0) {
-    vm->frame_count = (size_t)(frame - vm->frames) + 1;
-  }
+  jz_vm_fail(vm, frame);
   return false;
 /* clang-format on */
 
@@ -2000,6 +2070,9 @@ jz_script_bind(jz_script* script)
   }
   script->next = script->vm->scripts;
   script->vm->scripts = script;
+  if (script->vm->debugger) {
+    jz_debugger_add_script(script->vm->debugger);
+  }
   return true;
 }
 

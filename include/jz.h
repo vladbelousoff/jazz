@@ -114,6 +114,26 @@ jz_vm_register(jz_vm* vm,
                void* user,
                void (*release)(void* user));
 
+/*
+ * Lets a debugger connect, like the one of an editor that speaks the Debug
+ * Adapter Protocol. The address is a port, or a host with a port like
+ * "0.0.0.0:4711". Without a host, only this computer can connect, and port 0
+ * picks a free one. Everyone who can connect can read and stop the scripts.
+ *
+ * Only works for scripts that are loaded after this, and makes them slower.
+ * Returns the port, or 0 after reporting what is wrong.
+ */
+uint16_t
+jz_vm_debug(jz_vm* vm, const char* address);
+
+/*
+ * Waits until a debugger is connected and has set its breakpoints. Otherwise it
+ * can connect while a script runs. Returns false when the debugger doesn't want
+ * the script to run.
+ */
+bool
+jz_vm_wait_for_debugger(jz_vm* vm);
+
 typedef struct jz_source jz_source;
 
 /*

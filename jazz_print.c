@@ -362,7 +362,7 @@ bool
 jazz_print_bytecode(jz_vm* vm, const char* text)
 {
   jz_program program;
-  if (!jz_program_load(&program, vm, "", NULL, text)) {
+  if (!jz_program_load(&program, vm, "", NULL, NULL, text)) {
     return false;
   }
 

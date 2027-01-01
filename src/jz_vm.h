@@ -19,12 +19,14 @@ struct jz_script
 /*
  * Checks and compiles a text, without looking for the functions of the host.
  * Imports start in the directory. The file is only for reports, and can be NULL.
+ * So can `disk`, which is the path that a debugger shows instead.
  */
 bool
 jz_program_load(jz_program* program,
                 jz_vm* vm,
                 const char* directory,
                 const char* file,
+                const char* disk,
                 const char* input);
 
 /* Adds a loaded script to its machine, unless a function is missing */
@@ -33,6 +35,26 @@ jz_script_bind(jz_script* script);
 
 void
 jz_vm_error(jz_vm* vm, const char* fmt, ...);
+
+typedef struct
+{
+  const jz_function* function; /* NULL for an extra one, see LEAVE_BLOCK */
+  const jz_instruction* pc;    /* After the instruction that runs */
+  jz_value* base;
+  bool boxes_result; /* The caller can't take an inline struct in registers */
+} jz_frame;
+
+/* All scripts of the machine, linked by `next` */
+jz_script*
+jz_vm_scripts(const jz_vm* vm);
+
+/* Of the script that runs outside of functions, or NULL */
+const jz_value*
+jz_vm_globals(const jz_vm* vm);
+
+/* NULL unless the host wants to debug */
+struct jz_debugger*
+jz_vm_debugger(const jz_vm* vm);
 
 /*
  * For an external function that is running and calls a function of the script,

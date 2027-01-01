@@ -275,8 +275,8 @@ jz_manifest_find(const jz_directory* directories,
     }
 
     jz_loader disk = {0};
-    const char* text = jz_loader_read(disk, arena, file);
-    if (!text && jz_loader_read(disk, arena, main)) {
+    const char* text = jz_loader_read(disk, arena, file, NULL);
+    if (!text && jz_loader_read(disk, arena, main, NULL)) {
       jz_report_mistake(reporter, file, 0, 0,
                         "The package in %s has no jazz.json", directory);
       return false;

@@ -228,9 +228,18 @@ jazz_get_args(jz_script* script,
 }
 
 static bool
-jazz_run(const char* input,
+jazz_wait_for_debugger(jz_vm* vm, uint16_t port)
+{
+  fprintf(stderr, "Waiting for a debugger on port %u\n", port);
+  return jz_vm_wait_for_debugger(vm);
+}
+
+static bool
+jazz_run(const char* path,
+         const char* input,
          jazz_directories* directories,
          jazz_args* args,
+         const char* debug,
          bool prints_bytecode)
 {
   jz_vm* vm = jz_vm_new();
@@ -249,8 +258,15 @@ jazz_run(const char* input,
   if (ok && prints_bytecode) {
     ok = jazz_print_bytecode(vm, input);
   } else if (ok) {
-    jz_script* script = jz_script_load_text(vm, NULL, input, strlen(input));
-    ok = jz_script_run(script);
+    uint16_t port = debug ? jz_vm_debug(vm, debug) : 0;
+    jz_script* script = NULL;
+    if (port || !debug) {
+      /* Errors only need the file when there are others, but a debugger always */
+      script =
+        jz_script_load_text(vm, debug ? path : NULL, input, strlen(input));
+    }
+    ok = script && (!debug || jazz_wait_for_debugger(vm, port))
+      && jz_script_run(script);
     jz_script_release(script);
   }
   jz_vm_free(vm);
@@ -298,6 +314,7 @@ jazz_main(int argc, char* argv[])
   bool prints_ast = false;
   const char* path = NULL;
   const char* packages = NULL;
+  const char* debug = NULL;
   bool valid = true;
   jazz_args args = {0};
 
@@ -313,6 +330,8 @@ jazz_main(int argc, char* argv[])
       prints_bytecode = true;
     } else if (strcmp(argv[i], "--packages") == 0 && i + 1 < argc) {
       packages = argv[++i];
+    } else if (strcmp(argv[i], "--debug") == 0 && i + 1 < argc) {
+      debug = argv[++i];
     } else if (argv[i][0] == '-') {
       valid = false;
     } else {
@@ -323,8 +342,8 @@ jazz_main(int argc, char* argv[])
 
   if (!valid || !path) {
     fprintf(stderr,
-            "Usage: %s [--ast | --bytecode] [--packages <directory>] <file> "
-            "[<argument>...]\n",
+            "Usage: %s [--ast | --bytecode] [--packages <directory>] "
+            "[--debug [<host>:]<port>] <file> [<argument>...]\n",
             jz_path_basename(argv[0]));
     return false;
   }
@@ -350,7 +369,8 @@ jazz_main(int argc, char* argv[])
   }
 
   bool ok = prints_ast ? jazz_print_ast(input)
-                       : jazz_run(input, &directories, &args, prints_bytecode);
+                       : jazz_run(path, input, &directories, &args, debug,
+                                  prints_bytecode);
   free(input);
   return ok;
 }

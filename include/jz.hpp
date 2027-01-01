@@ -1910,6 +1910,16 @@ public:
     return true;
   }
 
+  /* Returns the port, or 0 after reporting what is wrong. See jz_vm_debug */
+  uint16_t
+  debug(const std::string& address)
+  {
+    return raw_ ? jz_vm_debug(get(), address.c_str()) : uint16_t(0);
+  }
+
+  bool
+  wait_for_debugger() { return raw_ && jz_vm_wait_for_debugger(get()); }
+
   /*
    * Gets the file from the loader, and checks and compiles it. Empty when
    * something is wrong, which was reported.

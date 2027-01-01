@@ -18,6 +18,7 @@ typedef struct
   jz_loader source_loader;
   const jz_directory* directories;
   jz_manifest** manifests;
+  jz_program_file** files;
   const char* directory;
   jz_reporter* reporter;
   jz_arena* arena;
@@ -64,10 +65,16 @@ jz_source_read(jz_source* source, const char* path)
   }
 
   fclose(file);
-  if (text) {
-    source->text = text;
+  size_t length = strlen(path) + 1;
+  char* copy = text ? jz_arena_alloc(source->arena, length) : NULL;
+  if (!copy) {
+    return false;
   }
-  return text != NULL;
+
+  memcpy(copy, path, length);
+  source->text = text;
+  source->path = copy;
+  return true;
 }
 
 bool
@@ -77,11 +84,17 @@ jz_source_is_import(const jz_source* source)
 }
 
 const char*
-jz_loader_read(jz_loader loader, jz_arena* arena, const char* path)
+jz_loader_read(jz_loader loader,
+               jz_arena* arena,
+               const char* path,
+               const char** disk)
 {
   jz_source source = {.arena = arena};
   bool ok = loader.fn ? loader.fn(&source, path, loader.user)
                       : jz_source_read(&source, path);
+  if (disk) {
+    *disk = source.path;
+  }
   return ok ? source.text : NULL;
 }
 
@@ -288,32 +301,35 @@ jz_module_package(jz_module_loader* loader, const jz_module* module)
   return package;
 }
 
-/* The library comes from the same place. Returns NULL without such a file */
-static const char*
-jz_module_read(const jz_module_loader* loader, const char* file)
+/* The library comes from the same place. Returns false without such a file */
+static bool
+jz_module_read(const jz_module_loader* loader,
+               const char* file,
+               jz_source* source)
 {
-  jz_source source = {.arena = loader->arena, .is_import = true};
+  *source = (jz_source){.arena = loader->arena, .is_import = true};
   jz_loader host = loader->source_loader;
   if (host.fn) {
-    return host.fn(&source, file, host.user) ? source.text : NULL;
+    return host.fn(source, file, host.user) && source->text;
   }
 
   size_t size = strlen(loader->directory) + strlen(file) + 1;
   char* path = jz_arena_alloc(loader->arena, size);
   if (!path) {
-    return NULL;
+    return false;
   }
 
   snprintf(path, size, "%s%s", loader->directory, file);
-  return jz_source_read(&source, path) ? source.text : NULL;
+  return jz_source_read(source, path);
 }
 
-/* Returns NULL after an error */
+/* Returns NULL after an error. `disk` can be NULL */
 static jz_module*
 jz_module_load(jz_module_loader* loader,
                jz_name name,
                const jz_manifest* manifest,
                const char* file,
+               const char* disk,
                const char* input);
 
 /* Returns false after an error. It is NULL when there is no such package */
@@ -421,12 +437,13 @@ jz_module_import_file(jz_module_loader* loader,
     return true;
   }
 
-  const char* input = jz_module_read(loader, path->file);
-  if (!input) {
+  jz_source source;
+  if (!jz_module_read(loader, path->file, &source)) {
     return true;
   }
 
-  *out = jz_module_load(loader, path->name, NULL, path->file, input);
+  *out = jz_module_load(loader, path->name, NULL, path->file, source.path,
+                        source.text);
   return *out != NULL;
 }
 
@@ -451,7 +468,7 @@ jz_module_import_installed(jz_module_loader* loader,
   }
 
   snprintf(file, size, "%s/%s", manifest->directory, rest);
-  const char* input = jz_loader_read((jz_loader){0}, loader->arena, file);
+  const char* input = jz_loader_read((jz_loader){0}, loader->arena, file, NULL);
   if (!input) {
     jz_report_mistake(loader->reporter, path->token->file, path->token->line,
                       path->token->column,
@@ -460,7 +477,7 @@ jz_module_import_installed(jz_module_loader* loader,
     return NULL;
   }
 
-  return jz_module_load(loader, path->name, manifest, file, input);
+  return jz_module_load(loader, path->name, manifest, file, file, input);
 }
 
 static jz_module*
@@ -589,15 +606,43 @@ jz_module_add_import(jz_module_loader* loader,
   return true;
 }
 
+/* Remembers where a debugger finds the file */
+static bool
+jz_module_add_file(jz_module_loader* loader, const char* name, const char* disk)
+{
+  if (!loader->files || !name) {
+    return true;
+  }
+
+  char full[4096];
+  const char* path = disk ? disk : name;
+  if (jz_system_absolute(path, full, sizeof(full))) {
+    path = full;
+  }
+
+  size_t size = strlen(path) + 1;
+  jz_program_file* file = jz_arena_alloc(loader->names, sizeof(*file));
+  char* copy = jz_arena_alloc(loader->names, size);
+  if (!file || !copy) {
+    return false;
+  }
+
+  memcpy(copy, path, size);
+  *file = (jz_program_file){name, copy, *loader->files};
+  *loader->files = file;
+  return true;
+}
+
 static jz_module*
 jz_module_load(jz_module_loader* loader,
                jz_name name,
                const jz_manifest* manifest,
                const char* file,
+               const char* disk,
                const char* input)
 {
   jz_module* module = jz_arena_alloc(loader->arena, sizeof(*module));
-  if (!module) {
+  if (!module || !jz_module_add_file(loader, file, disk)) {
     jz_report_out_of_memory(loader->reporter);
     return NULL;
   }
@@ -647,6 +692,7 @@ jz_module_load(jz_module_loader* loader,
 bool
 jz_modules_load(jz_module** modules,
                 jz_manifest** manifests,
+                jz_program_file** files,
                 jz_loader source_loader,
                 const jz_directory* directories,
                 jz_reporter* reporter,
@@ -655,6 +701,7 @@ jz_modules_load(jz_module** modules,
                 jz_names* known,
                 const char* directory,
                 const char* file,
+                const char* disk,
                 const char* input)
 {
   *modules = NULL;
@@ -663,6 +710,7 @@ jz_modules_load(jz_module** modules,
   jz_module_loader loader = {
     .modules = modules,
     .manifests = manifests,
+    .files = files,
     .last = modules,
     .source_loader = source_loader,
     .directories = directories,
@@ -681,7 +729,7 @@ jz_modules_load(jz_module** modules,
     }
   }
 
-  return jz_module_load(&loader, (jz_name){0}, NULL, file, input) != NULL;
+  return jz_module_load(&loader, (jz_name){0}, NULL, file, disk, input) != NULL;
 }
 
 void

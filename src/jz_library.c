@@ -1,5 +1,6 @@
 #include "jz_library.h"
 
+#include "jz_debug.h"
 #include "jz_fs.h"
 #include "jz_syntax.h"
 #include "jz_system.h"
@@ -18,6 +19,20 @@
  * need an import don't trust them, because the host can load another file.
  */
 
+/* A debugger can be far away from the terminal, so it gets a copy */
+static bool
+jz_library_show(const jz_script* script,
+                FILE* stream,
+                jz_value value,
+                const char* end)
+{
+  jz_debugger* debugger = jz_vm_debugger(script->vm);
+  if (debugger) {
+    jz_debugger_print(debugger, stream == stderr, value, end);
+  }
+  return jz_value_print(stream, value, end);
+}
+
 static bool
 jz_library_print(jz_script* script,
                  const jz_value* args,
@@ -25,11 +40,10 @@ jz_library_print(jz_script* script,
                  jz_value* result,
                  void* user)
 {
-  (void)script;
   (void)result;
   (void)arg_count;
   (void)user;
-  return jz_value_print(stdout, args[0], "\n");
+  return jz_library_show(script, stdout, args[0], "\n");
 }
 
 /* What was printed so far has to be visible while the program waits */
@@ -80,7 +94,7 @@ jz_library_prompt(jz_script* script,
 {
   (void)arg_count;
   (void)user;
-  return jz_value_print(stdout, args[0], "") && jz_library_read_line(script, result);
+  return jz_library_show(script, stdout, args[0], "") && jz_library_read_line(script, result);
 }
 
 static bool
@@ -90,10 +104,9 @@ jz_library_write(jz_script* script,
                  jz_value* result,
                  void* user)
 {
-  (void)script;
   (void)result;
   (void)user;
-  return arg_count == 1 && jz_value_print(stdout, args[0], "");
+  return arg_count == 1 && jz_library_show(script, stdout, args[0], "");
 }
 
 static bool
@@ -103,10 +116,9 @@ jz_library_error(jz_script* script,
                  jz_value* result,
                  void* user)
 {
-  (void)script;
   (void)result;
   (void)user;
-  return arg_count == 1 && jz_value_print(stderr, args[0], "\n");
+  return arg_count == 1 && jz_library_show(script, stderr, args[0], "\n");
 }
 
 /* Only the host knows the arguments, so it replaces this if it has some */

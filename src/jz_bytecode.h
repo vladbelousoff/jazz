@@ -133,7 +133,8 @@
   X(RETURN, A)             /* Moves. Nothing else in the frame owns objects */ \
   X(RETURN_STRUCT, STRUCT) /* The same for an inline struct from R[A] on */    \
   X(RETURN_VOID, NONE)                                                         \
-  X(LEAVE_BLOCK, NONE) /* Only in the VM, see jz_vm_enter_block */
+  X(LEAVE_BLOCK, NONE) /* Only in the VM, see jz_vm_enter_block */             \
+  X(STATEMENT, A) /* Only for a debugger, which sets A for a breakpoint */
 
 /* clang-format off */
 typedef enum
@@ -208,6 +209,24 @@ struct jz_script;
 struct jz_manifest;
 struct jz_external;
 
+/* A variable that a debugger can show */
+typedef struct
+{
+  const char* name; /* NULL for what the script can't see */
+  const jz_type* type;
+  uint32_t outer; /* The index of the one before it plus one, or zero */
+  uint16_t reg;
+  uint16_t item_count; /* Only for an array in registers */
+  bool is_flat;
+} jz_debug_local;
+
+/* Apart from the function, whose size matters for the speed of calls */
+typedef struct
+{
+  jz_debug_local* locals;
+  uint32_t* scopes; /* For each instruction the last local plus one, or zero */
+} jz_debug_function;
+
 typedef struct jz_function
 {
   struct jz_script* script;
@@ -234,6 +253,13 @@ typedef struct jz_function
   size_t constant_count;
 } jz_function;
 
+typedef struct jz_program_file
+{
+  const char* name; /* The same as in the functions */
+  const char* path; /* From the root on, if it is on the disk */
+  struct jz_program_file* next;
+} jz_program_file;
+
 /* Owns everything it needs to run. Zero-initialize before use */
 typedef struct
 {
@@ -241,14 +267,17 @@ typedef struct
   jz_type_table types;
   jz_function* functions;
   size_t function_count;
+  jz_debug_function* debug_functions; /* NULL without a debugger */
   size_t main;
   const jz_struct_info** structs;
   size_t struct_count;
   const jz_enum_info** enums;
   size_t enum_count;
   const char** global_names;
+  const jz_type** global_types; /* NULL inside of an inline struct */
   size_t global_count;
   struct jz_manifest* manifests; /* Of the installed packages it imports */
+  jz_program_file* files;        /* Only for a debugger */
 } jz_program;
 
 void

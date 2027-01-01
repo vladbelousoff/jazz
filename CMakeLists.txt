@@ -45,6 +45,7 @@ add_library(jz ${type}
   src/jz_bytecode.c
   src/jz_check.c
   src/jz_compile.c
+  src/jz_debug.c
   src/jz_fs.c
   src/jz_host.c
   src/jz_lexer.c
@@ -57,6 +58,7 @@ add_library(jz ${type}
   src/jz_names.c
   src/jz_native.c
   src/jz_report.c
+  src/jz_socket.c
   src/jz_syntax.c
   src/jz_system.c
   src/jz_token.c
@@ -72,6 +74,7 @@ find_package(Threads REQUIRED)
 target_link_libraries(jz PRIVATE yyjson Threads::Threads ${CMAKE_DL_LIBS})
 if(WIN32)
   target_compile_definitions(jz PRIVATE WIN32_LEAN_AND_MEAN)
+  target_link_libraries(jz PRIVATE ws2_32)
 else()
   target_link_libraries(jz PRIVATE m)
 endif()

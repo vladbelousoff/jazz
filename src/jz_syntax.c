@@ -236,7 +236,7 @@ jz_syntax_run(jz_script* script,
   jz_syntax_error error = {0};
   if (flags & JZ_SYNTAX_FILE) {
     const char* path = text;
-    text = jz_loader_read(jz_vm_loader(script->vm), &arena, path);
+    text = jz_loader_read(jz_vm_loader(script->vm), &arena, path, NULL);
     if (!text) {
       jz_utf8_format(error.message, sizeof(error.message), "Can't read %s",
                      path);

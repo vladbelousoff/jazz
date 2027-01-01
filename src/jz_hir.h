@@ -38,6 +38,7 @@ typedef struct
   uint16_t item_count; /* Only for an array in registers */
   uint32_t borrow_count;
   uint32_t moved_in; /* The region that moved it, or zero */
+  uint32_t debug_index; /* In the locals of the function plus one */
   int64_t box_gain;  /* What it saves to have a struct boxed */
 } jz_variable;
 

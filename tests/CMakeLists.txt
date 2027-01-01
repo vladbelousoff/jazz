@@ -26,6 +26,11 @@ foreach(name c_api cpp_api)
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/lib)
 endforeach()
 
+add_executable(debug_test debug_test.cpp)
+target_link_libraries(debug_test PRIVATE jz doctest yyjson Threads::Threads
+  $<$<BOOL:${WIN32}>:ws2_32>)
+add_test(NAME debug COMMAND debug_test)
+
 # jz.h also works with C++11, and jz.hpp without exceptions and RTTI
 set_target_properties(c_api_test PROPERTIES CXX_STANDARD 11)
 if(MSVC)
@@ -60,6 +65,11 @@ add_test(NAME paths WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/paths
 add_test(NAME version COMMAND jazz --version)
 set_tests_properties(version PROPERTIES
   PASS_REGULAR_EXPRESSION "^jazz ${CMAKE_PROJECT_VERSION} [a-z]+-[a-z0-9]+\r?\n$")
+
+add_test(NAME debug_option COMMAND jazz --debug jazz
+  ${PROJECT_SOURCE_DIR}/examples/hello.jz)
+set_tests_properties(debug_option PROPERTIES
+  PASS_REGULAR_EXPRESSION "No debugger can connect to `jazz`")
 
 add_test(NAME packages_option WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/packages
   COMMAND check_script $<TARGET_FILE:jazz> scripts/option.jz ${output}/option.jz

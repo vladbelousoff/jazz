@@ -1,0 +1,69 @@
+{
+  "name": "jazz",
+  "displayName": "Jazz",
+  "description": "Debug scripts that run with jazz --debug",
+  "version": "0.0.2",
+  "publisher": "vladbelousoff",
+  "license": "BSD-3-Clause",
+  "repository": "https://github.com/vladbelousoff/jazz",
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Debuggers", "Programming Languages"],
+  "main": "./extension.js",
+  "activationEvents": ["onDebugResolve:jazz"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "jazz",
+        "aliases": ["Jazz"],
+        "extensions": [".jz"],
+        "configuration": "./language.json"
+      }
+    ],
+    "breakpoints": [{ "language": "jazz" }],
+    "debuggers": [
+      {
+        "type": "jazz",
+        "label": "Jazz",
+        "languages": ["jazz"],
+        "configurationAttributes": {
+          "attach": {
+            "properties": {
+              "host": {
+                "type": "string",
+                "description": "The computer where the script runs",
+                "default": "127.0.0.1"
+              },
+              "port": {
+                "type": "number",
+                "description": "The port from jazz --debug",
+                "default": 4711
+              },
+              "localRoot": {
+                "type": "string",
+                "description": "The directory with the scripts on this computer",
+                "default": "${workspaceFolder}"
+              },
+              "remoteRoot": {
+                "type": "string",
+                "description": "The same directory where the script runs. By default, it's where jazz was started"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop before the first statement",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "jazz",
+            "request": "attach",
+            "name": "Attach to Jazz",
+            "port": 4711
+          }
+        ]
+      }
+    ]
+  }
+}

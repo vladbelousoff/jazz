@@ -19,6 +19,7 @@ jz_program_load(jz_program* program,
                 jz_vm* vm,
                 const char* directory,
                 const char* file,
+                const char* disk,
                 const char* input)
 {
   jz_reporter* reporter = jz_vm_reporter(vm);
@@ -39,8 +40,10 @@ jz_program_load(jz_program* program,
   jz_module* modules;
   jz_names names = {0};
   jz_hir_program checked = {0};
+  bool debugs = jz_vm_debugger(vm) != NULL;
   bool ok = jz_modules_load(&modules,
                             &program->manifests,
+                            debugs ? &program->files : NULL,
                             jz_vm_loader(vm),
                             jz_vm_packages(vm),
                             reporter,
@@ -49,9 +52,10 @@ jz_program_load(jz_program* program,
                             &names,
                             directory,
                             name,
+                            disk,
                             input)
          && jz_check(&arena, reporter, modules, &names, program, &checked)
-         && jz_compile(&checked, reporter, program);
+         && jz_compile(&checked, reporter, debugs, program);
   if (!ok) {
     jz_program_free(program);
   }
@@ -66,6 +70,7 @@ static jz_script*
 jz_script_new(jz_vm* vm,
               const char* directory,
               const char* file,
+              const char* disk,
               const char* input)
 {
   jz_script* script = calloc(1, sizeof(*script));
@@ -76,7 +81,7 @@ jz_script_new(jz_vm* vm,
 
   script->count = 1;
   script->vm = vm;
-  if (!jz_program_load(&script->program, vm, directory, file, input)
+  if (!jz_program_load(&script->program, vm, directory, file, disk, input)
       || !jz_script_bind(script)) {
     jz_script_release(script);
     return NULL;
@@ -89,7 +94,8 @@ jz_script*
 jz_script_load(jz_vm* vm, const char* path)
 {
   jz_arena arena = {0};
-  const char* input = jz_loader_read(jz_vm_loader(vm), &arena, path);
+  const char* disk;
+  const char* input = jz_loader_read(jz_vm_loader(vm), &arena, path, &disk);
   if (!input) {
     jz_report_mistake(jz_vm_reporter(vm), path, 0, 0, "Can't read %s", path);
   }
@@ -104,7 +110,7 @@ jz_script_load(jz_vm* vm, const char* path)
   if (directory) {
     memcpy(directory, path, length);
     directory[length] = 0;
-    script = jz_script_new(vm, directory, path, input);
+    script = jz_script_new(vm, directory, path, disk, input);
   }
   jz_arena_free(&arena);
   return script;
@@ -123,7 +129,7 @@ jz_script_load_text(jz_vm* vm,
     return NULL;
   }
 
-  jz_script* script = jz_script_new(vm, "", file, source.text);
+  jz_script* script = jz_script_new(vm, "", file, NULL, source.text);
   jz_arena_free(&arena);
   return script;
 }
