@@ -23,7 +23,9 @@ enum
   JZ_VARIABLE_CAPTURED = 1 << 2,   /* A copy that belongs to a closure */
   JZ_VARIABLE_NEVER_NULL = 1 << 3, /* Despite its type, only for such a copy */
   JZ_VARIABLE_BOXED = 1 << 4,      /* An inline struct that stays an object */
-  JZ_VARIABLE_SPREAD = 1 << 5,     /* A larger struct that is in registers */
+  JZ_VARIABLE_SPREAD = 1 << 5,     /* A larger struct, or an array, that is in
+                                      registers */
+  JZ_VARIABLE_WHOLE = 1 << 6,      /* An array that has to be an object */
 };
 
 typedef struct
@@ -34,12 +36,13 @@ typedef struct
   uint8_t flags;
   /* The rest belongs to the compiler, and only locals use it */
   uint16_t reg;
+  uint16_t item_count; /* Only for an array in registers */
   uint32_t borrow_count;
   uint32_t moved_in; /* The region that moved it, or zero */
   int64_t box_gain;  /* What it saves to have a struct boxed */
 } jz_variable;
 
-/* Whether the variable is a struct that is spread over registers */
+/* Whether the variable is spread over registers */
 static inline bool
 jz_variable_is_flat(const jz_variable* variable)
 {
@@ -52,7 +55,13 @@ jz_variable_is_flat(const jz_variable* variable)
 static inline size_t
 jz_variable_width(const jz_variable* variable)
 {
-  return jz_variable_is_flat(variable) ? variable->type->struct_info->width : 1;
+  if (!jz_variable_is_flat(variable)) {
+    return 1;
+  }
+
+  return variable->type->kind == JZ_TYPE_ARRAY
+         ? variable->item_count
+         : variable->type->struct_info->width;
 }
 
 typedef enum

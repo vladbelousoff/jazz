@@ -1,0 +1,126 @@
+// Small arrays of simple values can be in registers while they are in a
+// variable, which should only show in the speed
+enum Mode { Slow, Fast }
+struct Vec2 { x: int, y: int }
+
+reads(n: int) -> int {
+  let items = [n, n * 2, n * 3];
+  let sum = items[0] + items[2] * 10;
+  for i in range(0, length(items)) {
+    sum += items[i] * items[length(items) - 1 - i];
+  }
+  return sum;
+}
+print(reads(1)); // => 41
+print(reads(2)); // => 102
+
+// Every type without objects
+types(i: int) -> string {
+  let floats = [0.5, 1.5];
+  let bools = [true, false];
+  let modes = [Mode.Slow, Mode.Fast];
+  let maybe: [?int] = [null, i];
+  let text = floats[i].toString() + (maybe[i] ?? 7).toString();
+  if bools[i] && maybe[0] == null {
+    text += "yes";
+  }
+  return text + match modes[i] {
+    Slow => "slow",
+    Fast => "fast",
+  };
+}
+print(types(0)); // => 0.57yesslow
+print(types(1)); // => 1.51fast
+
+loops(limit: int) -> string {
+  let items = [1, 2, 3];
+  let text = "";
+  for a in items {
+    if a == 2 {
+      continue;
+    }
+    for b in items {
+      if b > limit {
+        break;
+      }
+      text += (a * b).toString();
+      for c in [-a, a] {
+        if a + b + c == 9 {
+          return text + "!";
+        }
+      }
+    }
+    text += ";";
+  }
+  return text;
+}
+print(loops(2)); // => 12;36;
+print(loops(3)); // => 123;369!
+
+// A new array can use the last one, and each round of a loop has its own
+chain(count: int) -> int {
+  let first = [count, count + 1];
+  let second = [first[1], first[0], first[first[1] - first[0]]];
+  let total = 0;
+  for i in range(0, count) {
+    let pair = [i, total];
+    let second = [pair[1], pair[0] * 2];
+    total = second[i % 2] + second[1] + pair[0];
+  }
+  return total * 100 + second[0] * 10 + second[1];
+}
+print(chain(4)); // => 1554
+
+// The items go elsewhere, but the array stays in the registers
+passes(n: int) -> [Vec2] {
+  let items = [n, n + 1];
+  let point = Vec2 { x: items[1], y: items[0] };
+  return [point, Vec2 { ..point, x: reads(items[0]) }];
+}
+print(passes(1)); // => [{"x":2,"y":1},{"x":41,"y":1}]
+
+// These need the array itself
+returned(n: int) -> [int] {
+  let items = [n, n + 1];
+  if items[0] > 1 {
+    return items;
+  }
+  return [..items, length(items)];
+}
+print(returned(1)); // => [1,2,2]
+print(returned(2)); // => [2,3]
+
+captured(n: int) -> () -> int {
+  let items = [n, n + 1];
+  return () => items[0] * 10 + items[1] + length(items);
+}
+print(captured(3)()); // => 36
+
+assigned(n: int) -> int {
+  let items = [n];
+  while length(items) < 20 {
+    items = [..items, items[length(items) - 1] + 1];
+  }
+  let sum = 0;
+  for item in items {
+    sum += item;
+  }
+  return sum;
+}
+print(assigned(1)); // => 210
+
+compared(n: int) -> string {
+  let items = [n, 2];
+  let nested = [items, [n]];
+  let isSame = items == [1, 2];
+  return isSame.toString() + nested.toString() + items.toString();
+}
+print(compared(1)); // => true[[1,2],[1]][1,2]
+print(compared(3)); // => false[[3,2],[3]][3,2]
+
+// Too many for the registers
+many(n: int) -> int {
+  let items = [n, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+  return items[n] + length(items) + items[0];
+}
+print(many(16)); // => 49

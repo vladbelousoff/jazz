@@ -16,6 +16,9 @@
 #define JZ_LOOP_WEIGHT     8
 #define JZ_LOOP_WEIGHT_MAX (1 << 18)
 
+/* The most items that an array in registers can have */
+#define JZ_ARRAY_SPREAD_MAX 16
+
 /* The set of locals that are still needed, one bit for each */
 typedef uint64_t* jz_live_set;
 
@@ -74,6 +77,42 @@ jz_comes_flat(const jz_expr* expr)
   }
 }
 
+bool
+jz_array_can_spread(const jz_expr* expr)
+{
+  if (expr->kind != JZ_EXPR_ARRAY || expr->type->kind != JZ_TYPE_ARRAY) {
+    return false;
+  }
+
+  size_t count = expr->collection.item_count;
+  const jz_type* element = expr->type->element;
+  if (count == 0 || count > JZ_ARRAY_SPREAD_MAX
+      || element->kind == JZ_TYPE_STRUCT || jz_type_is_counted(element)) {
+    return false;
+  }
+
+  for (size_t i = 0; i < count; ++i) {
+    if (expr->collection.items[i].spread) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool
+jz_is_array_length(const jz_expr* expr)
+{
+  if (expr->kind != JZ_EXPR_CALL || !expr->call.function) {
+    return false;
+  }
+
+  /* Only builtins have names that start with a dot */
+  const jz_hir_function* function = expr->call.function;
+  return function->external && strcmp(function->host_name, ".length") == 0
+      && expr->call.args[0].value->type->kind == JZ_TYPE_ARRAY;
+}
+
 static void
 jz_live_copy(const jz_liveness* liveness, jz_live_set to, jz_live_set from)
 {
@@ -124,6 +163,21 @@ jz_live_use(jz_liveness* liveness, jz_expr* expr)
   *word |= bit;
 }
 
+/* Everything is visited in the opposite order of its evaluation */
+static void
+jz_live_expr(jz_liveness* liveness, jz_expr* expr);
+
+/* The value is an array, or something else that has items */
+static void
+jz_live_items(jz_liveness* liveness, jz_expr* expr)
+{
+  if (jz_local_array(expr)) {
+    jz_live_use(liveness, expr);
+  } else {
+    jz_live_expr(liveness, expr);
+  }
+}
+
 /* What it saves if the local that gets the value is boxed */
 static int64_t
 jz_live_source_gain(const jz_variable* local, const jz_expr* value)
@@ -172,9 +226,15 @@ jz_live_declare(jz_liveness* liveness, jz_variable* local, int64_t source_gain)
   }
 }
 
-/* Everything is visited in the opposite order of its evaluation */
 static void
-jz_live_expr(jz_liveness* liveness, jz_expr* expr);
+jz_live_declare_array(jz_variable* local, const jz_expr* value)
+{
+  if (jz_array_can_spread(value)
+      && !(local->flags & (JZ_VARIABLE_ASSIGNED | JZ_VARIABLE_WHOLE))) {
+    local->flags |= JZ_VARIABLE_SPREAD;
+    local->item_count = (uint16_t)value->collection.item_count;
+  }
+}
 
 /* The value goes to a place where a struct has to be boxed */
 static void
@@ -324,6 +384,11 @@ jz_live_match(jz_liveness* liveness,
 static void
 jz_live_call(jz_liveness* liveness, jz_expr* expr)
 {
+  if (jz_is_array_length(expr)) {
+    jz_live_items(liveness, expr->call.args[0].value);
+    return;
+  }
+
   bool is_direct = jz_is_direct_call(expr);
   for (size_t i = expr->call.arg_count; i > 0; --i) {
     const jz_call_arg* arg = &expr->call.args[i - 1];
@@ -369,6 +434,9 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
         update->is_used |=
           update->expr->structure.base->variable == expr->variable;
       }
+      if (jz_local_array(expr)) {
+        expr->variable->flags |= JZ_VARIABLE_WHOLE;
+      }
       jz_live_use(liveness, expr);
       break;
     }
@@ -399,7 +467,7 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
       break;
     case JZ_EXPR_INDEX:
       jz_live_expr(liveness, expr->index.index);
-      jz_live_expr(liveness, expr->index.object);
+      jz_live_items(liveness, expr->index.object);
       break;
     case JZ_EXPR_MATCH:
       jz_live_match(liveness, expr->match, expr->type);
@@ -468,7 +536,7 @@ jz_live_repeat(jz_liveness* liveness, jz_stmt* stmt)
   liveness->weight = weight;
   liveness->loop = loop.parent;
   if (stmt->kind == JZ_STMT_FOR) {
-    jz_live_expr(liveness, stmt->value);
+    jz_live_items(liveness, stmt->value);
   }
 }
 
@@ -481,6 +549,7 @@ jz_live_statement(jz_liveness* liveness, jz_stmt* stmt)
     case JZ_STMT_LET_LOCAL:
       jz_live_declare(liveness, stmt->local,
                       jz_live_source_gain(stmt->local, stmt->value));
+      jz_live_declare_array(stmt->local, stmt->value);
       jz_live_store(liveness, stmt->local, stmt->value);
       break;
     case JZ_STMT_ASSIGN_LOCAL:

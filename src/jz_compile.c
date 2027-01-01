@@ -403,7 +403,7 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest);
 static void
 jz_compile_boxed(jz_compiler* compiler, const jz_expr* expr, int dest);
 
-/* The same for any struct that can spread over the registers from dest on */
+/* The same for a struct or an array that can spread over the registers */
 static void
 jz_compile_flat(jz_compiler* compiler, const jz_expr* expr, int dest);
 
@@ -504,6 +504,21 @@ jz_constant_key(jz_compiler* compiler, const jz_expr* expr, jz_value* out)
   }
 }
 
+/* Finds the register of an item if the array is in some and the index known */
+static bool
+jz_find_item(const jz_expr* expr, int* reg)
+{
+  const jz_variable* array =
+    expr->kind == JZ_EXPR_INDEX ? jz_flat_array(expr->index.object) : NULL;
+  if (!array || expr->index.index->kind != JZ_EXPR_INT) {
+    return false;
+  }
+
+  int32_t index = expr->index.index->i32;
+  *reg = array->reg + index;
+  return index >= 0 && index < array->item_count;
+}
+
 /* An inline struct that comes boxed stays like that */
 static jz_operand
 jz_compile_operand(jz_compiler* compiler, const jz_expr* expr)
@@ -512,6 +527,11 @@ jz_compile_operand(jz_compiler* compiler, const jz_expr* expr)
     .boxed = jz_comes_boxed(expr),
     .type = expr->type,
   };
+
+  /* Arrays in registers never change, so the item needs no borrowing */
+  if (jz_find_item(expr, &operand.reg)) {
+    return operand;
+  }
 
   int offset;
   const jz_expr* root = jz_flat_root(expr, &offset);
@@ -1023,6 +1043,27 @@ jz_compile_flat_field(jz_compiler* compiler,
   compiler->top = top;
 }
 
+/* Reads an item of an array that is in registers */
+static void
+jz_compile_flat_item(jz_compiler* compiler, const jz_expr* expr, int dest)
+{
+  int reg;
+  if (jz_find_item(expr, &reg)) {
+    jz_emit_abc(compiler, expr->line, JZ_OP_COPY, dest, reg, 0);
+    return;
+  }
+
+  int top = compiler->top;
+  const jz_variable* array = expr->index.object->variable;
+  jz_operand index = jz_compile_operand(compiler, expr->index.index);
+  jz_emit_abx(compiler, expr->line, JZ_OP_CHECK_INDEX, index.reg,
+              array->item_count);
+  jz_emit_abc(compiler, expr->line, JZ_OP_GET_VALUE, dest, array->reg,
+              index.reg);
+  jz_finish_operand(compiler, expr->line, index);
+  compiler->top = top;
+}
+
 static void
 jz_compile_access(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
@@ -1030,6 +1071,11 @@ jz_compile_access(jz_compiler* compiler, const jz_expr* expr, int dest)
   const jz_expr* root = jz_flat_root(expr, &offset);
   if (root != expr) {
     jz_compile_flat_field(compiler, expr, root, offset, dest);
+    return;
+  }
+
+  if (expr->kind == JZ_EXPR_INDEX && jz_flat_array(expr->index.object)) {
+    jz_compile_flat_item(compiler, expr, dest);
     return;
   }
 
@@ -1157,6 +1203,15 @@ jz_compile_variant(jz_compiler* compiler, const jz_expr* expr, int dest)
 static void
 jz_compile_call(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
+  if (jz_is_array_length(expr)) {
+    const jz_variable* array = jz_flat_array(expr->call.args[0].value);
+    if (array) {
+      jz_emit_abx(compiler, expr->line, JZ_OP_LOAD_INT, dest,
+                  array->item_count);
+      return;
+    }
+  }
+
   int top = compiler->top;
   int width = jz_comes_boxed(expr) ? 1 : (int)jz_type_width(expr->type);
   jz_operand callee = {0};
@@ -1532,6 +1587,13 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
 static void
 jz_compile_flat(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
+  if (expr->kind == JZ_EXPR_ARRAY) {
+    for (size_t i = 0; i < expr->collection.item_count; ++i) {
+      jz_compile_expr(compiler, expr->collection.items[i].value,
+                      dest + (int)i);
+    }
+    return;
+  }
   if (expr->kind == JZ_EXPR_STRUCT) {
     jz_compile_flat_struct(compiler, expr, dest);
     return;
@@ -1863,9 +1925,50 @@ jz_compile_while(jz_compiler* compiler, const jz_stmt* stmt)
   jz_patch_jumps(compiler, skip);
 }
 
+/* Loops over an array that is in registers */
+static void
+jz_compile_flat_for(jz_compiler* compiler, const jz_stmt* stmt)
+{
+  int top = compiler->top;
+  int local_count = compiler->local_count;
+  const jz_variable* local = jz_flat_array(stmt->value);
+  size_t count =
+    local ? local->item_count : stmt->value->collection.item_count;
+  int array = local ? local->reg : jz_alloc_width(compiler, count);
+  if (!local) {
+    jz_compile_flat(compiler, stmt->value, array);
+  }
+  int index = jz_alloc_register(compiler);
+  int item = jz_alloc_register(compiler);
+  jz_emit_abx(compiler, stmt->line, JZ_OP_LOAD_INT, index, 0);
+
+  jz_loop loop;
+  jz_begin_loop(compiler, &loop);
+  jz_emit_abc(compiler, stmt->line, JZ_OP_NEXT_VALUE, index, array,
+              (int)count);
+  size_t skip = jz_emit_jump(compiler, stmt->line, JZ_OP_JUMP, 0);
+  size_t start = compiler->code_count;
+  jz_add_local(compiler, stmt->local, item);
+  jz_compile_block(compiler, stmt->line, stmt->body);
+  jz_emit_abc(compiler, stmt->line, JZ_OP_LOOP_VALUE, index, array,
+              (int)count);
+  size_t repeat = jz_emit_jump(compiler, stmt->line, JZ_OP_JUMP, 0);
+  jz_patch_jump_to(compiler, repeat, start);
+  jz_patch_jump(compiler, skip);
+  jz_end_loop(compiler);
+
+  compiler->local_count = local_count;
+  compiler->top = top;
+}
+
 static void
 jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
 {
+  if (jz_flat_array(stmt->value) || jz_array_can_spread(stmt->value)) {
+    jz_compile_flat_for(compiler, stmt);
+    return;
+  }
+
   int top = compiler->top;
   int local_count = compiler->local_count;
   int array = jz_alloc_register(compiler);

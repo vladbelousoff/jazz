@@ -85,6 +85,9 @@
   X(TEST_LE_F32, ABC)                                                          \
   X(NEXT, TEST)  /* R[A+2] = R[A][R[A+1]++], or jumps by sBx at the end */     \
   X(LOOP, TEST)  /* The same, but jumps by sBx unless at the end */            \
+  X(NEXT_VALUE, ABS) /* R[A+1] = R[B+R[A]++], or jumps when R[A] is sC. The */ \
+                     /* next instruction is the jump */                        \
+  X(LOOP_VALUE, ABS) /* The same, but jumps unless R[A] is sC */               \
   X(SWITCH, INT) /* Continues at the jump for the member of R[A], and at */    \
                  /* the one after all Bx members when R[A] is null */          \
   X(GET_FIELD, GET_FIELD)                                                      \
@@ -93,6 +96,8 @@
   X(TAKE_FIELD, GET_FIELD) /* R[A] = R[B].fields[C], moves */                  \
   X(GET_ITEM, ABC)                                                             \
   X(BORROW_ITEM, ABC)                                                          \
+  X(CHECK_INDEX, INT) /* Fails unless R[A] is an index for Bx items */         \
+  X(GET_VALUE, ABC)   /* R[A] = R[B+R[C]], which doesn't own an object */      \
   X(GET_CHAR, ABC) /* For strings */                                           \
   X(GET_KEY, ABC)  /* R[A] = R[B][R[C]] or null, for dictionaries */           \
   X(GET_CONST_KEY, ABK)                                                        \

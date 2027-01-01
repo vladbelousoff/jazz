@@ -1,0 +1,7 @@
+pick(index: int) -> int {
+  let items = [1, 2, index];
+  return items[index]; // runtime error in `pick`: The index -1 is out of range, the array has 3 items
+}
+
+print(pick(0)); // => 1
+print(pick(-1));

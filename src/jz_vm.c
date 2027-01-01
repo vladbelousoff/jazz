@@ -478,6 +478,13 @@ jz_vm_move_tail_args(jz_vm* vm,
 #define JZ_VM_THREADED 0
 #endif
 
+static void
+jz_vm_index_error(jz_vm* vm, int32_t index, size_t count)
+{
+  jz_vm_error(vm, "The index %d is out of range, the array has %zu item%s",
+              index, count, count == 1 ? "" : "s");
+}
+
 /* On failure the frames stay as they are, for the report and the cleanup */
 static bool
 jz_vm_loop(jz_vm* vm, jz_frame* first)
@@ -769,6 +776,26 @@ next:
     NEXT;
   }
 
+  OP(NEXT_VALUE) {
+    jz_value* loop = &A;
+    if (loop[0].i32 == jz_decode_sc(code)) {
+      pc += jz_decode_sbx(*pc);
+    } else {
+      loop[1] = (&B)[loop[0].i32++];
+    }
+    ++pc;
+    NEXT;
+  }
+  OP(LOOP_VALUE) {
+    jz_value* loop = &A;
+    if (loop[0].i32 != jz_decode_sc(code)) {
+      loop[1] = (&B)[loop[0].i32++];
+      pc += jz_decode_sbx(*pc);
+    }
+    ++pc;
+    NEXT;
+  }
+
   OP(SWITCH)
     pc += A.tag == JZ_TAG_NULL ? jz_decode_bx(code) : jz_value_enum_index(A);
     pc += jz_decode_sbx(*pc) + 1;
@@ -817,6 +844,15 @@ next:
     A = jz_value_borrow(array->items[index]);
     NEXT;
   }
+  OP(CHECK_INDEX)
+    if (A.i32 < 0 || (uint32_t)A.i32 >= jz_decode_bx(code)) {
+      jz_vm_index_error(vm, A.i32, jz_decode_bx(code));
+      goto fail;
+    }
+    NEXT;
+  OP(GET_VALUE)
+    A = (&B)[C.i32];
+    NEXT;
   OP(GET_CHAR) {
     int32_t index = C.i32;
     if (index < 0 || (size_t)index >= jz_string_count(B)) {
@@ -1059,12 +1095,9 @@ next:
   }
 #endif
 
-out_of_range: {
-  size_t count = jz_value_array(B)->count;
-  jz_vm_error(vm, "The index %d is out of range, the array has %zu item%s",
-              C.i32, count, count == 1 ? "" : "s");
+out_of_range:
+  jz_vm_index_error(vm, C.i32, jz_value_array(B)->count);
   goto fail;
-}
 
 out_of_string: {
   size_t count = jz_string_count(B);
