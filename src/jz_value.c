@@ -135,7 +135,9 @@ jz_object_destroy(jz_object* object)
       case JZ_TAG_ARRAY: {
         jz_array_object* array = (jz_array_object*)object;
         for (size_t i = 0; i < array->count; ++i) {
-          jz_object_drop(&pending, array->items[i]);
+          if (jz_value_is_object(array->items[i])) {
+            jz_object_drop(&pending, array->items[i]);
+          }
         }
         if (array->items != array->first) {
           jz_free(array->items);

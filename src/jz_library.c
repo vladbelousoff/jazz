@@ -234,18 +234,20 @@ jz_library_range(jz_vm* vm,
 {
   (void)arg_count;
   (void)user;
-  int64_t start = args[0].i32;
-  int64_t end = args[1].i32;
-  size_t count = end > start ? (size_t)(end - start) : 0;
+  int32_t start = args[0].i32;
+  int32_t end = args[1].i32;
+  size_t count = end > start ? (size_t)((int64_t)end - start) : 0;
   if (!jz_array_new(count, result)) {
     jz_vm_error(vm, "Out of memory");
     return false;
   }
 
   jz_array_object* array = jz_value_array(*result);
-  for (int64_t i = start; i < end; ++i) {
-    array->items[array->count++] = jz_int((int32_t)i);
+  jz_value* items = array->items;
+  for (size_t i = 0; i < count; ++i) {
+    items[i] = (jz_value){.tag = JZ_TAG_INT, .i32 = start + (int32_t)i};
   }
+  array->count = count;
   return true;
 }
 
