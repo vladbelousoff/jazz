@@ -18,6 +18,8 @@
 #include <mach-o/dyld.h>
 #elif defined(__linux__)
 #include <unistd.h>
+#elif defined(__EMSCRIPTEN__)
+#include "web/host.h"
 #endif
 
 #define JAZZ_PATH_MAX 4096
@@ -179,6 +181,9 @@ jazz_run(const char* input,
   jz_vm_set_loader(vm, jazz_load, directories, NULL);
   bool ok = jz_vm_register(vm, "process.args", "() -> [string]", jazz_get_args,
                            args, NULL);
+#ifdef __EMSCRIPTEN__
+  ok = ok && jazz_register_host(vm);
+#endif
   if (ok && prints_bytecode) {
     ok = jz_print_bytecode(vm, input);
   } else if (ok) {

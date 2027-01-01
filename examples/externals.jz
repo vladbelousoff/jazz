@@ -2,22 +2,15 @@
 // for what that program has to offer, so there is no code here.
 // docs/embedding.md shows the other side
 external playSound(name: string);
-// error 10: The host has no function `playSound`
-
-// The program has to offer everything, or the script doesn't start. The one
-// that runs this example has none of it, so you see these errors
 
 // An external struct is an object of the program. A script can keep it
 // and pass it on, but can't create it or look inside
 external struct Texture;
 external loadTexture(path: string) -> Texture;
-// error 10: The host has no function `loadTexture`
 
 struct Texture impl {
   external width() -> int;
-  // error 12: The host has no function `Texture.width`
   external height() -> int;
-  // error 12: The host has no function `Texture.height`
 
   // Jazz methods can use the external ones
   area() -> int {
@@ -27,7 +20,6 @@ struct Texture impl {
 
 // The program gets told what `T` is
 external getComponent<T>(entity: int) -> ?T;
-// error 10: The host has no function `getComponent`
 
 struct Health {
   hp: int = 100,
@@ -42,7 +34,18 @@ hpOf(entity: int) -> int {
   return health.hp;
 }
 
-// In a program that has them, this works
-if hpOf(1) == 0 {
+// The playground plays the game here, and every sound is a line of text
+playSound("start");
+print("The hero has {} hp".format(hpOf(1)));
+print("The image has {} pixels".format(loadTexture("hero.png").area()));
+if hpOf(2) == 0 {
   playSound("game over");
 }
+
+// A program has to offer everything that a script declares, or the script
+// doesn't start. `jazz` has none of it, so on the command line you get:
+// fails: Error at 4:10: The host has no function `playSound`
+// fails: Error at 9:10: The host has no function `loadTexture`
+// fails: Error at 12:12: The host has no function `Texture.width`
+// fails: Error at 13:12: The host has no function `Texture.height`
+// fails: Error at 22:10: The host has no function `getComponent`

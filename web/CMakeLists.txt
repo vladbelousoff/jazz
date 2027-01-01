@@ -1,6 +1,7 @@
 # The playground, a single page that has everything it needs inside. The engine
 # is the same program as on the command line, and gets its files from the page
 
+target_sources(jazz PRIVATE host.c)
 target_link_options(jazz PRIVATE
   -sMODULARIZE
   -sEXPORT_NAME=createJazz
