@@ -41,6 +41,7 @@ foreach(directory tests/run tests/fail tests/crash tests/packages examples)
   set(output ${CMAKE_CURRENT_BINARY_DIR}/${directory})
   file(MAKE_DIRECTORY ${output})
   file(GLOB scripts CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)
+  list(REMOVE_ITEM scripts dice.jz) # Has a library, see below
   foreach(script IN LISTS scripts)
     add_test(NAME ${directory}/${script} WORKING_DIRECTORY ${source}
       COMMAND check_script $<TARGET_FILE:jazz> ${script} ${output}/${script})
@@ -68,10 +69,11 @@ set(source ${CMAKE_CURRENT_SOURCE_DIR}/native)
 set(output ${CMAKE_CURRENT_BINARY_DIR}/native)
 file(MAKE_DIRECTORY ${output}/output)
 add_test(NAME native_setup COMMAND ${CMAKE_COMMAND}
-  -DSOURCE=${source} -DOUTPUT=${output} -P ${source}/setup.cmake)
+  -DSOURCE=${source} -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples -DOUTPUT=${output}
+  -P ${source}/setup.cmake)
 set_tests_properties(native_setup PROPERTIES FIXTURES_SETUP native)
 file(GLOB scripts CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)
-foreach(script IN LISTS scripts)
+foreach(script IN LISTS scripts ITEMS dice.jz)
   add_test(NAME native/${script} WORKING_DIRECTORY ${output}
     COMMAND check_script $<TARGET_FILE:jazz> ${script} ${output}/output/${script})
   set_tests_properties(native/${script} PROPERTIES FIXTURES_REQUIRED native)

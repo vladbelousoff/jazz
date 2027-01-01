@@ -4,4 +4,5 @@ file(GLOB old ${OUTPUT}/*.jz)
 if(old)
   file(REMOVE ${old})
 endif()
-file(COPY ${SOURCE}/ DESTINATION ${OUTPUT})
+file(COPY ${SOURCE}/ ${EXAMPLES}/dice.jz ${EXAMPLES}/packages DESTINATION ${OUTPUT}
+  PATTERN build EXCLUDE)

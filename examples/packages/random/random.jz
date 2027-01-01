@@ -1,0 +1,37 @@
+// What a script sees of the package. Everything `external` is in random.cpp
+package random;
+
+// Makes random numbers. It changes with every number, which a value in
+// Jazz can't do, so it is an object of the library
+export external struct Random;
+
+// Different numbers every time
+export external create() -> Random;
+
+// Always the same numbers for the same seed, for example in a test
+export external seeded(seed: int) -> Random;
+
+struct Random impl {
+  // Both `min` and `max` can come up
+  external between(min: int, max: int) -> int;
+
+  // From 0.0 up to 1.0, but never 1.0 itself
+  external fraction() -> float;
+
+  // The same items in another order
+  external shuffle<T>(items: [T]) -> [T];
+
+  // What doesn't need C++ is easier to write in Jazz
+
+  chance(probability: float) -> bool {
+    return self.fraction() < probability;
+  }
+
+  // Returns null if there are no items
+  pick<T>(items: [T]) -> ?T {
+    if items.length() == 0 {
+      return null;
+    }
+    return items[self.between(0, items.length() - 1)];
+  }
+}

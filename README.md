@@ -77,7 +77,8 @@ Basics like `print`, `input` and `range` are always there. Import the rest:
 | [`syntax`](lib/syntax.jz) | Tokens and syntax trees, for writing your own tools ([example](examples/parsing.jz)) |
 
 **Need more?** [Packages](docs/native-packages.md) can add anything that C and C++ can do. Put them
-into `packages` next to your script, and `jazz` builds them when you import them.
+into `packages` next to your script, and `jazz` builds them when you import them. For a start, try
+[dice.jz](examples/dice.jz), which gets its random numbers from a package.
 
 ## Embedding
 

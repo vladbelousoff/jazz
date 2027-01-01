@@ -1,0 +1,24 @@
+// `random` isn't a part of Jazz, but a package in the directory `packages`
+// next to this file. A package can have a library in C or C++. Here it is
+// only source code, so the first start takes a few seconds and needs CMake
+// and a C++ compiler
+import random;
+
+// A seed gives the same numbers every time, so you know what comes up
+let dice = random.seeded(1);
+let rolls = (1..4).map((n: int) => dice.between(1, 6));
+print(rolls); // => [3,6,5]
+
+// The package also has functions that are written in Jazz
+print(dice.chance(0.25)); // => false
+print(dice.pick(["sword", "shield", "potion"])); // => sword
+
+// This one is C++ and works with every type
+print(dice.shuffle(["Ada", "Bob", "Eve", "Sam"])); // => ["Ada","Sam","Eve","Bob"]
+
+// Without a seed, the numbers are different every time
+let surprise = random.create().between(1, 6);
+print(surprise >= 1 && surprise <= 6); // => true
+
+// Mistakes stop the script, like everywhere else
+dice.between(6, 1); // runtime error in `<main>`: The minimum is above the maximum

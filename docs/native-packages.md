@@ -76,7 +76,20 @@ program:
 
 ## Making a package
 
-This one has a function in C and one in Jazz:
+**Start from the example**, [examples/packages/random](../examples/packages/random). It has an object
+with methods, a generic function, errors, and functions in Jazz. Copy the directory, then change
+`random` to the name of your package:
+
+- The directory, `random.jz` and `random.cpp`
+- `name` in `jazz.json`
+- `package random;` in the `.jz` file
+- All names in `CMakeLists.txt`
+- Every `"random.` in the `.cpp` file, like in `"random.create"`
+
+If you miss one, the message tells you what doesn't fit.
+
+The rest of this chapter explains each file with an even smaller package. It has one function in C and
+one in Jazz:
 
 ```
 hello/
@@ -372,6 +385,5 @@ the working directory. On Linux and macOS, packages can't see each other's funct
 
 - **Releases** with `jazz`, `lib`, `include` and `cmake`, so that nobody has to build Jazz to try a
   package.
-- **An example package** to start from.
 - **No `jazz add` yet.** People share archives, and the command can come later without changing any
   package.

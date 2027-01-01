@@ -5,7 +5,7 @@ const GROUPS = [
   ["Working with data", ["collections", "structs", "builtins", "enums", "optionals", "errors"]],
   ["Reusing code", ["generics", "traits", "imports", "game", "game/math"]],
   ["Using the library", ["output", "input", "arguments", "files", "parsing"]],
-  ["Talking to a host program", ["externals"]],
+  ["Talking to C and C++", ["externals"]],
   ["Putting it together", ["battle", "life"]],
 ];
 

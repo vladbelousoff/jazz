@@ -20,6 +20,8 @@ read_script("${ROOT}/web/page.js" page)
 set(files "")
 file(GLOB_RECURSE paths RELATIVE "${ROOT}"
   "${ROOT}/lib/*.jz" "${ROOT}/examples/*.jz")
+# A browser can't load the library of a package
+list(FILTER paths EXCLUDE REGEX "^examples/(dice\\.jz|packages/)")
 foreach(path IN LISTS paths)
   read_script("${ROOT}/${path}" text)
   string(APPEND files

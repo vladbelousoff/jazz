@@ -34,11 +34,12 @@ is the **[playground](https://vladbelousoff.github.io/jazz/)**, where you can ch
 | 19 | [arguments.jz](arguments.jz) | The arguments of a script |
 | 20 | [files.jz](files.jz) | Reading and writing files, listing directories |
 | 21 | [parsing.jz](parsing.jz) | A calculator that lets Jazz read the formulas |
-| | **Talking to a host program** | |
+| | **Talking to C and C++** | |
 | 22 | [externals.jz](externals.jz) | Functions and types that come from your program |
+| 23 | [dice.jz](dice.jz) | A package with a library, in [packages/random](packages/random). Not in the playground |
 | | **Putting it together** | |
-| 23 | [battle.jz](battle.jz) | Ada against a dragon, with a bit of everything |
-| 24 | [life.jz](life.jz) | Conway's Game of Life |
+| 24 | [battle.jz](battle.jz) | Ada against a dragon, with a bit of everything |
+| 25 | [life.jz](life.jz) | Conway's Game of Life |
 
 ## Imports and packages
 
