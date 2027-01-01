@@ -11,6 +11,8 @@
 
 #define JZ_VALUE_MAX_DEPTH 4096
 
+#define JZ_ARRAY_CAPACITY_MIN 4
+
 JZ_THREAD_LOCAL jz_struct_table jz_structs;
 
 static void*
@@ -135,7 +137,9 @@ jz_object_destroy(jz_object* object)
         for (size_t i = 0; i < array->count; ++i) {
           jz_object_drop(&pending, array->items[i]);
         }
-        jz_free(array->items);
+        if (array->items != array->first) {
+          jz_free(array->items);
+        }
         break;
       }
       case JZ_TAG_DICT: {
@@ -355,12 +359,16 @@ jz_array_reserve(jz_array_object* array, size_t extra)
     return true;
   }
 
-  jz_value* items =
-    jz_grow(array->items, &array->capacity, needed, sizeof(*items));
+  bool is_first = array->items == array->first;
+  jz_value* items = jz_grow(is_first ? NULL : array->items, &array->capacity,
+                            needed, sizeof(*items));
   if (!items) {
     return false;
   }
 
+  if (is_first) {
+    memcpy(items, array->first, array->count * sizeof(*items));
+  }
   array->items = items;
   return true;
 }
@@ -368,21 +376,23 @@ jz_array_reserve(jz_array_object* array, size_t extra)
 bool
 jz_array_new(size_t capacity, jz_value* out)
 {
-  jz_value value;
-  jz_array_object* array = jz_object_new(sizeof(*array), JZ_TAG_ARRAY, &value);
+  if (capacity < JZ_ARRAY_CAPACITY_MIN) {
+    capacity = JZ_ARRAY_CAPACITY_MIN;
+  }
+  if (capacity > INT32_MAX
+      || capacity > (SIZE_MAX - sizeof(jz_array_object)) / sizeof(jz_value)) {
+    return false;
+  }
+
+  size_t size = sizeof(jz_array_object) + capacity * sizeof(jz_value);
+  jz_array_object* array = jz_object_new(size, JZ_TAG_ARRAY, out);
   if (!array) {
     return false;
   }
 
   array->count = 0;
-  array->capacity = 0;
-  array->items = NULL;
-  if (!jz_array_reserve(array, capacity)) {
-    jz_value_clear(&value);
-    return false;
-  }
-
-  *out = value;
+  array->capacity = capacity;
+  array->items = array->first;
   return true;
 }
 

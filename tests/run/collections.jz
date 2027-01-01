@@ -43,3 +43,18 @@ print(table[1]); // => null
 let long = reduce(range(0, 1000), cast<[int]>([]), (rest: [int], n: int) => [..rest, n]);
 print(length(long)); // => 1000
 print(long[999]); // => 999
+
+// Growing one of them leaves the others alone
+grown(count: int) -> [[string]] {
+  let items = ["a"];
+  let kept = [items];
+  for i in range(0, count) {
+    items = [..items, i.toString()];
+    if i % 4 == 0 {
+      kept = [..kept, items, [..items, ..items]];
+    }
+  }
+  return kept;
+}
+print(grown(6));
+// => [["a"],["a","0"],["a","0","a","0"],["a","0","1","2","3","4"],["a","0","1","2","3","4","a","0","1","2","3","4"]]

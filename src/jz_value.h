@@ -57,7 +57,8 @@ typedef struct
   jz_object object;
   size_t count;
   size_t capacity;
-  jz_value* items;
+  jz_value* items;  /* Points to `first` until the array grows */
+  jz_value first[]; /* In the same allocation, so small arrays are fast */
 } jz_array_object;
 
 typedef struct
