@@ -1,7 +1,7 @@
 # Native packages
 
-> **This is a design, not a feature.** None of it is in Jazz yet, but a prototype
-> [was tested](#what-was-tested) on Windows and Linux.
+> **This is a design, not a feature.** None of it is in Jazz yet. A prototype
+> [was tested](#what-was-tested) on Windows and Linux, but with an older API of Jazz.
 
 Today a script can only do what the program around it offers, so `jazz` is limited to its small
 library. With native packages, anybody can add what's missing, like sound, windows or a
@@ -14,7 +14,8 @@ database, and share it.
 - **To use one**, put it into `packages` next to your script and import it.
 - **One library fits all.** It works in `jazz` and in every program that embeds it, even when
   they were built with different compilers.
-- **Problems show up before the script starts**, like a missing function or an old dependency.
+- **Problems show up before the script starts**, like a missing function, a wrong type or an old
+  dependency.
 
 ### To decide
 
@@ -22,10 +23,8 @@ These choices change how Jazz works today, or are hard to take back:
 
 1. **Imports start next to the script**, not in the working directory. Scripts that rely on the
    working directory would have to change.
-2. **Libraries can call functions of a script**, with a new `jz_call`. Today a program can only
-   keep and return them.
-3. **Every package needs a `jazz.json`**, even without a library, so that it has a version.
-4. **No `jazz add` at first.** People share archives. The command can come later without changing
+2. **Every package needs a `jazz.json`**, even without a library, so that it has a version.
+3. **No `jazz add` at first.** People share archives. The command can come later without changing
    any package.
 
 ## Using a package
@@ -66,17 +65,19 @@ directory.
 
 ### When something is wrong
 
-All of these stop the script before its first line:
+All of these stop the script from loading, and go to the [reporter](embedding.md#problems) of the
+program:
 
 | Problem | Message |
 | --- | --- |
-| No library for this system | ``The package `hello` has no library for linux-arm64, only for windows-x64, linux-x64`` |
+| No library for this system | ``Error: The package `hello` has no library for linux-arm64, only for windows-x64, linux-x64`` |
 | A function is missing in the library | ``Error at packages/hello/hello.jz:3:17: `hello.add` is missing in packages/hello/linux-x64/hello.so`` |
+| A function has other types | ``Error at packages/hello/hello.jz:3:17: `hello.add` is (float, int) -> int in the script, but (int, int) -> int in packages/hello/linux-x64/hello.so`` |
 | A dependency is missing | ``Error at packages/http/http.jz:3:8: The package `http` needs `url` 1.2.0, which isn't installed`` |
 | A dependency is too old | ``Error at packages/http/http.jz:3:8: The package `http` needs `url` 1.2.0, but packages/url has 1.0.3`` |
-| The library needs a newer Jazz | ``Can't load packages/hello/linux-x64/hello.so for the package `hello`: It needs a newer version of Jazz`` |
-| The library can't start | ``The package `sound` can't start: No audio device`` |
-| Your own file has the package's name | ``Unknown name `hello`, hello.jz doesn't have `package hello;` `` |
+| The library needs a newer Jazz | ``Error: Can't load packages/hello/linux-x64/hello.so for the package `hello`: It needs a newer version of Jazz`` |
+| The library can't start | ``Error: The package `sound` can't start: No audio device`` |
+| Your own file has the package's name | ``Error at main.jz:3:7: Unknown name `hello`, hello.jz doesn't have `package hello;` `` |
 
 ## Making a package
 
@@ -143,13 +144,14 @@ letter like `é` can change when an archive is unpacked on another system.
 
 ### The library
 
-Only `jz_package_open` is required. It registers the functions under their full names:
+Only `jz_package_open` is required. It registers the functions under their full names, with
+[their types](embedding.md#types-in-c):
 
 ```c
 #include "jz_package.h"
 
 static bool
-add(jz_vm* vm, const jz_value* args, size_t arg_count,
+add(jz_script* script, const jz_value* args, size_t arg_count,
     jz_value* result, void* user)
 {
   int32_t a;
@@ -165,11 +167,11 @@ add(jz_vm* vm, const jz_value* args, size_t arg_count,
 bool
 jz_package_open(jz_vm* vm)
 {
-  return jz_vm_register(vm, "hello.add", add, NULL);
+  return jz_vm_register(vm, "hello.add", "(int, int) -> int", add, NULL, NULL);
 }
 ```
 
-C++ is shorter:
+C++ is shorter, and finds out the types itself:
 
 ```cpp
 #include "jz.hpp"
@@ -182,8 +184,10 @@ jz_package_open(jz_vm* vm)
 }
 ```
 
-The [embedding guide](embedding.md) applies here too, except for creating machines and running
-scripts.
+The [embedding guide](embedding.md) applies here too, except for machines and for loading scripts.
+So a library can also [call functions](embedding.md#calling-a-script-in-c) that a script gives it.
+
+### State
 
 `jz_package_open` runs for every script that imports the package. **Keep state there, not in
 global variables.** This package counts from one in every script:
@@ -194,7 +198,7 @@ global variables.** This package counts from one in every script:
 #include <stdlib.h>
 
 static bool
-next(jz_vm* vm, const jz_value* args, size_t arg_count,
+next(jz_script* script, const jz_value* args, size_t arg_count,
      jz_value* result, void* user)
 {
   int32_t* number = user;
@@ -206,13 +210,28 @@ bool
 jz_package_open(jz_vm* vm)
 {
   int32_t* number = calloc(1, sizeof(*number));
-  if (!number || !jz_vm_on_end(vm, free, number)) {
+  if (!number
+      || !jz_vm_register(vm, "ticket.next", "() -> int", next, number, free)) {
     free(number);
     return false;
   }
 
-  return jz_vm_register(vm, "ticket.next", next, number);
+  return true;
 }
+```
+
+- **The state lives as long as the script is loaded**, so it stays between calls. A program that
+  loads a changed script starts with a new one.
+- **Several functions can share it.** All functions of a package are released together, so pass
+  `release` only to the first one that you register. In C++, let the lambdas share a
+  `std::shared_ptr`.
+- **Handles can outlive it**, when the program frees its machine first. If releasing one needs the
+  state, give it [a share](embedding.md#handles-in-c).
+
+If the package can't start, say why with `jz_package_error`, and return `false`:
+
+```c
+jz_package_error(vm, "No audio device");
 ```
 
 ### Building it
@@ -261,6 +280,7 @@ library.
 - **Your functions win** over those of a package. If you register all of them, the library isn't
   even loaded. That makes packages work where libraries can't be loaded, like in a browser.
 - **Don't add a directory** if you don't trust the people who can put files there.
+- **A [guard](embedding.md#endless-scripts) doesn't stop a library**, only scripts.
 
 ## How it works
 
@@ -286,17 +306,22 @@ typedef struct
 } jz_package_export;
 ```
 
-### From the import to the end of the script
+### From loading a script to unloading it
 
 1. **Check.** Jazz reads the `jazz.json` of each package, then parses and checks all files. With
    `--ast`, `--bytecode` or a mistake in the script, it loads no library.
 2. **Load.** Dependencies first, Jazz loads each library, compares the version, hands over the
    table and calls `jz_package_open`. A library can only register names of its own package. In
-   the end, every `external` function must be there.
-3. **Run.** The functions are already looked up, so calling a library costs about the same as
-   calling the program.
-4. **Clean up.** After the script, even a failed one, its variables are cleared. Then the
-   functions given to `jz_vm_on_end` run, the last one first.
+   the end, every `external` function must be there, with the right types.
+3. **Run and call.** The functions are already looked up, so calling a library costs about the same
+   as calling the program.
+4. **Unload.** When nothing uses the script anymore, or its machine is freed, the functions of its
+   packages are released.
+
+What `jz_package_open` registers **belongs to the script that is loading**, not to the machine. So
+scripts don't share the state of a package, and a library never replaces a function of the program.
+If the program has a function with the same name, the one of the library is never called, but still
+released at the end.
 
 Libraries stay loaded until the process ends. The next script only calls `jz_package_open` again.
 
@@ -312,6 +337,8 @@ From the first release on, this can't change anymore:
 
 - A `jz_value` has 8 bytes and is passed by value.
 - Ids are FNV-1a hashes of names.
+- `jz_name` has a text and an id. The numbers of `jz_kind` stay, and new ones follow at the end.
+- Types are spelled as they are now, so old libraries still fit.
 - The functions in the table keep their parameters and what they do.
 
 Everything else can, like the inside of a value, how arrays are stored, and the bytecode.
@@ -321,18 +348,16 @@ Everything else can, like the inside of a value, how arrays are stored, and the 
 | Function | What it does |
 | --- | --- |
 | `jz_vm_add_packages(vm, directory)`<br>`vm.add_packages(directory)` in C++ | Lets scripts import the packages in a directory |
-| `jz_vm_on_end(vm, fn, user)` | Runs a function when the script is over |
-| `jz_call(vm, function, args, count, &out)` | Calls a function of the script from a running `external` function |
+| `jz_package_error(vm, fmt, ...)` | Explains why `jz_package_open` returns `false` |
 | `jz_source_is_import(source)` | Tells a loader if a file is for an `import`, or if the script asked for it with `syntax.parseFile` |
-| `jz::bind(vm, name, function)` | `vm.bind` for libraries in C++ |
 
 ## Releases of Jazz
 
 Nobody should have to build Jazz to try a package. Each system gets a download with `jazz`,
 `lib`, `include` and `cmake`, which is enough to run scripts and make packages.
 
-- Jazz needs a **version number**, which it doesn't have yet. `jazz --version` should also print
-  the name of the system, as used in `jazz.json`.
+- Jazz needs a **version number**, which it doesn't have yet, like `JZ_VERSION` in `jz.h`.
+  `jazz --version` should also print the name of the system, as used in `jazz.json`.
 - On Windows, link the C runtime statically, or `jazz` needs `VCRUNTIME140.dll`.
 - On Linux, don't link everything statically, or `jazz` can't load libraries.
 - Scripts could start with `#!/usr/bin/env jazz`, which is an error today.
@@ -356,11 +381,18 @@ Nobody should have to build Jazz to try a package. Each system gets a download w
 | Jazz as a shared library | Every program would have to switch to it, and ship a build that fits all packages |
 | Linking to functions of the program | On Windows, it ties a library to one `.exe`. It would work in `jazz.exe`, but not in a game |
 | One exported C function per `external` | Names like `Counter.value` need extra rules, and there's no place for state |
+| A function that runs when a script is unloaded | `release` already does, and nobody has to remember it |
 | Calling any C library directly | The `.jz` file would have to describe C types and who frees what. Mistakes would crash |
 
 ## What was tested
 
-The prototype has everything above except `vm.add_packages` and the releases. All 127 tests of
+**The prototype is older than the current API**, so these are still to be tested:
+
+- Functions that belong to a script, and are released with it
+- The types of a library, and `jz_package_error`
+- Problems that go to the reporter
+
+Otherwise, it has everything above except `vm.add_packages` and the releases. All 127 tests of
 Jazz pass with it on Windows (Visual Studio 2022) and Linux (GCC 15), though the expected message
 of one had to change. Also tested:
 
@@ -376,15 +408,15 @@ macOS, ARM and the browser weren't available.
 
 ## Steps
 
-Each step is useful by itself. In the prototype, the first five take about 1,700 new lines:
+Each step is useful by itself. In the prototype, the first four took about 1,700 new lines, together
+with `jz_call`, which Jazz has now:
 
 1. Fix what's in the way. On Windows, `jazz` doesn't find `lib` when its path has letters like
    `é` or `ж`.
 2. Look for imports next to the script. This also fixes `syntax.parseFile("json.jz")`, which
    reads the library's file today instead of yours.
 3. Add packages without libraries, with `jazz.json`, dependencies and `--packages`.
-4. Add `jz_vm_on_end` and `jz_call`.
-5. Add libraries, with the table, `jz_package.h`, the CMake function, and tests that build small
-   packages, including broken ones.
-6. Write a guide for authors, and add an example package.
-7. Make releases.
+4. Add libraries, with functions that belong to a script, the table, `jz_package.h`, the CMake
+   function, and tests that build small packages, including broken ones.
+5. Write a guide for authors, and add an example package.
+6. Make releases.
