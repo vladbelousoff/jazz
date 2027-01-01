@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(jazz VERSION 0.1.0 LANGUAGES C)
+project(jazz VERSION 0.0.1 LANGUAGES C)
 
 # Like Visual Studio, which also starts with Debug
 get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
