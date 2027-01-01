@@ -68,8 +68,14 @@ jazz_find_directory(const char* arg, char* buffer, size_t size)
 {
   bool ok = false;
 #ifdef _WIN32
-  DWORD written = GetModuleFileNameA(NULL, buffer, (DWORD)size);
-  ok = written > 0 && written < size;
+  wchar_t wide[JAZZ_PATH_MAX];
+  DWORD written = GetModuleFileNameW(NULL, wide, JAZZ_PATH_MAX);
+  ok = written > 0 && written < JAZZ_PATH_MAX;
+  if (ok) {
+    ok = WideCharToMultiByte(CP_UTF8, 0, wide, -1, buffer, (int)size, NULL,
+                             NULL)
+       > 0;
+  }
 #elif defined(__APPLE__)
   uint32_t capacity = (uint32_t)size;
   ok = _NSGetExecutablePath(buffer, &capacity) == 0;

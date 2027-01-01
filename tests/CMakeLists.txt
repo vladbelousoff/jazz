@@ -53,6 +53,12 @@ file(MAKE_DIRECTORY ${output})
 add_test(NAME paths WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/paths
   COMMAND check_script $<TARGET_FILE:jazz> scripts/main.jz ${output}/main.jz)
 
+# The library is found in every directory
+add_test(NAME unicode_path COMMAND ${CMAKE_COMMAND}
+  -DJAZZ=$<TARGET_FILE:jazz> -DLIB=${PROJECT_SOURCE_DIR}/lib
+  -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/unicode_path
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/unicode_path.cmake)
+
 # The examples also show all of the syntax
 set(source ${PROJECT_SOURCE_DIR}/examples)
 file(GLOB examples CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)

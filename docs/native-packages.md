@@ -407,8 +407,8 @@ macOS, ARM and the browser weren't available.
 Each step is useful by itself. In the prototype, the first four took about 1,700 new lines, together
 with `jz_call`, which Jazz has now:
 
-1. Fix what's in the way. On Windows, `jazz` doesn't find `lib` when its path has letters like
-   `é` or `ж`.
+1. **Done:** fix what's in the way. On Windows, `jazz` didn't find `lib` when its path had letters
+   like `é` or `ж`.
 2. **Done:** look for imports next to the script. This also fixed `syntax.parseFile("json.jz")`, which
    read the library's file instead of yours.
 3. Add packages without libraries, with `jazz.json`, dependencies and `--packages`.
