@@ -16,6 +16,7 @@ typedef struct
   jz_module* loading;
   jz_package* packages;
   jz_loader source_loader;
+  const char* directory;
   jz_reporter* reporter;
   jz_arena* arena;
   jz_arena* names;
@@ -65,6 +66,12 @@ jz_source_read(jz_source* source, const char* path)
     source->text = text;
   }
   return text != NULL;
+}
+
+bool
+jz_source_is_import(const jz_source* source)
+{
+  return source->is_import;
 }
 
 const char*
@@ -236,6 +243,26 @@ jz_module_package(jz_module_loader* loader, const jz_module* module)
   return package;
 }
 
+/* The library comes from the same place. Returns NULL without such a file */
+static const char*
+jz_module_read(const jz_module_loader* loader, const char* file)
+{
+  jz_source source = {.arena = loader->arena, .is_import = true};
+  jz_loader host = loader->source_loader;
+  if (host.fn) {
+    return host.fn(&source, file, host.user) ? source.text : NULL;
+  }
+
+  size_t size = strlen(loader->directory) + strlen(file) + 1;
+  char* path = jz_arena_alloc(loader->arena, size);
+  if (!path) {
+    return NULL;
+  }
+
+  snprintf(path, size, "%s%s", loader->directory, file);
+  return jz_source_read(&source, path) ? source.text : NULL;
+}
+
 /* Returns NULL after an error */
 static jz_module*
 jz_module_load(jz_module_loader* loader,
@@ -268,8 +295,7 @@ jz_module_import(jz_module_loader* loader, const jz_ast_node* node)
     return module;
   }
 
-  const char* input =
-    jz_loader_read(loader->source_loader, loader->arena, file);
+  const char* input = jz_module_read(loader, file);
   if (!input) {
     jz_report_mistake(loader->reporter, token->file, token->line, token->column,
                       "Can't read the module `%s` from %s", text, file);
@@ -362,6 +388,7 @@ jz_modules_load(jz_module** modules,
                 jz_arena* arena,
                 jz_arena* names,
                 jz_names* known,
+                const char* directory,
                 const char* file,
                 const char* input)
 {
@@ -371,6 +398,7 @@ jz_modules_load(jz_module** modules,
     .modules = modules,
     .last = modules,
     .source_loader = source_loader,
+    .directory = directory,
     .reporter = reporter,
     .arena = arena,
     .names = names,

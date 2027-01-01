@@ -118,12 +118,13 @@ typedef struct jz_source jz_source;
 
 /*
  * Gives the text of a file to the source, or returns false when there is none.
- * The path of `import game.math;` is "game/math.jz".
+ * The path of `import game.math;` is "game/math.jz", in every file.
  */
 typedef bool (*jz_loader_fn)(jz_source* source, const char* path, void* user);
 
 /*
- * Without a loader, or with NULL, files come from the working directory.
+ * Without a loader, or with NULL, files come from the disk. Imports start next to
+ * the file of jz_script_load, and everything else in the working directory.
  * `release` can be NULL. It gets `user` when the loader is replaced or the
  * machine is freed.
  */
@@ -186,6 +187,10 @@ jz_source_set(jz_source* source, const char* text, size_t length);
 bool
 jz_source_read(jz_source* source, const char* path);
 
+/* Otherwise the host or `syntax.parseFile` asked for this path */
+bool
+jz_source_is_import(const jz_source* source);
+
 /*
  * Gets the file from the loader, and checks and compiles it. Returns NULL
  * after reporting what is wrong, also when the host lacks a function. The
@@ -194,7 +199,10 @@ jz_source_read(jz_source* source, const char* path);
 jz_script*
 jz_script_load(jz_vm* vm, const char* path);
 
-/* The same with a text. The file is only for reports, and can be NULL */
+/*
+ * The same with a text. The file is only for reports, and can be NULL. Without a
+ * loader, imports start in the working directory.
+ */
 jz_script*
 jz_script_load_text(jz_vm* vm,
                     const char* file,

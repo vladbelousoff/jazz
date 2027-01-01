@@ -149,9 +149,17 @@ Functions are found by their text, so they never get mixed up.
 
 ## Imports
 
-`import game.math;` loads `game/math.jz` from the working directory. The library works the same
-way, so **copy the files you need from [lib](../lib)**. To load from somewhere else, set a
-loader. In C++:
+`import game.math;` loads `game/math.jz`, and **paths start next to the script**, also for imports in
+other files:
+
+| You load the script with | Imports start |
+| --- | --- |
+| `vm.load("scripts/main.jz")`, `jz_script_load` | In `scripts` |
+| A text | In the working directory |
+| A loader | Wherever it looks for them |
+
+The library works the same way, so **copy the files you need from [lib](../lib)**. To load from
+somewhere else, set a loader. In C++:
 
 ```cpp
 vm.set_loader([&](std::string_view path) -> std::optional<std::string> {
@@ -174,7 +182,8 @@ jz_vm_set_loader(vm, load, NULL, NULL);
 ```
 
 The loader gets every import, including library files like `json.jz`, and the path of a script that
-you load without its text. Each file is loaded only once per script.
+you load without its text. It also gets the paths for `syntax.parseFile`, and in C,
+`jz_source_is_import(source)` tells them apart. Each file is loaded only once per script.
 
 ## Input and output
 
@@ -589,6 +598,7 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_vm_set_guard(vm, steps, guard, user, release)` | Sets what can [stop a script](#endless-scripts). `NULL` removes it |
 | `jz_source_set(source, text, length)` | Gives the text of a file to Jazz, which copies it |
 | `jz_source_read(source, path)` | Reads the text of a file |
+| `jz_source_is_import(source)` | Tells a loader if the path is for an `import` |
 | `jz_script_load(vm, path)` | Gets a script from the loader, and checks and compiles it |
 | `jz_script_load_text(vm, file, text, length)` | The same with a text. The file is only for messages, and can be `NULL` |
 | `jz_script_retain(script)`<br>`jz_script_release(script)` | Adds or drops a reference. `NULL` is fine |

@@ -97,19 +97,37 @@ jazz_find_directory(const char* arg, char* buffer, size_t size)
   return snprintf(buffer, size, "./") > 0;
 }
 
+/* Where imports come from. Both are empty or end with a slash */
+typedef struct
+{
+  char jazz[JAZZ_PATH_MAX];
+  char script[JAZZ_PATH_MAX];
+} jazz_directories;
+
+static bool
+jazz_read_from(jz_source* source,
+               const char* directory,
+               const char* subdirectory,
+               const char* path)
+{
+  char file[2 * JAZZ_PATH_MAX];
+  int length =
+    snprintf(file, sizeof(file), "%s%s%s", directory, subdirectory, path);
+  return length > 0 && (size_t)length < sizeof(file)
+      && jz_source_read(source, file);
+}
+
 /* The library comes first, so that no script can replace it */
 static bool
 jazz_load(jz_source* source, const char* path, void* user)
 {
-  const char* directory = user;
-  char file[JAZZ_PATH_MAX];
-  int length = snprintf(file, sizeof(file), "%slib/%s", directory, path);
-  if (length > 0 && (size_t)length < sizeof(file)
-      && jz_source_read(source, file)) {
-    return true;
+  if (!jz_source_is_import(source)) {
+    return jz_source_read(source, path);
   }
 
-  return jz_source_read(source, path);
+  const jazz_directories* directories = user;
+  return jazz_read_from(source, directories->jazz, "lib/", path)
+      || jazz_read_from(source, directories->script, "", path);
 }
 
 /* What follows the script on the command line */
@@ -142,7 +160,7 @@ jazz_get_args(jz_script* script,
 
 static bool
 jazz_run(const char* input,
-         char* directory,
+         jazz_directories* directories,
          jazz_args* args,
          bool prints_bytecode)
 {
@@ -152,7 +170,7 @@ jazz_run(const char* input,
     return false;
   }
 
-  jz_vm_set_loader(vm, jazz_load, directory, NULL);
+  jz_vm_set_loader(vm, jazz_load, directories, NULL);
   bool ok = jz_vm_register(vm, "process.args", "() -> [string]", jazz_get_args,
                            args, NULL);
   if (ok && prints_bytecode) {
@@ -229,11 +247,20 @@ jazz_main(int argc, char* argv[])
     return false;
   }
 
-  char directory[JAZZ_PATH_MAX];
-  if (!jazz_find_directory(argv[0], directory, sizeof(directory))) {
+  jazz_directories directories;
+  if (!jazz_find_directory(argv[0], directories.jazz,
+                           sizeof(directories.jazz))) {
     fprintf(stderr, "The path of %s is too long\n", argv[0]);
     return false;
   }
+
+  size_t length = (size_t)(jz_path_basename(path) - path);
+  if (length >= sizeof(directories.script)) {
+    fprintf(stderr, "The path of the script is too long\n");
+    return false;
+  }
+  memcpy(directories.script, path, length);
+  directories.script[length] = 0;
 
   char* input = jazz_read_file(path);
   if (!input) {
@@ -241,7 +268,7 @@ jazz_main(int argc, char* argv[])
   }
 
   bool ok = prints_ast ? jz_print_ast(input)
-                       : jazz_run(input, directory, &args, prints_bytecode);
+                       : jazz_run(input, &directories, &args, prints_bytecode);
   jz_print_leaks();
 
   free(input);

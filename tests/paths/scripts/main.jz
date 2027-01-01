@@ -1,0 +1,16 @@
+// The tests run this from the directory above, which has other files with the
+// same names. Imports start next to this file, also those of other files
+import greeting;
+import tools.shout;
+import syntax;
+print(greeting()); // => next to the script
+print(shout()); // => next to the script!
+
+// Everything else starts in the working directory, also names of the library
+size(path: string) -> int {
+  return match tokenizeFile(path) { Ok(tokens) => tokens.length(), Failed(_) => -1 };
+}
+print(size("greeting.jz")); // => 1
+print(size("syntax.jz")); // => 2
+print(size("scripts/greeting.jz") > 2); // => true
+print(size("main.jz")); // => -1

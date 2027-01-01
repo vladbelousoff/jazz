@@ -1,0 +1,6 @@
+import greeting;
+import tools.shout;
+
+hello() -> string {
+  return greeting() + ", " + shout();
+}

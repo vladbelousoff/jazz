@@ -1,6 +1,5 @@
-// Imports other files. They run first, and only once. On the command
-// line, paths start in the directory where you run `jazz`, so use
-// `cd examples` before `jazz imports.jz`
+// Imports other files. They run first, and only once. Paths start next
+// to the script that you run
 import game; // game.jz
 import game.math; // game/math.jz
 // => game.jz runs

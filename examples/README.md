@@ -42,13 +42,15 @@ is the **[playground](https://vladbelousoff.github.io/jazz/)**, where you can ch
 
 ## Imports and packages
 
-**Imports start in the directory you run `jazz` from**, not next to the script. `imports.jz`
-and `parsing.jz` load other files, so run them from here:
+**Imports start next to the script you run**, also those in other files. So this works from
+everywhere:
 
 ```sh
-cd examples
-../build/jazz imports.jz
+build/jazz examples/imports.jz
 ```
+
+Only imports work like that. Paths that a script gives to `fs` or `syntax` start in the directory you
+run `jazz` from.
 
 A `package` line gives the names in a file a prefix, and several files can share one. Only
 what you **`export`** is visible to other files:

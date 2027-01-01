@@ -11,7 +11,7 @@
 
 typedef struct
 {
-  jz_loader_fn fn; /* NULL to read from the working directory */
+  jz_loader_fn fn; /* NULL to read from the disk */
   void* user;
 } jz_loader;
 
@@ -19,9 +19,13 @@ struct jz_source
 {
   jz_arena* arena;
   const char* text; /* NULL until the loader finds it */
+  bool is_import;
 };
 
-/* The text lives in the arena, and is NULL when there is no such file */
+/*
+ * For a path that isn't an import, so it starts in the working directory. The
+ * text lives in the arena, and is NULL when there is no such file.
+ */
 const char*
 jz_loader_read(jz_loader loader, jz_arena* arena, const char* path);
 
@@ -64,6 +68,8 @@ typedef struct jz_module
  * at runtime need them. Free the modules even when this fails.
  *
  * The file of the script is only for reports, can be NULL, and isn't copied.
+ * Without a loader, imports start in the directory, which ends with a slash or
+ * is empty.
  *
  * All names in the files go to `known`, which points to their text.
  */
@@ -74,6 +80,7 @@ jz_modules_load(jz_module** modules,
                 jz_arena* arena,
                 jz_arena* names,
                 jz_names* known,
+                const char* directory,
                 const char* file,
                 const char* input);
 

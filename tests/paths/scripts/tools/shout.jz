@@ -1,0 +1,5 @@
+import greeting;
+
+export shout() -> string {
+  return greeting() + "!";
+}

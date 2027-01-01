@@ -47,6 +47,12 @@ foreach(directory tests/run tests/fail tests/crash examples)
   endforeach()
 endforeach()
 
+# Imports start next to the script, not in the working directory
+set(output ${CMAKE_CURRENT_BINARY_DIR}/paths)
+file(MAKE_DIRECTORY ${output})
+add_test(NAME paths WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/paths
+  COMMAND check_script $<TARGET_FILE:jazz> scripts/main.jz ${output}/main.jz)
+
 # The examples also show all of the syntax
 set(source ${PROJECT_SOURCE_DIR}/examples)
 file(GLOB examples CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)

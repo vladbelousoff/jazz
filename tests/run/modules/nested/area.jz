@@ -1,4 +1,4 @@
-// Paths start in the working directory here too
+// Paths start next to the script here too
 print("area loads");
 
 export multiply(a: int, b: int) -> int {

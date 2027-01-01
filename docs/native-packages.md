@@ -17,12 +17,9 @@ database, and share it.
 - **Problems show up before the script starts**, like a missing function, a wrong type or an old
   dependency.
 
-### To decide
+### Decisions
 
-These choices change how Jazz works today, or are hard to take back:
-
-1. **Imports start next to the script**, not in the working directory. Scripts that rely on the
-   working directory would have to change.
+1. **Imports start next to the script**, not in the working directory. Jazz does this already.
 2. **Every package needs a `jazz.json`**, even without a library, so that it has a version.
 3. **No `jazz add` at first.** People share archives. The command can come later without changing
    any package.
@@ -349,7 +346,6 @@ Everything else can, like the inside of a value, how arrays are stored, and the 
 | --- | --- |
 | `jz_vm_add_packages(vm, directory)`<br>`vm.add_packages(directory)` in C++ | Lets scripts import the packages in a directory |
 | `jz_package_error(vm, fmt, ...)` | Explains why `jz_package_open` returns `false` |
-| `jz_source_is_import(source)` | Tells a loader if a file is for an `import`, or if the script asked for it with `syntax.parseFile` |
 
 ## Releases of Jazz
 
@@ -413,8 +409,8 @@ with `jz_call`, which Jazz has now:
 
 1. Fix what's in the way. On Windows, `jazz` doesn't find `lib` when its path has letters like
    `é` or `ж`.
-2. Look for imports next to the script. This also fixes `syntax.parseFile("json.jz")`, which
-   reads the library's file today instead of yours.
+2. **Done:** look for imports next to the script. This also fixed `syntax.parseFile("json.jz")`, which
+   read the library's file instead of yours.
 3. Add packages without libraries, with `jazz.json`, dependencies and `--packages`.
 4. Add libraries, with functions that belong to a script, the table, `jz_package.h`, the CMake
    function, and tests that build small packages, including broken ones.

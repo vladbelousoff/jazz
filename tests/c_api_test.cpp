@@ -381,6 +381,45 @@ TEST_CASE_FIXTURE(machine, "a loader provides the text of imports")
   CHECK(exec(R"(import json; expect(json.encode([1]) == "[1]");)"));
 }
 
+TEST_CASE_FIXTURE(machine, "imports start next to the script")
+{
+  auto call = [&](jz_script* script, const char* name) {
+    jz_value function, result;
+    const char* text = "";
+    REQUIRE(jz_script_find(script, name, "() -> string", &function));
+    REQUIRE(jz_call(function, nullptr, 0, &result));
+    jz_get_string(result, &text, nullptr);
+    std::string copy = text;
+    jz_release(result);
+    return copy;
+  };
+  jz_script* script = jz_script_load(vm, "../tests/paths/scripts/hello.jz");
+  REQUIRE(script);
+  CHECK(call(script, "hello") == "next to the script, next to the script!");
+  jz_script_release(script);
+
+  /* The file of a text is only for reports */
+  const char text[] = "import greeting;";
+  CHECK_FALSE(jz_script_load_text(vm, "../tests/paths/scripts/hello.jz", text,
+                                  sizeof(text) - 1));
+
+  /* A loader gets the same paths for every script, and knows what they are for */
+  std::string log;
+  auto load = [](jz_source* source, const char* path, void* user) {
+    *static_cast<std::string*>(user) +=
+      std::string(jz_source_is_import(source) ? "import " : "file ") + path + "\n";
+    return std::strcmp(path, "syntax.jz") == 0
+           ? jz_source_read(source, path)
+           : jz_source_set(source, "import syntax; parseFile(\"a.jz\");", 34);
+  };
+  jz_vm_set_loader(vm, load, &log, nullptr);
+  script = jz_script_load(vm, "some/where.jz");
+  CHECK(jz_script_run(script));
+  CHECK(log == "file some/where.jz\nimport syntax.jz\nfile a.jz\n");
+  jz_script_release(script);
+  jz_vm_set_loader(vm, nullptr, nullptr, nullptr);
+}
+
 TEST_CASE_FIXTURE(machine, "functions with the same id aren't mixed up")
 {
   const char* first = "nhl4frcjz6gl7f";
