@@ -1,6 +1,5 @@
 #include "jz_check.h"
 
-#include "jz_log.h"
 #include "jz_token.h"
 #include "jz_utf8.h"
 #include "jz_util.h"
@@ -255,6 +254,7 @@ typedef struct
   jz_program* program;
   jz_type_table* types_table;
   jmp_buf out_of_memory;
+  jz_reporter* reporter;
   size_t error_count;
 
   jz_symbol* symbols;
@@ -418,9 +418,8 @@ jz_check_error(jz_checker* checker, const jz_token* token, const char* fmt, ...)
   jz_utf8_format_args(message, sizeof(message), fmt, ap);
   va_end(ap);
 
-  char location[JZ_LOCATION_MAX];
-  jz_log(JZ_LOG_ERR, "Error at %s: %s",
-         jz_token_location(token, location, sizeof(location)), message);
+  jz_report_mistake(checker->reporter, token->file, token->line, token->column,
+                    "%s", message);
   ++checker->error_count;
 }
 
@@ -5369,6 +5368,7 @@ jz_check_program(jz_checker* checker,
 
 bool
 jz_check(jz_arena* arena,
+         jz_reporter* reporter,
          const jz_module* modules,
          jz_names* names,
          jz_program* program,
@@ -5378,6 +5378,7 @@ jz_check(jz_arena* arena,
 
   jz_checker checker = {
     .arena = arena,
+    .reporter = reporter,
     .names = names,
     .program = program,
     .types_table = &program->types,
@@ -5388,7 +5389,7 @@ jz_check(jz_arena* arena,
   checker.last_enum = &checker.enums;
 
   if (setjmp(checker.out_of_memory)) {
-    jz_log(JZ_LOG_ERR, "Out of memory while checking types");
+    jz_report_out_of_memory(reporter);
     return false;
   }
 

@@ -4,24 +4,25 @@
 #include "jz_check.h"
 #include "jz_compile.h"
 #include "jz_lexer.h"
-#include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_module.h"
 #include "jz_names.h"
 #include "jz_parser.h"
+#include "jz_report.h"
 #include "jz_token.h"
 #include "jz_tools.h"
 #include "jz_vm.h"
 
 #include <string.h>
 
-/* The file is only for messages, and can be NULL */
+/* The file is only for reports, and can be NULL */
 static bool
-jz_load(const jz_vm* vm,
+jz_load(jz_vm* vm,
         const char* file,
         const char* input,
         jz_program* program)
 {
+  jz_reporter* reporter = jz_vm_reporter(vm);
   *program = (jz_program){0};
 
   char* name = NULL;
@@ -29,7 +30,7 @@ jz_load(const jz_vm* vm,
     size_t size = strlen(file) + 1;
     name = jz_arena_alloc(&program->arena, size);
     if (!name) {
-      jz_log(JZ_LOG_ERR, "Out of memory");
+      jz_report_out_of_memory(reporter);
       return false;
     }
     memcpy(name, file, size);
@@ -39,10 +40,10 @@ jz_load(const jz_vm* vm,
   jz_module* modules;
   jz_names names = {0};
   jz_hir_program checked = {0};
-  bool ok = jz_modules_load(&modules, jz_vm_loader(vm), &arena,
+  bool ok = jz_modules_load(&modules, jz_vm_loader(vm), reporter, &arena,
                             &program->arena, &names, name, input)
-         && jz_check(&arena, modules, &names, program, &checked)
-         && jz_compile(&checked, program);
+         && jz_check(&arena, reporter, modules, &names, program, &checked)
+         && jz_compile(&checked, reporter, program);
   if (!ok) {
     jz_program_free(program);
   }
@@ -58,7 +59,7 @@ jz_script_new(jz_vm* vm, const char* file, const char* input)
 {
   jz_script* script = jz_calloc(1, sizeof(*script));
   if (!script) {
-    jz_log(JZ_LOG_ERR, "Out of memory");
+    jz_report_out_of_memory(jz_vm_reporter(vm));
     return NULL;
   }
 
@@ -78,7 +79,7 @@ jz_script_load(jz_vm* vm, const char* path)
   jz_arena arena = {0};
   const char* input = jz_loader_read(jz_vm_loader(vm), &arena, path);
   if (!input) {
-    jz_log(JZ_LOG_ERR, "Can't read %s", path);
+    jz_report_mistake(jz_vm_reporter(vm), path, 0, 0, "Can't read %s", path);
   }
 
   jz_script* script = input ? jz_script_new(vm, path, input) : NULL;
@@ -95,7 +96,7 @@ jz_script_load_text(jz_vm* vm,
   jz_arena arena = {0};
   jz_source source = {.arena = &arena};
   if (!jz_source_set(&source, text, length)) {
-    jz_log(JZ_LOG_ERR, "Out of memory");
+    jz_report_out_of_memory(jz_vm_reporter(vm));
     return NULL;
   }
 
@@ -127,12 +128,14 @@ bool
 jz_print_ast(const char* text)
 {
   jz_token_array tokens;
-  if (!jz_tokenize(&tokens, text, NULL, NULL)) {
-    return false;
-  }
-
+  jz_syntax_error error;
   jz_arena arena = {0};
-  jz_ast_node* program = jz_parse(&arena, &tokens, NULL);
+  jz_ast_node* program = jz_tokenize(&tokens, text, NULL, &error)
+                         ? jz_parse(&arena, &tokens, &error)
+                         : NULL;
+  if (!program) {
+    jz_report_syntax(NULL, NULL, &error);
+  }
   bool ok = program && jz_ast_json_write(stdout, program);
 
   jz_arena_free(&arena);

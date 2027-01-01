@@ -3,6 +3,7 @@
 #include "jz.h"
 #include "jz_bytecode.h"
 #include "jz_module.h"
+#include "jz_report.h"
 
 #include <stdbool.h>
 
@@ -43,3 +44,6 @@ jz_callback_call(jz_callback* callback, jz_value* out);
 
 jz_loader
 jz_vm_loader(const jz_vm* vm);
+
+jz_reporter*
+jz_vm_reporter(jz_vm* vm);

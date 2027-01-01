@@ -441,6 +441,31 @@ TEST_CASE_FIXTURE(machine, "missing functions are found before the script runs")
   CHECK(calls == 1);
 }
 
+TEST_CASE_FIXTURE(machine, "problems go to a reporter")
+{
+  struct counts
+  {
+    int reports;
+    int releases;
+  } state = {0, 0};
+  auto report = [](const jz_report* problem, void* user) {
+    ++static_cast<counts*>(user)->reports;
+    CHECK(problem->file == nullptr);
+    CHECK(problem->line == 1);
+    CHECK(std::strcmp(problem->text, "Error at 1:5: Unexpected token `=`") == 0);
+  };
+  auto release = [](void* user) { ++static_cast<counts*>(user)->releases; };
+  jz_vm_set_reporter(vm, report, &state, release);
+  CHECK_FALSE(run(vm, "let = 1;"));
+  CHECK(state.reports == 1);
+  CHECK(state.releases == 0);
+
+  jz_vm_set_reporter(vm, nullptr, nullptr, nullptr);
+  CHECK(state.releases == 1);
+  CHECK_FALSE(run(vm, "let = 1;"));
+  CHECK(state.reports == 1);
+}
+
 TEST_CASE_FIXTURE(machine, "a method of the host implements a trait")
 {
   auto load = [](jz_script* script, const jz_value*, size_t, jz_value* out, void*) {

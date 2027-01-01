@@ -1,7 +1,7 @@
 # The new C and C++ APIs
 
-> **This is partly done.** Loaded scripts and `jz_call` are in Jazz, and the
-> [embedding guide](embedding.md) explains them. The rest is a design, tested with
+> **This is partly done.** Loaded scripts, `jz_call` and the reporter are in
+> Jazz, and the [embedding guide](embedding.md) explains them. The rest is a design, tested with
 > [a prototype](#what-was-tested) on Linux. See [the steps](#steps).
 
 At first, a program could only run a script from start to end. In the new API, **it loads a script once
@@ -293,7 +293,7 @@ typedef struct
   jz_report_kind kind;
   const char* file;     /* NULL when it isn't known */
   uint32_t line;        /* From 1, or 0 when it isn't known */
-  uint32_t column;      /* The same */
+  uint32_t column;      /* The same, and always 0 for JZ_REPORT_RUN */
   const char* function; /* The one that was running, or NULL */
   const char* message;
   const char* text; /* All of it in one line, as printed without a reporter */
@@ -572,7 +572,7 @@ Each step leaves Jazz working:
 
 1. **Done:** loaded scripts, with `jz_script_run`, `jz_script_find`, `jz_call` and `jz_get_kind`.
    Missing functions are reported on load. `exec`, `jz_init` and `jz_shutdown` are gone.
-2. The reporter, for all mistakes.
+2. **Done:** the reporter, for all problems. Mistakes in the syntax look like all others now.
 3. Types for registered functions, and the check on load.
 4. The guard.
 5. Kinds, names and fields of values.

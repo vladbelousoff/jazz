@@ -1153,7 +1153,7 @@ class function;
 /*
  * A function of a script, or an empty one. Keeps the script loaded. A call
  * returns a std::optional, or a bool for void. It is empty or false after a
- * failure, which was printed already.
+ * failure, which was reported already.
  */
 template <class R, class... Args>
 class function<R(Args...)>
@@ -1559,6 +1559,13 @@ private:
 };
 
 template <class F>
+void
+report(const jz_report* problem, void* user) noexcept
+{
+  std::invoke(*static_cast<F*>(user), *problem);
+}
+
+template <class F>
 bool
 load(jz_source* source, const char* path, void* user) noexcept
 {
@@ -1631,8 +1638,28 @@ public:
   }
 
   /*
+   * The reporter gets every problem that would go to stderr otherwise. It can't
+   * use the machine, and the texts are only valid until it returns.
+   */
+  template <class F>
+    requires std::is_invocable_v<std::decay_t<F>&, const jz_report&>
+  bool
+  set_reporter(F&& reporter)
+  {
+    using type = std::decay_t<F>;
+    detail::closure<type> state(std::forward<F>(reporter));
+    if (!raw_ || !state) {
+      return false;
+    }
+
+    jz_vm_set_reporter(get(), detail::report<type>, state.get(), state.release);
+    state.give_away();
+    return true;
+  }
+
+  /*
    * Gets the file from the loader, and checks and compiles it. Empty when
-   * something is wrong, which goes to stderr.
+   * something is wrong, which was reported.
    */
   [[nodiscard]] script
   load(const std::string& path)
@@ -1640,7 +1667,7 @@ public:
     return raw_ ? script::adopt(jz_script_load(get(), path.c_str())) : script();
   }
 
-  /* The same with a text. The file is only for messages */
+  /* The same with a text. The file is only for reports */
   [[nodiscard]] script
   load(const std::string& file, std::string_view text)
   {

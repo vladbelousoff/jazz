@@ -4,7 +4,7 @@
 
 #include "jz_token.h"
 
-/* Logs what is wrong, unless there is an error to fill in */
+/* The file is only for the tokens, and can be NULL */
 bool
 jz_tokenize(jz_token_array* out,
             const char* input,

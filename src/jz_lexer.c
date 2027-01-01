@@ -1,6 +1,5 @@
 #include "jz_lexer.h"
 
-#include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_token.h"
 #include "jz_utf8.h"
@@ -185,22 +184,10 @@ jz_lexer_skip(jz_lexer* lexer, bool (*pred)(char c))
 static void
 jz_lexer_error(const jz_lexer* lexer, const char* message)
 {
-  if (lexer->error) {
-    snprintf(lexer->error->message, sizeof(lexer->error->message), "%s",
-             message);
-    lexer->error->line = lexer->line;
-    lexer->error->column = lexer->column;
-    return;
-  }
-
-  const jz_token token = {
-    .file = lexer->file,
-    .line = lexer->line,
-    .column = lexer->column,
-  };
-  char location[JZ_LOCATION_MAX];
-  jz_log(JZ_LOG_ERR, "%s at %s (offset %zu)", message,
-         jz_token_location(&token, location, sizeof(location)), lexer->offset);
+  snprintf(lexer->error->message, sizeof(lexer->error->message), "%s",
+           message);
+  lexer->error->line = lexer->line;
+  lexer->error->column = lexer->column;
 }
 
 static inline bool
@@ -480,6 +467,7 @@ jz_tokenize(jz_token_array* out,
             jz_syntax_error* error)
 {
   *out = (jz_token_array){0};
+  *error = (jz_syntax_error){0};
 
   jz_lexer lexer = {
     .input = input,

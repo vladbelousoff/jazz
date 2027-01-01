@@ -1,7 +1,6 @@
 #include "jz_compile.h"
 
 #include "jz_liveness.h"
-#include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_value.h"
 
@@ -28,6 +27,7 @@ typedef struct jz_region
 typedef struct
 {
   jz_program* program;
+  jz_reporter* reporter;
   jmp_buf failure;
 
   const jz_hir_function* source;
@@ -52,9 +52,9 @@ static _Noreturn void
 jz_compile_fail(jz_compiler* compiler, const char* reason)
 {
   const jz_hir_function* source = compiler->source;
-  jz_log(JZ_LOG_ERR, "Can't compile `%s` at line %u%s%s: %s",
-         source->name, source->line, source->file ? " of " : "",
-         source->file ? source->file : "", reason);
+  jz_report_mistake(compiler->reporter, source->file, source->line,
+                    source->column, "Can't compile `%s`: %s", source->name,
+                    reason);
   longjmp(compiler->failure, 1);
 }
 
@@ -2802,9 +2802,11 @@ jz_compile_guarded(jz_compiler* compiler, const jz_hir_program* source)
 }
 
 bool
-jz_compile(const jz_hir_program* source, jz_program* program)
+jz_compile(const jz_hir_program* source,
+           jz_reporter* reporter,
+           jz_program* program)
 {
-  jz_compiler compiler = {.program = program};
+  jz_compiler compiler = {.program = program, .reporter = reporter};
   bool ok = jz_compile_guarded(&compiler, source);
 
   for (size_t i = 0; i < compiler.constant_count; ++i) {

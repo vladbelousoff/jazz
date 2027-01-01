@@ -128,6 +128,36 @@ jz_vm_set_loader(jz_vm* vm,
                  void* user,
                  void (*release)(void* user));
 
+typedef enum
+{
+  JZ_REPORT_LOAD, /* The script has a mistake, or needs what the host lacks */
+  JZ_REPORT_RUN,  /* Something failed while the script was running */
+} jz_report_kind;
+
+/* Valid until the reporter returns. New fields can follow at the end */
+typedef struct
+{
+  jz_report_kind kind;
+  const char* file;     /* NULL when it isn't known */
+  uint32_t line;        /* From 1, or 0 when it isn't known */
+  uint32_t column;      /* The same, and always 0 for JZ_REPORT_RUN */
+  const char* function; /* The one that was running, or NULL */
+  const char* message;
+  const char* text; /* All of it in one line, as printed without a reporter */
+} jz_report;
+
+typedef void (*jz_reporter_fn)(const jz_report* report, void* user);
+
+/*
+ * Without a reporter, or with NULL, problems go to stderr. It can't use the
+ * machine. `release` works like for the loader.
+ */
+void
+jz_vm_set_reporter(jz_vm* vm,
+                   jz_reporter_fn reporter,
+                   void* user,
+                   void (*release)(void* user));
+
 /* Copies the text */
 bool
 jz_source_set(jz_source* source, const char* text, size_t length);
@@ -137,13 +167,13 @@ jz_source_read(jz_source* source, const char* path);
 
 /*
  * Gets the file from the loader, and checks and compiles it. Returns NULL
- * after printing what is wrong, also when the host lacks a function. The
+ * after reporting what is wrong, also when the host lacks a function. The
  * caller owns the script, and has to release its values before it.
  */
 jz_script*
 jz_script_load(jz_vm* vm, const char* path);
 
-/* The same with a text. The file is only for messages, and can be NULL */
+/* The same with a text. The file is only for reports, and can be NULL */
 jz_script*
 jz_script_load_text(jz_vm* vm,
                     const char* file,
@@ -178,7 +208,7 @@ jz_call(jz_value function, jz_value* args, size_t arg_count, jz_value* out);
 
 /*
  * Explains why the running `external` function returns false. Outside of one,
- * it prints the message.
+ * it reports the message right away.
  */
 void
 jz_script_error(jz_script* script, const char* fmt, ...);

@@ -8,15 +8,15 @@
  *
  *   half(0); // runtime error in `half`: Division by zero
  *
- *   let b = 2 $ 3; // fails: Unexpected character at 1:11 (offset 10)
+ *   import broken; // fails: Error at broken.jz:1:5: Unexpected token `=`
  *
  *   console.error("Hello"); // stderr: Hello
  *
  *   // stdin: Ada
  *   print(input()); // => Ada
  *
- * The number after `error` is the column. Use `fails` for other errors that stop
- * the program, with their exact text. A comment on a line of its own belongs to
+ * The number after `error` is the column. Use `fails` for errors in other files,
+ * with their exact text. A comment on a line of its own belongs to
  * the code above it. Errors can come in any order.
  */
 #include <algorithm>
@@ -107,18 +107,6 @@ write_lines(const std::string& path, const std::vector<std::string>& lines)
   }
 }
 
-/* Debug builds start each message with the time and the place in the C code */
-static std::vector<std::string>
-read_errors(const std::string& path)
-{
-  static const std::regex prefix("^ERR\\|\\S+ \\S+ ");
-  std::vector<std::string> errors = read_lines(path);
-  for (std::string& error : errors) {
-    error = std::regex_replace(error, prefix, "");
-  }
-  return errors;
-}
-
 /* Returns the exit code, or -1 when the program crashes */
 static int
 run(const std::string& program, const std::string& script, const std::string& base)
@@ -164,7 +152,7 @@ main(int argc, char** argv)
   write_lines(std::string(argv[3]) + ".in", expected.input);
   int exit_code = run(argv[1], argv[2], argv[3]);
   std::vector<std::string> output = read_lines(std::string(argv[3]) + ".out");
-  std::vector<std::string> errors = read_errors(std::string(argv[3]) + ".err");
+  std::vector<std::string> errors = read_lines(std::string(argv[3]) + ".err");
   std::sort(errors.begin(), errors.end());
   std::sort(expected.errors.begin(), expected.errors.end());
 

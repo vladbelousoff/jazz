@@ -11,6 +11,7 @@ program with `external`, and your program implements it under the same name. Tha
 | Call my functions from a script | [C++](#the-c20-api), [C](#the-c-api) |
 | Call functions of a script | [C++](#calling-a-script), [C](#calling-a-script-in-c) |
 | Keep the state of a script | [State](#state) |
+| Show errors in my program | [Problems](#problems) |
 | Stop a script with an error | [C++](#errors), [C](#external-functions) |
 | Share structs and enums | [C++](#structs), [C](#values) |
 | Let scripts hold my objects | [C++](#handles), [C](#handles-in-c) |
@@ -37,7 +38,7 @@ functions as often as you like.
   [before the script](#ownership).
 - **Without its machine**, a script can't run anymore, but you can still read its values.
 
-Scripts have to be UTF-8. Errors go to `stderr`.
+Scripts have to be UTF-8.
 
 ### State
 
@@ -57,6 +58,34 @@ update(world: World, dt: float) -> World {
 - **Give the state away**, and it changes in place, no matter how big it is.
 - **Keep a copy**, and the old state stays as it was. Only what changes is copied.
 - **After a failure, a state that you gave away is gone.**
+
+### Problems
+
+Mistakes in a script and errors while it runs go to `stderr`. **Set a reporter** to get them instead:
+
+```cpp
+vm.set_reporter([&](const jz_report& report) {
+  editor.mark(report.file, report.line, report.message);
+  log(report.text); // All of it in one line
+});
+```
+
+| Field | What it is |
+| --- | --- |
+| `kind` | `JZ_REPORT_LOAD` for what keeps a script from loading, `JZ_REPORT_RUN` for what fails later |
+| `file` | `NULL` if it isn't known |
+| `line`, `column` | Start at 1, or 0 if they aren't known. Only `JZ_REPORT_LOAD` has a column |
+| `function` | The function that was running, or `NULL` |
+| `message` | What is wrong |
+| `text` | Everything together, as it would be on `stderr` |
+
+- **Every problem is reported once**, where it happens. So after a call fails, you don't have to
+  report it again.
+- **Copy the texts** if you need them later. They are gone when the reporter returns.
+- **A reporter can't use the machine.** Calls of a script fail in there.
+- **Without its machine**, a script has no reporter either, and uses `stderr`.
+
+What a script prints itself isn't a problem, so `print` and `console.error` [stay the same](#input-and-output).
 
 ## Names
 
@@ -185,7 +214,7 @@ while (world && is_running) {
 - **Check if it's there** with `if (update)`. An empty function does nothing when you call it, and so
   does an empty script, which you get if loading fails.
 - **A call returns a `std::optional`**, or a `bool` for `void`. It is empty after a failure, and the
-  reason is on `stderr`. Wrong types fail too.
+  reason [was reported](#problems). Wrong types fail too.
 - **`std::move` a `jz::value`** to [give it away](#state).
 
 Your functions can call scripts as well, even the one that runs. Only the destructor of a
@@ -495,6 +524,7 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_vm_free(vm)` | Frees a machine. `NULL` is fine |
 | `jz_vm_register(vm, name, fn, user, release)` | Implements an `external` function, or replaces it |
 | `jz_vm_set_loader(vm, loader, user, release)` | Changes how [files](#imports) are found. `NULL` goes back to the default |
+| `jz_vm_set_reporter(vm, reporter, user, release)` | Changes where [problems](#problems) go. `NULL` goes back to `stderr` |
 | `jz_source_set(source, text, length)` | Gives the text of a file to Jazz, which copies it |
 | `jz_source_read(source, path)` | Reads the text of a file |
 | `jz_script_load(vm, path)` | Gets a script from the loader, and checks and compiles it |

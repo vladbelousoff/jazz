@@ -5,7 +5,6 @@
 
 #include "jz_arena.h"
 #include "jz_bytecode.h"
-#include "jz_log.h"
 #include "jz_utf8.h"
 
 /* A container that was added to the document, but is still empty */
@@ -218,7 +217,6 @@ jz_json_document(jz_value value)
   bool ok = builder.doc && jz_json_build(&builder, value);
   jz_arena_free(&builder.arena);
   if (!ok) {
-    jz_log(JZ_LOG_ERR, "Out of memory while building JSON");
     yyjson_mut_doc_free(builder.doc);
     return NULL;
   }
@@ -242,11 +240,9 @@ jz_value_json_string(jz_value value, jz_json_style style, jz_value* out)
   }
 
   size_t length;
-  yyjson_write_err error;
-  char* text = yyjson_mut_write_opts(doc, flags, NULL, &length, &error);
+  char* text = yyjson_mut_write_opts(doc, flags, NULL, &length, NULL);
   yyjson_mut_doc_free(doc);
   if (!text) {
-    jz_log(JZ_LOG_ERR, "Failed to write JSON: %s", error.msg);
     return false;
   }
 

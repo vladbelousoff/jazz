@@ -2,7 +2,6 @@
 
 #include "jz_arena.h"
 #include "jz_grammar.h"
-#include "jz_log.h"
 #include "jz_token.h"
 #include "jz_utf8.h"
 
@@ -569,19 +568,12 @@ jz_parse_head_expression(jz_parser* parser)
 static void
 jz_parser_error(const jz_token* token, jz_syntax_error* error)
 {
-  char buffer[192];
-  if (!error) {
-    jz_log(JZ_LOG_ERR, "Unexpected token %s%s%s",
-           jz_token_format(token, buffer, sizeof(buffer)),
-           token->file ? " in " : "", token->file ? token->file : "");
-    return;
-  }
-
   error->line = token->line;
   error->column = token->column;
   if (token->kind == JZ_TOKEN_EOF) {
     jz_utf8_format(error->message, sizeof(error->message), "Unexpected end");
   } else {
+    char buffer[192];
     jz_utf8_format(error->message, sizeof(error->message),
                    "Unexpected token `%s`",
                    jz_token_spell(token, buffer, sizeof(buffer)));

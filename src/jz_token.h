@@ -142,18 +142,8 @@ typedef struct
   size_t column;
 } jz_syntax_error;
 
-#define JZ_LOCATION_MAX 256
-
-/* The line and column, after the file unless it is the script itself */
-const char*
-jz_token_location(const jz_token* token, char* buffer, size_t size);
-
 const char*
 jz_token_spell(const jz_token* token, char* buffer, size_t size);
-
-/* The spelling after the location and a letter for the kind */
-const char*
-jz_token_format(const jz_token* token, char* buffer, size_t size);
 
 void
 jz_token_array_clear(jz_token_array* tokens);

@@ -1,7 +1,6 @@
 #include "jz_vm.h"
 
 #include "jz_library.h"
-#include "jz_log.h"
 #include "jz_memory.h"
 #include "jz_utf8.h"
 #include "jz_util.h"
@@ -76,6 +75,7 @@ struct jz_vm
 
   jz_loader loader;
   void (*release_loader)(void* user);
+  jz_reporter reporter;
 
   jz_script* script; /* The running one */
   jz_value* globals;
@@ -83,7 +83,7 @@ struct jz_vm
   jz_value chars[128]; /* ASCII, each one is made when a script reads it */
 
   char error[512];
-  bool was_reported; /* A call from the host failed, and printed the reason */
+  bool was_reported; /* A call from the host failed, and reported the reason */
 };
 
 /* Registers that were never used must not look like objects */
@@ -166,6 +166,9 @@ jz_vm_free(jz_vm* vm)
   if (vm->release_loader) {
     vm->release_loader(vm->loader.user);
   }
+  if (vm->reporter.release) {
+    vm->reporter.release(vm->reporter.user);
+  }
   for (size_t i = 0; i < jz_countof(vm->chars); ++i) {
     jz_value_clear(&vm->chars[i]);
   }
@@ -231,6 +234,39 @@ jz_vm_error(jz_vm* vm, const char* fmt, ...)
   va_end(ap);
 }
 
+/* For a call from the host that can't start. The machine can be NULL */
+static void
+jz_vm_fail_call(jz_vm* vm, const char* fmt, ...)
+{
+  char message[512];
+  va_list ap;
+  va_start(ap, fmt);
+  jz_utf8_format_args(message, sizeof(message), fmt, ap);
+  va_end(ap);
+
+  jz_report_send(vm ? &vm->reporter : NULL,
+                 (jz_report){.kind = JZ_REPORT_RUN, .message = message});
+  if (vm && vm->native.function && !vm->reporter.is_busy) {
+    vm->was_reported = true;
+  }
+}
+
+static void
+jz_vm_report(jz_vm* vm, const jz_frame* frame)
+{
+  const jz_function* function = frame->function;
+  jz_report_send(&vm->reporter,
+                 (jz_report){
+                   .kind = JZ_REPORT_RUN,
+                   .file = function->file,
+                   .line = function->external
+                           ? function->line
+                           : function->lines[frame->pc - function->code - 1],
+                   .function = function->name,
+                   .message = vm->error,
+                 });
+}
+
 void
 jz_script_error(jz_script* script, const char* fmt, ...)
 {
@@ -242,10 +278,10 @@ jz_script_error(jz_script* script, const char* fmt, ...)
   va_end(ap);
 
   jz_vm* vm = script ? script->vm : NULL;
-  if (vm && vm->native.function) {
+  if (vm && vm->native.function && !vm->reporter.is_busy) {
     memcpy(vm->error, message, sizeof(message));
   } else {
-    jz_log(JZ_LOG_ERR, "Runtime error: %s", message);
+    jz_vm_fail_call(vm, "%s", message);
   }
 }
 
@@ -281,6 +317,25 @@ jz_loader
 jz_vm_loader(const jz_vm* vm)
 {
   return vm->loader;
+}
+
+void
+jz_vm_set_reporter(jz_vm* vm,
+                   jz_reporter_fn reporter,
+                   void* user,
+                   void (*release)(void* user))
+{
+  jz_reporter old = vm->reporter;
+  vm->reporter = (jz_reporter){.fn = reporter, .user = user, .release = release};
+  if (old.release) {
+    old.release(old.user);
+  }
+}
+
+jz_reporter*
+jz_vm_reporter(jz_vm* vm)
+{
+  return &vm->reporter;
 }
 
 static inline jz_value
@@ -359,6 +414,10 @@ jz_vm_call_external(jz_vm* vm,
   }
 
   vm->was_reported = false;
+  if (vm->error[0]) {
+    jz_vm_report(vm, frame); /* It went on, but nobody knows the reason yet */
+    vm->error[0] = 0;
+  }
   /* Only builtins start with a dot. The host can't replace those */
   if (function->host_name[0] != '.'
       && !jz_value_fits(result, function->type->function.result)) {
@@ -1104,6 +1163,7 @@ next:
     bool is_closure = B.tag == JZ_TAG_CLOSURE;
     function = jz_value_function(B);
     if (function->external) {
+      frame->pc = pc;
       if (!jz_vm_call_external(vm, frame, function, base)) {
         goto fail;
       }
@@ -1137,6 +1197,7 @@ next:
     base = &A;
     function = jz_value_function(B);
     if (function->external) {
+      frame->pc = pc;
       if (!jz_vm_call_external(vm, frame, function, base)) {
         goto fail;
       }
@@ -1161,6 +1222,7 @@ next:
   }
   }
   OP(CALL_EXTERNAL)
+    frame->pc = pc;
     if (!jz_vm_call_external(vm, frame, &functions[jz_decode_bx(code)], &A)) {
       goto fail;
     }
@@ -1316,20 +1378,6 @@ jz_vm_clear_registers(jz_vm* vm, jz_value* base)
   }
 }
 
-static void
-jz_vm_report(const jz_vm* vm)
-{
-  const jz_frame* frame = &vm->frames[vm->frame_count - 1];
-  const jz_function* function = frame->function;
-  uint32_t line = function->external
-                  ? function->line
-                  : function->lines[frame->pc - function->code - 1];
-  fflush(stdout);
-  jz_log(JZ_LOG_ERR, "Runtime error at line %u%s%s in `%s`: %s", line,
-         function->file ? " of " : "", function->file ? function->file : "",
-         function->name, vm->error);
-}
-
 /*
  * Starts after the running `external` function, or from the beginning when
  * there is none. Takes over the arguments, which have to fit.
@@ -1358,8 +1406,7 @@ jz_vm_call(jz_vm* vm, jz_value callee, jz_value* args, jz_value* out)
       jz_value_clear(&args[i]);
     }
     vm->block = outer_block;
-    jz_log(JZ_LOG_ERR, "Runtime error: Stack overflow");
-    vm->was_reported = is_nested;
+    jz_vm_fail_call(vm, "Stack overflow");
     return false;
   }
 
@@ -1390,7 +1437,7 @@ jz_vm_call(jz_vm* vm, jz_value callee, jz_value* args, jz_value* out)
       vm->frame_count = (size_t)(frame - vm->frames) + 1;
     }
     if (!vm->was_reported) {
-      jz_vm_report(vm);
+      jz_vm_report(vm, &vm->frames[vm->frame_count - 1]);
     }
     vm->block = block;
     jz_vm_clear_registers(vm, base);
@@ -1411,17 +1458,21 @@ jz_vm_call(jz_vm* vm, jz_value callee, jz_value* args, jz_value* out)
   return ok;
 }
 
-/* Otherwise it prints why no function of the script can be called now */
+/* Otherwise it reports why no function of the script can be called now */
 static bool
 jz_script_can_call(jz_script* script)
 {
   if (!script->vm) {
-    jz_script_error(script, "The machine of the script is gone");
+    jz_vm_fail_call(NULL, "The machine of the script is gone");
+    return false;
+  }
+  if (script->vm->reporter.is_busy) {
+    jz_vm_fail_call(script->vm, "A reporter can't call scripts");
     return false;
   }
   /* The registers of the running function aren't known then */
   if (jz_structs.releasing > 0) {
-    jz_script_error(script, "A script can't be called to release an object");
+    jz_vm_fail_call(script->vm, "A script can't be called to release an object");
     return false;
   }
 
@@ -1439,7 +1490,7 @@ jz_script_run(jz_script* script)
   const jz_program* program = &script->program;
   jz_value* globals = jz_calloc(program->global_count + 1, sizeof(*globals));
   if (!globals) {
-    jz_script_error(script, "Out of memory");
+    jz_vm_fail_call(vm, "Out of memory");
     return false;
   }
 
@@ -1463,7 +1514,7 @@ jz_call_fits(const jz_function* function, const jz_value* args, size_t count)
 {
   const jz_type_list params = function->type->function.params;
   if (count != params.count) {
-    jz_script_error(function->script, "`%s` takes %zu argument%s, not %zu",
+    jz_vm_fail_call(function->script->vm, "`%s` takes %zu argument%s, not %zu",
                     function->name, params.count, params.count == 1 ? "" : "s",
                     count);
     return false;
@@ -1473,7 +1524,7 @@ jz_call_fits(const jz_function* function, const jz_value* args, size_t count)
     if (!jz_value_fits(args[i], params.items[i])) {
       char expected[128];
       jz_type_format(params.items[i], expected, sizeof(expected));
-      jz_script_error(function->script, "Argument %zu of `%s` must be %s",
+      jz_vm_fail_call(function->script->vm, "Argument %zu of `%s` must be %s",
                       i + 1, function->name, expected);
       return false;
     }
@@ -1557,9 +1608,9 @@ jz_script_bind(jz_script* script)
 
     function->host = jz_vm_find_external(script->vm, function->host_name);
     if (!function->host) {
-      jz_log(JZ_LOG_ERR, "Error at %s%s%u:%u: The host has no function `%s`",
-             function->file ? function->file : "", function->file ? ":" : "",
-             function->line, function->column, function->host_name);
+      jz_report_mistake(&script->vm->reporter, function->file, function->line,
+                        function->column, "The host has no function `%s`",
+                        function->host_name);
       ok = false;
     }
   }

@@ -94,14 +94,6 @@ jz_token_keyword_spelling(jz_token_keyword keyword)
   return jz_token_keyword_spellings[keyword];
 }
 
-const char*
-jz_token_location(const jz_token* token, char* buffer, size_t size)
-{
-  snprintf(buffer, size, "%s%s%zu:%zu", token->file ? token->file : "",
-           token->file ? ":" : "", token->line, token->column);
-  return buffer;
-}
-
 /* Escaped again, so that messages stay on one line */
 static void
 jz_token_spell_string(const char* text, char* buffer, size_t size)
@@ -156,28 +148,6 @@ jz_token_spell(const jz_token* token, char* buffer, size_t size)
       break;
   }
 
-  return buffer;
-}
-
-const char*
-jz_token_format(const jz_token* token, char* buffer, size_t size)
-{
-  static const char* const prefixes[] = {
-    [JZ_TOKEN_INVALID] = "?",
-    [JZ_TOKEN_IDENT] = "I ",
-    [JZ_TOKEN_KEYWORD] = "K ",
-    [JZ_TOKEN_NUMBER_I32] = "N ",
-    [JZ_TOKEN_NUMBER_F32] = "N ",
-    [JZ_TOKEN_PUNCT] = "P ",
-    [JZ_TOKEN_STRING] = "S ",
-    [JZ_TOKEN_EOF] = "~",
-  };
-
-  int n = snprintf(buffer, size, "[%3zu:%-3zu] %s", token->line, token->column,
-                   prefixes[token->kind]);
-  if (n >= 0 && (size_t)n < size) {
-    jz_token_spell(token, buffer + n, size - (size_t)n);
-  }
   return buffer;
 }
 

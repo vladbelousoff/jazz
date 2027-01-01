@@ -1106,6 +1106,195 @@ TEST_CASE_FIXTURE(machine, "the state moves to another version of a script")
   CHECK(script.make("text")->as<std::string>() == "text");
 }
 
+/* The texts of a report don't outlive the reporter */
+struct problem
+{
+  jz_report_kind kind;
+  std::string file;
+  uint32_t line;
+  uint32_t column;
+  std::string function;
+  std::string message;
+  std::string text;
+
+  explicit problem(const jz_report& report)
+    : kind(report.kind), file(report.file ? report.file : ""), line(report.line),
+      column(report.column), function(report.function ? report.function : ""),
+      message(report.message), text(report.text) {}
+};
+
+struct reporting_machine : machine
+{
+  std::vector<problem> problems;
+
+  reporting_machine()
+  {
+    vm.set_reporter([this](const jz_report& report) { problems.emplace_back(report); });
+  }
+
+  /* Every text since the last call, each on a line */
+  std::string
+  reported()
+  {
+    std::string texts;
+    for (const problem& one : problems) {
+      texts += one.text + "\n";
+    }
+    problems.clear();
+    return texts;
+  }
+};
+
+TEST_CASE_FIXTURE(reporting_machine, "mistakes in scripts are reported")
+{
+  auto load = [&](const char* text) {
+    CHECK_FALSE(vm.load("game.jz", text));
+    return reported();
+  };
+  CHECK(load("let a = ;") == "Error at game.jz:1:9: Unexpected token `;`\n");
+  CHECK(load("let a = 1") == "Error at game.jz:1:10: Unexpected end\n");
+  CHECK(load("\n  let a = \"b;") == "Error at game.jz:2:14: Unterminated string\n");
+  CHECK(load("// \xff") == "Error at game.jz:1:4: Invalid UTF-8\n");
+  CHECK(load("external f();") == "Error at game.jz:1:10: The host has no function `f`\n");
+  CHECK(load("package json;")
+        == "Error at game.jz:1:9: The package `json` belongs to the library\n");
+  CHECK(load("let a: int = \"\";\nb;")
+        == "Error at game.jz:1:14: The value of `a` must be int, not string\n"
+           "Error at game.jz:2:1: Unknown name `b`\n");
+
+  vm.set_loader([](std::string_view path) {
+    return path == "broken.jz" ? std::optional("let = 1;"s) : std::nullopt;
+  });
+  CHECK(load("import broken;") == "Error at broken.jz:1:5: Unexpected token `=`\n");
+  CHECK(load("import gone;")
+        == "Error at game.jz:1:8: Can't read the module `gone` from gone.jz\n");
+  CHECK_FALSE(vm.load("gone.jz"));
+  CHECK(problems.size() == 1);
+  CHECK(problems[0].file == "gone.jz");
+  CHECK(problems[0].line == 0);
+  CHECK(reported() == "Error: Can't read gone.jz\n");
+
+  CHECK_FALSE(vm.load("game.jz", "let a: int = \"\";"));
+  CHECK(problems.size() == 1);
+  CHECK(problems[0].kind == JZ_REPORT_LOAD);
+  CHECK(problems[0].file == "game.jz");
+  CHECK(problems[0].line == 1);
+  CHECK(problems[0].column == 14);
+  CHECK(problems[0].function == "");
+  CHECK(problems[0].message == "The value of `a` must be int, not string");
+}
+
+TEST_CASE_FIXTURE(reporting_machine, "what fails while a script runs is reported")
+{
+  CHECK_FALSE(run(vm, "let zero = 0;\n1 / zero;"));
+  CHECK(problems.size() == 1);
+  CHECK(problems[0].kind == JZ_REPORT_RUN);
+  CHECK(problems[0].file == "test.jz");
+  CHECK(problems[0].line == 2);
+  CHECK(problems[0].column == 0);
+  CHECK(problems[0].function == "<main>");
+  CHECK(problems[0].message == "Division by zero");
+  CHECK(reported() == "Runtime error at line 2 of test.jz in `<main>`: Division by zero\n");
+
+  jz::script script = vm.load("game.jz", game);
+  CHECK_FALSE(script.find<int32_t(int32_t)>("divide")(1));
+  CHECK(reported() == "Runtime error: `divide` takes 2 arguments, not 1\n");
+  CHECK_FALSE(script.find<int32_t(int32_t)>("nest")(1));
+  CHECK(reported() == "Runtime error at line 13 of game.jz in `nest`: Stack overflow\n");
+
+  CHECK_FALSE(script.find<void()>("missing"));
+  CHECK(script.find<int32_t(int32_t, int32_t)>("divide")(4, 2) == 2);
+  CHECK(problems.empty());
+}
+
+TEST_CASE_FIXTURE(reporting_machine, "every problem is reported once")
+{
+  jz::script script = vm.load("game.jz", game);
+  auto divide = script.find<int32_t(int32_t, int32_t)>("divide");
+  auto wrong = script.find<int32_t(std::string, int32_t)>("divide");
+  const std::string division = "Runtime error at line 12 of game.jz in `divide`: Division by zero\n";
+  const std::string type = "Runtime error: Argument 1 of `divide` must be int\n";
+
+  vm.bind("goOn", [&] { divide(1, 0); });
+  vm.bind("explain", [&]() -> jz::result<int32_t> {
+    divide(1, 0);
+    return jz::error("No number");
+  });
+  vm.bind("goOnWrong", [&] { wrong("", 0); });
+  vm.bind("explainWrong", [&]() -> jz::result<int32_t> {
+    wrong("", 0);
+    return jz::error("No number");
+  });
+  vm.bind("make", [&](const jz::script& own) { return own.make(counter{1}).has_value(); });
+
+  CHECK(run(vm, "external goOn(); goOn(); goOn();"));
+  CHECK(reported() == division + division);
+  CHECK_FALSE(run(vm, "external explain() -> int; explain();"));
+  CHECK(reported() == division + "Runtime error at line 1 of test.jz in `<main>`: No number\n");
+  CHECK(run(vm, "external goOnWrong(); goOnWrong();"));
+  CHECK(reported() == type);
+  CHECK_FALSE(run(vm, "external explainWrong() -> int; explainWrong();"));
+  CHECK(reported() == type + "Runtime error at line 1 of test.jz in `<main>`: No number\n");
+
+  /* The host function went on without an explanation */
+  CHECK(run(vm, "external make() -> bool;\nlet made = make();\nlet next = 1;"));
+  CHECK(problems.size() == 1);
+  CHECK(problems[0].line == 2);
+  CHECK(problems[0].function == "<main>");
+  problems.clear();
+
+  /* A later problem isn't mistaken for the one before */
+  CHECK_FALSE(run(vm, "external goOn(); goOn(); let zero = 0; 1 / zero;"));
+  CHECK(reported()
+        == division + "Runtime error at line 1 of test.jz in `<main>`: Division by zero\n");
+}
+
+TEST_CASE_FIXTURE(machine, "a reporter can't call scripts")
+{
+  jz::script script = vm.load("game.jz", game);
+  auto divide = script.find<int32_t(int32_t, int32_t)>("divide");
+  int count = 0;
+  vm.set_reporter([&](const jz_report& report) {
+    ++count;
+    std::string message = report.message;
+    CHECK_FALSE(divide(4, 2));
+    CHECK_FALSE(script.run());
+    CHECK(message == report.message);
+  });
+  vm.bind("tryDivide", [&] { return divide(1, 0).has_value(); });
+
+  CHECK(run(vm, R"(
+    external tryDivide() -> bool;
+    let names = ["a" + "b"];
+    let all = names.map((name: string) => name + tryDivide().toString());
+    if all[0] != "abfalse" { let zero = 0; 1 / zero; }
+  )"));
+  CHECK(count == 1);
+  CHECK(divide(4, 2) == 2);
+}
+
+TEST_CASE("a reporter is released when nothing needs it")
+{
+  auto state = std::make_shared<int>(0);
+  {
+    jz::vm vm;
+    vm.set_reporter([state](const jz_report&) { ++*state; });
+    CHECK_FALSE(vm.load("a.jz", "a;"));
+    CHECK(state.use_count() == 2);
+
+    auto next = std::make_shared<int>(0);
+    vm.set_reporter([next](const jz_report&) { ++*next; });
+    CHECK(state.use_count() == 1);
+    CHECK_FALSE(vm.load("a.jz", "a;"));
+    CHECK(*state == 1);
+    CHECK(*next == 1);
+
+    vm.set_reporter([state](const jz_report&) {});
+    CHECK(next.use_count() == 1);
+  }
+  CHECK(state.use_count() == 1);
+}
+
 /* It runs in the middle of other functions */
 struct caller
 {

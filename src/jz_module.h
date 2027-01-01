@@ -4,6 +4,7 @@
 #include "jz_arena.h"
 #include "jz_names.h"
 #include "jz_parser.h"
+#include "jz_report.h"
 #include "jz_token.h"
 
 #include <stdbool.h>
@@ -62,13 +63,14 @@ typedef struct jz_module
  * The modules live in the arena, but their names go to `names`, because errors
  * at runtime need them. Free the modules even when this fails.
  *
- * The file of the script is only for messages, can be NULL, and isn't copied.
+ * The file of the script is only for reports, can be NULL, and isn't copied.
  *
  * All names in the files go to `known`, which points to their text.
  */
 bool
 jz_modules_load(jz_module** modules,
                 jz_loader source_loader,
+                jz_reporter* reporter,
                 jz_arena* arena,
                 jz_arena* names,
                 jz_names* known,

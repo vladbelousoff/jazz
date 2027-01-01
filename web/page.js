@@ -371,9 +371,7 @@ function linkErrors() {
     const lines = span.textContent.split(/(?<=\n)/);
     span.replaceChildren(...lines.map((text) => {
       const match = text.match(/^Error at (\d+):(\d+): /)
-        ?? text.match(/^(?:Runtime error|Can't compile `.*`) at line (\d+)(?! of |\d)/)
-        ?? text.match(/^Unexpected token .*?(\d+):(\d+)(?!.* in \S+\.jz$)/)
-        ?? text.match(/ at (\d+):(\d+) \(offset \d+\)$/m);
+        ?? text.match(/^Runtime error at line (\d+)(?! of |\d)/);
       if (!match) {
         return text;
       }
