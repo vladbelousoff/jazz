@@ -88,13 +88,13 @@ sudo cmake --install build --config RelWithDebInfo
 
 - **Better install `RelWithDebInfo`.** The default is `Debug`, which is good for working on Jazz, but runs
   scripts much slower. `RelWithDebInfo` is optimized, and a debugger can still show where it crashed.
-- **On Linux and macOS**, it goes to `/usr/local/lib/jazz`, with a link in `/usr/local/bin`.
+- **On Linux and macOS**, it goes to `/usr/local`, as `bin/jazz` and a directory `jazz`.
 - **On Windows**, leave out `sudo`. It goes to `%LOCALAPPDATA%\Microsoft\WindowsApps`, which is already
   in `Path`, as `jazz.exe` and a directory `jazz`.
 - **Another place?** Add a prefix, like `--prefix ~/.local`. On most Linux systems, that one works
   without `sudo`. On Windows, add that directory to `Path` yourself.
 - **To update it**, install again. That replaces the old files, but keeps your `packages`.
-- **To remove it**, delete the directory `jazz`, and the link or `jazz.exe`.
+- **To remove it**, delete the program and the directory `jazz`.
 
 | Command | What it does |
 | --- | --- |

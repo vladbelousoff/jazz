@@ -1,27 +1,14 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.21...3.24)
 project(jazz VERSION 0.0.1 LANGUAGES C)
 
-# Like Visual Studio, which also starts with Debug
-get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
-if(PROJECT_IS_TOP_LEVEL AND NOT is_multi_config AND NOT CMAKE_BUILD_TYPE)
+if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug CACHE STRING "Debug, Release or RelWithDebInfo" FORCE)
-endif()
-
-# Windows has this directory in PATH, and it doesn't need an administrator
-if(PROJECT_IS_TOP_LEVEL AND WIN32 AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-  file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/Microsoft/WindowsApps" prefix)
-  set(CMAKE_INSTALL_PREFIX ${prefix} CACHE PATH "Where to install jazz" FORCE)
 endif()
 
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-# Give extracted files the time of extraction, so a changed URL rebuilds them
-if(POLICY CMP0135)
-  cmake_policy(SET CMP0135 NEW)
-endif()
 
 option(JZ_SANITIZE "Stop on memory errors, leaks and undefined behavior" OFF)
 if(JZ_SANITIZE AND MSVC)
@@ -40,7 +27,7 @@ FetchContent_MakeAvailable(yyjson)
 
 # The sources are UTF-8, which only MSVC has to be told
 if(MSVC)
-  add_compile_options($<$<COMPILE_LANGUAGE:C>:/utf-8>)
+  add_compile_options(/utf-8)
 endif()
 
 add_library(jz STATIC
@@ -75,7 +62,9 @@ add_library(jz STATIC
 target_include_directories(jz PUBLIC include)
 find_package(Threads REQUIRED)
 target_link_libraries(jz PRIVATE yyjson Threads::Threads ${CMAKE_DL_LIBS})
-if(UNIX)
+if(WIN32)
+  target_compile_definitions(jz PRIVATE WIN32_LEAN_AND_MEAN)
+else()
   target_link_libraries(jz PRIVATE m)
 endif()
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
@@ -84,7 +73,6 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     COMPILE_OPTIONS "-fno-gcse;-fno-crossjumping")
 endif()
 target_compile_definitions(jz PUBLIC JZ_DEBUG=$<CONFIG:Debug>)
-target_compile_definitions(jz PRIVATE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>)
 
 add_executable(jazz jazz.c)
 target_link_libraries(jazz PRIVATE jz)
@@ -105,31 +93,29 @@ if(PROJECT_IS_TOP_LEVEL)
     enable_testing()
     add_subdirectory(tests)
 
-    function(install_jazz program_directory directory)
-      install(TARGETS jazz DESTINATION ${program_directory} ${ARGN})
-      install(DIRECTORY lib include cmake DESTINATION ${directory} ${ARGN})
-      install(FILES LICENSE DESTINATION ${directory} ${ARGN})
-      install(FILES ${yyjson_SOURCE_DIR}/LICENSE DESTINATION ${directory}
+    function(install_jazz program files)
+      install(TARGETS jazz DESTINATION ${program} ${ARGN})
+      install(DIRECTORY lib include cmake DESTINATION ${files} ${ARGN})
+      install(FILES LICENSE DESTINATION ${files} ${ARGN})
+      install(FILES ${yyjson_SOURCE_DIR}/LICENSE DESTINATION ${files}
         RENAME LICENSE-yyjson ${ARGN})
     endfunction()
 
-    # For cmake --install. Files of an older version go, but not `packages`
-    set(directory lib/jazz)
+    # For cmake --install. jazz.c looks for the directory `jazz` too
+    set(program bin)
     if(WIN32)
-      set(directory jazz)
+      set(program .)
+      if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+        # It's in PATH already, and doesn't need an administrator
+        file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/Microsoft/WindowsApps" prefix)
+        set(CMAKE_INSTALL_PREFIX ${prefix} CACHE PATH "Where to install jazz" FORCE)
+      endif()
     endif()
-    set(installed "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${directory}")
-    install(CODE "file(REMOVE_RECURSE
-      \"${installed}/lib\" \"${installed}/include\" \"${installed}/cmake\")")
-    if(WIN32)
-      install_jazz(. ${directory})
-    else()
-      install_jazz(${directory} ${directory})
-      set(link ${CMAKE_CURRENT_BINARY_DIR}/link/jazz)
-      file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/link)
-      file(CREATE_LINK ../lib/jazz/jazz ${link} SYMBOLIC)
-      install(FILES ${link} DESTINATION bin)
-    endif()
+
+    # Removes an older version, but not the packages next to it
+    set(old "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/jazz")
+    install(CODE "file(REMOVE_RECURSE \"${old}/lib\" \"${old}/include\" \"${old}/cmake\")")
+    install_jazz(${program} jazz)
 
     # What cpack puts into the archive of a release
     install_jazz(. . COMPONENT archive EXCLUDE_FROM_ALL)

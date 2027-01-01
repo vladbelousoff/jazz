@@ -27,7 +27,7 @@ endforeach()
 # jz.h also works with C++11, and jz.hpp without exceptions and RTTI
 set_target_properties(c_api_test PROPERTIES CXX_STANDARD 11)
 if(MSVC)
-  target_compile_options(cpp_api_test PRIVATE /utf-8 /EHs-c- /GR-)
+  target_compile_options(cpp_api_test PRIVATE /EHs-c- /GR-)
   target_compile_definitions(cpp_api_test PRIVATE _HAS_EXCEPTIONS=0)
 else()
   target_compile_options(cpp_api_test PRIVATE

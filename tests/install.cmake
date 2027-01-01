@@ -1,11 +1,8 @@
-# Installs jazz over an older version, and runs it. Outside of Windows, that goes
-# through the link
+# Installs jazz over an older version, and runs it
+set(directory ${OUTPUT}/jazz)
+set(jazz ${OUTPUT}/bin/jazz)
 if(WIN32)
   set(jazz ${OUTPUT}/jazz.exe)
-  set(directory ${OUTPUT}/jazz)
-else()
-  set(jazz ${OUTPUT}/bin/jazz)
-  set(directory ${OUTPUT}/lib/jazz)
 endif()
 file(REMOVE_RECURSE ${OUTPUT})
 file(WRITE ${directory}/lib/old.jz "")
