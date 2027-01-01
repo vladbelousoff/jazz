@@ -246,6 +246,10 @@ jz_script_error(jz_script* script, const char* fmt, ...);
 bool
 jz_script_type_arg(const jz_script* script, size_t index, jz_name* out);
 
+/* Whether the script has a struct, an enum or an external struct like this */
+bool
+jz_script_has_type(const jz_script* script, jz_id name);
+
 /* These need no memory, so they can't fail and don't have to be released */
 jz_value
 jz_null(void);
@@ -340,7 +344,15 @@ jz_get_kind(jz_value value);
 bool
 jz_is_null(jz_value value);
 
-/* These return false when the value is something else. Results are borrowed */
+/*
+ * These return false when the value is something else, or has no such part.
+ * Results are borrowed, and names are valid as long as the script.
+ */
+
+/* Of a struct, an enum or a handle */
+bool
+jz_get_type(jz_value value, jz_name* out);
+
 bool
 jz_get_bool(jz_value value, bool* out);
 
@@ -363,26 +375,32 @@ jz_get_handle_owner(jz_value value, jz_id name, void** out);
 bool
 jz_get_enum(jz_value value, jz_id name, jz_id* member);
 
-/* For a value of any enum. The text is valid as long as the script */
+/* For a value of any enum */
 bool
-jz_get_member_name(jz_value value, const char** out);
+jz_get_member(jz_value value, jz_name* out);
 
 /* The same fields as for jz_set_field */
 bool
 jz_get_field(jz_value value, jz_id field, jz_value* out);
 
+/* In the order of the script. The index after the last one returns false */
 bool
-jz_get_length(jz_value array, size_t* out);
+jz_get_field_at(jz_value value, size_t index, jz_name* name, jz_value* out);
+
+/* Of an array or a dictionary */
+bool
+jz_get_count(jz_value value, size_t* out);
 
 bool
 jz_get_item(jz_value array, size_t index, jz_value* out);
 
+/* Only borrows the key */
 bool
-jz_get_entry_count(jz_value dict, size_t* out);
+jz_get_entry(jz_value dict, jz_value key, jz_value* out);
 
 /* The entries are in the order in which their keys were added */
 bool
-jz_get_entry(jz_value dict, size_t index, jz_value* key, jz_value* value);
+jz_get_entry_at(jz_value dict, size_t index, jz_value* key, jz_value* out);
 
 jz_value
 jz_retain(jz_value value);

@@ -77,6 +77,14 @@ jz_host_find_enum(const jz_script* script, jz_id name)
 }
 
 bool
+jz_script_has_type(const jz_script* script, jz_id name)
+{
+  return jz_host_find_struct(script, name, false)
+      || jz_host_find_struct(script, name, true)
+      || jz_host_find_enum(script, name);
+}
+
+bool
 jz_new_enum(jz_script* script, jz_id name, jz_id member, jz_value* out)
 {
   const jz_enum_info* info = jz_host_find_enum(script, name);
@@ -161,26 +169,31 @@ jz_dict_put(jz_value* dict, jz_value key, jz_value value)
   return true;
 }
 
+/* Sets no fields when the value has none. Returns where their values are */
+static jz_value*
+jz_host_fields(jz_value value, jz_field_list* fields)
+{
+  *fields = (jz_field_list){0};
+  if (value.tag == JZ_TAG_STRUCT) {
+    jz_instance* instance = jz_value_instance(value);
+    if (instance && instance->info->kind != JZ_STRUCT_EXTERNAL) {
+      *fields = instance->info->fields;
+      return ((jz_struct_object*)instance)->fields;
+    }
+  } else if (value.tag == JZ_TAG_VARIANT) {
+    *fields = jz_value_enum(value)->values;
+    return jz_value_variant(value)->values;
+  }
+
+  return NULL;
+}
+
 /* Returns NULL when there is no such field. The type can be NULL */
 static jz_value*
 jz_host_find_field(jz_value value, jz_id name, const jz_type** type)
 {
   jz_field_list fields;
-  jz_value* values;
-  if (value.tag == JZ_TAG_STRUCT) {
-    jz_instance* instance = jz_value_instance(value);
-    if (!instance || instance->info->kind == JZ_STRUCT_EXTERNAL) {
-      return NULL;
-    }
-    fields = instance->info->fields;
-    values = ((jz_struct_object*)instance)->fields;
-  } else if (value.tag == JZ_TAG_VARIANT) {
-    fields = jz_value_enum(value)->values;
-    values = jz_value_variant(value)->values;
-  } else {
-    return NULL;
-  }
-
+  jz_value* values = jz_host_fields(value, &fields);
   for (size_t i = 0; i < fields.count; ++i) {
     if (fields.items[i].name.id == name) {
       if (type) {
@@ -257,6 +270,21 @@ bool
 jz_is_null(jz_value value)
 {
   return value.tag == JZ_TAG_NULL;
+}
+
+bool
+jz_get_type(jz_value value, jz_name* out)
+{
+  if (value.tag == JZ_TAG_ENUM || value.tag == JZ_TAG_VARIANT) {
+    *out = jz_value_enum(value)->info->name;
+    return true;
+  }
+  if (value.tag == JZ_TAG_STRUCT && jz_value_instance(value)) {
+    *out = jz_value_instance(value)->info->name;
+    return true;
+  }
+
+  return false;
 }
 
 bool
@@ -361,13 +389,13 @@ jz_get_enum(jz_value value, jz_id name, jz_id* member)
 }
 
 bool
-jz_get_member_name(jz_value value, const char** out)
+jz_get_member(jz_value value, jz_name* out)
 {
   if (value.tag != JZ_TAG_ENUM && value.tag != JZ_TAG_VARIANT) {
     return false;
   }
 
-  *out = jz_value_enum(value)->name.text;
+  *out = jz_value_enum(value)->name;
   return true;
 }
 
@@ -384,14 +412,32 @@ jz_get_field(jz_value value, jz_id field, jz_value* out)
 }
 
 bool
-jz_get_length(jz_value array, size_t* out)
+jz_get_field_at(jz_value value, size_t index, jz_name* name, jz_value* out)
 {
-  if (array.tag != JZ_TAG_ARRAY) {
+  jz_field_list fields;
+  const jz_value* values = jz_host_fields(value, &fields);
+  if (index >= fields.count || values[index].tag == JZ_TAG_UNSET) {
     return false;
   }
 
-  *out = jz_value_array(array)->count;
+  *name = fields.items[index].name;
+  *out = values[index];
   return true;
+}
+
+bool
+jz_get_count(jz_value value, size_t* out)
+{
+  if (value.tag == JZ_TAG_ARRAY) {
+    *out = jz_value_array(value)->count;
+    return true;
+  }
+  if (value.tag == JZ_TAG_DICT) {
+    *out = jz_value_dict(value)->count;
+    return true;
+  }
+
+  return false;
 }
 
 bool
@@ -406,18 +452,23 @@ jz_get_item(jz_value array, size_t index, jz_value* out)
 }
 
 bool
-jz_get_entry_count(jz_value dict, size_t* out)
+jz_get_entry(jz_value dict, jz_value key, jz_value* out)
 {
-  if (dict.tag != JZ_TAG_DICT) {
+  if (dict.tag != JZ_TAG_DICT || !jz_host_fits_key(jz_value_dict(dict), key)) {
     return false;
   }
 
-  *out = jz_value_dict(dict)->count;
+  const jz_value* found = jz_dict_get(dict, key);
+  if (!found) {
+    return false;
+  }
+
+  *out = *found;
   return true;
 }
 
 bool
-jz_get_entry(jz_value dict, size_t index, jz_value* key, jz_value* value)
+jz_get_entry_at(jz_value dict, size_t index, jz_value* key, jz_value* out)
 {
   if (dict.tag != JZ_TAG_DICT || index >= jz_value_dict(dict)->count) {
     return false;
@@ -425,7 +476,7 @@ jz_get_entry(jz_value dict, size_t index, jz_value* key, jz_value* value)
 
   const jz_dict_entry* entry = &jz_value_dict(dict)->entries[index];
   *key = entry->key;
-  *value = entry->value;
+  *out = entry->value;
   return true;
 }
 

@@ -3,6 +3,7 @@
 
 #include "jz.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -146,6 +147,50 @@ template <>
 inline constexpr auto jz::type_of<state> = jz::as_enum(
   "State", jz::member("Idle", state::idle),
   jz::member("Running", state::running), jz::member("Unknown", state::unknown));
+
+/* The values don't have to start at zero, or fit into an int of a script */
+struct door
+{
+  enum class side : uint8_t
+  {
+    left = 200,
+    right = 7,
+  };
+
+  side hinge = side::left;
+  std::vector<side> locks;
+  std::optional<side> handle;
+};
+
+enum class planet : uint64_t
+{
+  earth = UINT64_MAX,
+  mars = 1,
+};
+
+enum old_style
+{
+  old_first,
+  old_second,
+};
+
+template <>
+inline constexpr auto jz::type_of<door::side> =
+  jz::as_enum("Side", jz::member("Left", door::side::left),
+              jz::member("Right", door::side::right));
+
+template <>
+inline constexpr auto jz::type_of<door> = jz::as_struct(
+  "Door", jz::field("hinge", &door::hinge), jz::field("locks", &door::locks),
+  jz::field("handle", &door::handle));
+
+template <>
+inline constexpr auto jz::type_of<planet> = jz::as_enum(
+  "Planet", jz::member("Earth", planet::earth), jz::member("Mars", planet::mars));
+
+template <>
+inline constexpr auto jz::type_of<old_style> = jz::as_enum(
+  "Old", jz::member("First", old_first), jz::member("Second", old_second));
 
 template <>
 inline constexpr auto jz::type_of<event> = jz::as_enum(
@@ -645,6 +690,229 @@ TEST_CASE_FIXTURE(machine, "enums with values are variants")
   CHECK_FALSE(exec(script + "makeOld();"));
 }
 
+/* What a program could do to log or save any value */
+static std::string
+describe(const jz::value& value)
+{
+  std::string text;
+  switch (value.kind()) {
+    case JZ_KIND_NULL:
+      return "null";
+    case JZ_KIND_BOOL:
+      return *value.as<bool>() ? "true" : "false";
+    case JZ_KIND_INT:
+      return std::to_string(*value.as<int32_t>());
+    case JZ_KIND_FLOAT:
+      return std::to_string(*value.as<float>()).substr(0, 4);
+    case JZ_KIND_STRING:
+      return "'" + *value.as<std::string>() + "'";
+    case JZ_KIND_ARRAY:
+      for (size_t i = 0; i < *value.size(); ++i) {
+        text += describe(*value.item(i)) + ",";
+      }
+      return "[" + text + "]";
+    case JZ_KIND_DICT:
+      for (size_t i = 0; i < *value.size(); ++i) {
+        auto [key, item] = *value.entry_at(i);
+        text += describe(key) + ":" + describe(item) + ",";
+      }
+      return "[" + text + "]";
+    case JZ_KIND_STRUCT:
+    case JZ_KIND_ENUM:
+      text = value.type()->text;
+      if (auto member = value.member()) {
+        text = text + "." + member->text;
+      }
+      for (size_t i = 0; auto field = value.field_at(i); ++i) {
+        text = text + " " + field->first.text + "=" + describe(field->second);
+      }
+      return "{" + text + "}";
+    case JZ_KIND_HANDLE:
+      return std::string("handle ") + value.type()->text;
+    case JZ_KIND_FUNCTION:
+      return "function";
+    default:
+      return "nothing";
+  }
+}
+
+TEST_CASE_FIXTURE(machine, "enum classes work everywhere")
+{
+  using side = door::side;
+  jz::function<side(side)> turn;
+  jz::value any;
+  vm.bind("flip", [](const door& from) {
+    door out = from;
+    out.hinge = from.hinge == side::left ? side::right : side::left;
+    out.locks.push_back(from.handle.value_or(side::right));
+    out.handle.reset();
+    return out;
+  });
+  vm.bind("setTurn", [&](jz::function<side(side)> callback) { turn = std::move(callback); });
+  vm.bind("farthest", []() -> jz::result<planet> { return planet::earth; });
+  vm.bind("next", [](old_style) { return old_second; });
+  vm.bind("count", [](const std::vector<std::pair<side, planet>>& pairs) {
+    return pairs.size() == 2 && pairs[0] == std::pair(side::right, planet::mars);
+  });
+  vm.bind("keep", [&](jz::value value) { any = std::move(value); });
+  vm.bind("expect", [](bool ok) { CHECK(ok); });
+
+  jz::script script = vm.load("test.jz", R"(
+    enum Side { Left, Right }
+    enum Planet { Mars, Earth }
+    enum Old { First, Second }
+    struct Door { hinge: Side, locks: [Side], handle: ?Side }
+    external expect(ok: bool);
+    external flip(door: Door) -> Door;
+    external setTurn(callback: (Side) -> Side);
+    external farthest() -> Planet;
+    external next(old: Old) -> Old;
+    external count(pairs: [Side: Planet]) -> bool;
+    external keep<T>(value: T);
+
+    other(side: Side) -> Side {
+      return match side { Left => Side.Right, Right => Side.Left };
+    }
+    find(sides: [Side], wanted: ?Side) -> ?Side {
+      return sides.find((side: Side) => side == wanted);
+    }
+
+    let flipped = flip(Door { hinge: Side.Left, locks: [Side.Left], handle: Side.Left });
+    expect(flipped == Door { hinge: Side.Right, locks: [Side.Left, Side.Left], handle: null });
+    expect(farthest() == Planet.Earth);
+    expect(next(Old.First) == Old.Second);
+    expect(count([Side.Right: Planet.Mars, Side.Left: Planet.Earth]));
+    setTurn(other);
+    keep(flipped);
+  )");
+  CHECK(script.run());
+  if (!turn) {
+    return;
+  }
+
+  CHECK(turn(side::left) == side::right);
+  CHECK(script.find<side(side)>("other")(side::right) == side::left);
+  auto find = script.find<std::optional<side>(std::vector<side>, std::optional<side>)>("find");
+  CHECK(*find({side::left, side::right}, side::right) == side::right);
+  CHECK_FALSE(*find({side::left}, side::right));
+  CHECK_FALSE(script.find<planet(planet)>("other"));
+
+  CHECK(any.field<side>("hinge") == side::right);
+  CHECK(any.field("locks")->item<side>(0) == side::left);
+  CHECK_FALSE(any.field<planet>("hinge"));
+  CHECK(script.make(side::right)->member("Side") == jz::id("Right"));
+  CHECK(script.make(planet::mars)->as<planet>() == planet::mars);
+}
+
+TEST_CASE_FIXTURE(machine, "any value can be taken apart")
+{
+  std::string seen;
+  vm.bind("see", [&](const jz::value& any) { seen = describe(any); });
+  vm.bind("load", [] { return std::make_unique<texture>("a.png"); });
+  const std::string script = R"(
+    struct Vec2 { x: float, y: float }
+    struct Empty {}
+    enum Event { Hit(amount: int, by: ?Vec2), Died }
+    enum State { Idle }
+    external struct Texture;
+    external see<T>(value: T);
+    external load() -> Texture;
+  )";
+  auto see = [&](const std::string& value) {
+    CHECK(exec(script + "see(" + value + ");"));
+    return std::exchange(seen, "");
+  };
+
+  CHECK(see("null") == "null");
+  CHECK(see("true") == "true");
+  CHECK(see("-7") == "-7");
+  CHECK(see("1.5") == "1.50");
+  CHECK(see("\"a\"") == "'a'");
+  CHECK(see("[[1], [2, 3]]") == "[[1,],[2,3,],]");
+  CHECK(see("[\"z\": 1, \"a\": 2]") == "['z':1,'a':2,]");
+  CHECK(see("Vec2 { y: 1.0, x: 2.0 }") == "{Vec2 x=2.00 y=1.00}");
+  CHECK(see("Empty {}") == "{Empty}");
+  CHECK(see("Event.Died") == "{Event.Died}");
+  CHECK(see("Event.Hit(3, null)") == "{Event.Hit amount=3 by=null}");
+  CHECK(see("Event.Hit(3, Vec2 { x: 0.0, y: 0.0 })")
+        == "{Event.Hit amount=3 by={Vec2 x=0.00 y=0.00}}");
+  CHECK(see("[State.Idle: [1]]") == "[{State.Idle}:[1,],]");
+  CHECK(see("load()") == "handle Texture");
+  CHECK(see("(n: int) => n") == "function");
+
+  jz::value null;
+  CHECK(null.kind() == JZ_KIND_NULL);
+  CHECK_FALSE(null.type());
+  CHECK_FALSE(null.member());
+  CHECK_FALSE(null.field_at(0));
+  CHECK_FALSE(null.entry_at(0));
+  CHECK_FALSE(null.entry(1));
+}
+
+TEST_CASE_FIXTURE(machine, "dictionaries are searched by key")
+{
+  jz::value dict;
+  vm.bind("keep", [&](jz::value any) { dict = std::move(any); });
+  const std::string script = "enum State { Idle, Running } enum Other { Idle } "
+                             "external keep<T>(value: T); ";
+  CHECK(exec(script + R"(keep(["a": 1, "b": 2]);)"));
+  CHECK(dict.size() == 2);
+  CHECK(dict.entry<int32_t>("b") == 2);
+  CHECK(dict.entry<int32_t>(std::string("a")) == 1);
+  CHECK(dict.entry("a")->as<int32_t>() == 1);
+  CHECK_FALSE(dict.entry("c"));
+  CHECK_FALSE(dict.entry(1));
+  CHECK_FALSE(dict.entry<std::string>("a"));
+  CHECK(dict.entry<int32_t>(dict.entry_at(1)->first) == 2);
+  CHECK_FALSE(dict.item(0));
+
+  CHECK(exec(script + "keep([3: [1], 4: []]);"));
+  CHECK(dict.entry(3)->size() == 1);
+  CHECK_FALSE(dict.entry("3"));
+  CHECK(exec(script + "keep([State.Running: 5]);"));
+  CHECK(dict.entry<int32_t>(state::running) == 5);
+  CHECK_FALSE(dict.entry(state::idle));
+  CHECK(exec(script + "keep(cast<[string: int]>([:]));"));
+  CHECK(dict.size() == 0);
+  CHECK_FALSE(dict.entry("a"));
+}
+
+TEST_CASE_FIXTURE(machine, "pairs keep the order of a dictionary")
+{
+  using entries = std::vector<std::pair<std::string, int32_t>>;
+  entries seen;
+  vm.bind("turn", [&](entries pairs) {
+    seen = pairs;
+    std::reverse(pairs.begin(), pairs.end());
+    return pairs;
+  });
+  const std::string script =
+    "external turn(pairs: [string: int]) -> [string: int];";
+  CHECK(exec(script + R"(
+    expect(turn(["z": 1, "a": 2, "m": 3]).toString() == "{\"m\":3,\"a\":2,\"z\":1}");
+  )"));
+  CHECK(seen == entries{{"z", 1}, {"a", 2}, {"m", 3}});
+  CHECK_FALSE(vm.load("external turn(pairs: [int]) -> [string: int];"));
+
+  /* An empty array isn't an empty dictionary */
+  jz::value any;
+  vm.bind("keep", [&](jz::value value) { any = std::move(value); });
+  CHECK(exec("external keep<T>(value: T); keep(cast<[int]>([]));"));
+  CHECK(any.as<std::vector<int32_t>>());
+  CHECK_FALSE(any.as<entries>());
+  CHECK_FALSE(any.as<std::unordered_map<std::string, int32_t>>());
+  CHECK(exec("external keep<T>(value: T); keep(cast<[string: int]>([:]));"));
+  CHECK(any.as<entries>());
+  CHECK_FALSE(any.as<std::vector<int32_t>>());
+}
+
+TEST_CASE_FIXTURE(machine, "a machine from C takes functions of C++")
+{
+  CHECK(jz::bind(vm.get(), "twice", [](int32_t n) { return n * 2; }));
+  CHECK(exec("external twice(n: int) -> int; expect(twice(4) == 8);"));
+  CHECK_FALSE(jz::bind(nullptr, "twice", [](int32_t n) { return n; }));
+}
+
 TEST_CASE_FIXTURE(machine, "members are compared by id")
 {
   vm.bind("describe", [](const jz::value& any) -> std::string {
@@ -656,7 +924,7 @@ TEST_CASE_FIXTURE(machine, "members are compared by id")
       case jz::id("Say"):
         return "Say " + any.field<std::string>("text").value_or("nothing");
       default:
-        return std::string(any.member_name().value_or("no name"));
+        return std::string(any.member()->text);
     }
   });
 
@@ -1070,7 +1338,7 @@ TEST_CASE("values outlive their script and their machine")
   start = {};
   CHECK((world && event));
   CHECK(world->field<float>("time") == 0.0f);
-  CHECK(event->member_name() == "Hit");
+  CHECK(event->member()->id == "Hit");
   CHECK(event->field<int32_t>("amount") == 7);
 }
 

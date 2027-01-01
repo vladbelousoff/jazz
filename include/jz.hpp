@@ -357,31 +357,40 @@ public:
 
   /*
    * These return nothing when the value has another type. A std::string_view is
-   * valid as long as this value.
+   * valid as long as this value, and a name as long as the script.
    */
   template <readable T>
   std::optional<T>
   as() const { return read<T>(raw_); }
 
-  /*
-   * The member when this belongs to the enum. The values of the member are
-   * fields.
-   */
+  jz_kind
+  kind() const { return jz_get_kind(raw_); }
+
+  /* The name of a struct, an enum or a handle */
+  std::optional<name>
+  type() const
+  {
+    jz_name found;
+    return jz_get_type(raw_, &found) ? std::optional<name>(found)
+                                     : std::nullopt;
+  }
+
+  /* For a value of any enum. The values of the member are fields */
+  std::optional<name>
+  member() const
+  {
+    jz_name found;
+    return jz_get_member(raw_, &found) ? std::optional<name>(found)
+                                       : std::nullopt;
+  }
+
+  /* The same, but only when this belongs to the enum */
   std::optional<id>
   member(id enum_name) const
   {
-    jz_id name;
-    return jz_get_enum(raw_, enum_name, &name) ? std::optional(id::adopt(name))
-                                               : std::nullopt;
-  }
-
-  /* For a value of any enum, valid as long as the script */
-  std::optional<std::string_view>
-  member_name() const
-  {
-    const char* name;
-    return jz_get_member_name(raw_, &name)
-           ? std::optional<std::string_view>(name)
+    jz_id found;
+    return jz_get_enum(raw_, enum_name, &found)
+           ? std::optional(id::adopt(found))
            : std::nullopt;
   }
 
@@ -393,6 +402,26 @@ public:
     return jz_get_field(raw_, name, &found) ? read<T>(found) : std::nullopt;
   }
 
+  /* Nothing after the last one */
+  std::optional<std::pair<name, value>>
+  field_at(size_t index) const
+  {
+    jz_name found;
+    jz_value item;
+    if (!jz_get_field_at(raw_, index, &found, &item)) {
+      return std::nullopt;
+    }
+    return std::pair(name(found), retain(script_, item));
+  }
+
+  /* Of an array or a dictionary */
+  std::optional<size_t>
+  size() const
+  {
+    size_t count;
+    return jz_get_count(raw_, &count) ? std::optional(count) : std::nullopt;
+  }
+
   template <readable T = value>
   std::optional<T>
   item(size_t index) const
@@ -401,12 +430,33 @@ public:
     return jz_get_item(raw_, index, &found) ? read<T>(found) : std::nullopt;
   }
 
-  /* The number of items in an array */
-  std::optional<size_t>
-  size() const
+  /* What a dictionary has for the key */
+  template <readable T = value, class K>
+  std::optional<T>
+  entry(K key) const
+    requires writable<K>
   {
-    size_t length;
-    return jz_get_length(raw_, &length) ? std::optional(length) : std::nullopt;
+    jz_value raw_key;
+    jz_value found;
+    if (kind() != JZ_KIND_DICT
+        || !converter<K>::save(script_, std::move(key), &raw_key)) {
+      return std::nullopt;
+    }
+    bool has_key = jz_get_entry(raw_, raw_key, &found);
+    jz_release(raw_key);
+    return has_key ? read<T>(found) : std::nullopt;
+  }
+
+  /* In the order in which the keys were added */
+  std::optional<std::pair<value, value>>
+  entry_at(size_t index) const
+  {
+    jz_value key;
+    jz_value item;
+    if (!jz_get_entry_at(raw_, index, &key, &item)) {
+      return std::nullopt;
+    }
+    return std::pair(retain(script_, key), retain(script_, item));
   }
 
 private:
@@ -414,11 +464,10 @@ private:
   std::optional<T>
   read(jz_value from) const
   {
-    std::optional<T> out;
-    if (!converter<T>::load(script_, from, out.emplace())) {
-      out.reset();
-    }
-    return out;
+    T out{};
+    return converter<T>::load(script_, from, out)
+           ? std::optional<T>(std::move(out))
+           : std::nullopt;
   }
 
   jz_script* script_ = nullptr;
@@ -658,7 +707,7 @@ struct converter<std::vector<T>>
     requires readable<T>
   {
     size_t length;
-    if (!jz_get_length(from, &length)) {
+    if (jz_get_kind(from) != JZ_KIND_ARRAY || !jz_get_count(from, &length)) {
       return false;
     }
 
@@ -701,17 +750,17 @@ struct converter<std::vector<T>>
   }
 };
 
-/* The order of the entries is lost, because the map has none */
-template <class K, class V, class... Options>
-struct converter<std::unordered_map<K, V, Options...>>
+namespace detail {
+
+template <class K, class V, class Entries>
+struct dict_converter
 {
   static bool
-  load(jz_script* script, jz_value from,
-       std::unordered_map<K, V, Options...>& out)
+  load(jz_script* script, jz_value from, Entries& out)
     requires readable<K> && readable<V>
   {
     size_t count;
-    if (!jz_get_entry_count(from, &count)) {
+    if (jz_get_kind(from) != JZ_KIND_DICT || !jz_get_count(from, &count)) {
       return false;
     }
 
@@ -722,12 +771,12 @@ struct converter<std::unordered_map<K, V, Options...>>
       jz_value raw_item;
       K key{};
       V item{};
-      if (!jz_get_entry(from, i, &raw_key, &raw_item)
+      if (!jz_get_entry_at(from, i, &raw_key, &raw_item)
           || !converter<K>::load(script, raw_key, key)
           || !converter<V>::load(script, raw_item, item)) {
         return false;
       }
-      out.insert_or_assign(std::move(key), std::move(item));
+      out.insert(out.end(), std::pair<K, V>(std::move(key), std::move(item)));
     }
     return true;
   }
@@ -735,7 +784,7 @@ struct converter<std::unordered_map<K, V, Options...>>
   template <class From>
   static bool
   save(jz_script* script, From&& from, jz_value* out)
-    requires writable<const K&> && writable<detail::part_of<From, V>>
+    requires writable<const K&> && writable<part_of<From, V>>
   {
     jz_value dict;
     if (!jz_new_dict(&dict)) {
@@ -744,7 +793,7 @@ struct converter<std::unordered_map<K, V, Options...>>
 
     for (auto&& [key, item] : from) {
       if (!put(script, dict, key,
-               static_cast<detail::part_of<From, V>>(item))) {
+               static_cast<part_of<From, V>>(item))) {
         jz_release(dict);
         return false;
       }
@@ -776,6 +825,20 @@ private:
     return true;
   }
 };
+
+} // namespace detail
+
+/* The order of the entries is lost, because the map has none */
+template <class K, class V, class... Options>
+struct converter<std::unordered_map<K, V, Options...>>
+  : detail::dict_converter<K, V, std::unordered_map<K, V, Options...>>
+{};
+
+/* Keeps the order of the entries */
+template <class K, class V>
+struct converter<std::vector<std::pair<K, V>>>
+  : detail::dict_converter<K, V, std::vector<std::pair<K, V>>>
+{};
 
 namespace detail {
 
@@ -1234,8 +1297,8 @@ struct spelling<std::vector<T>>
   of(bool into_host) { return "[" + spell<T>(into_host) + "]"; }
 };
 
-template <class K, class V, class... Options>
-struct spelling<std::unordered_map<K, V, Options...>>
+template <class K, class V>
+struct dict_spelling
 {
   static std::string
   of(bool into_host)
@@ -1243,6 +1306,14 @@ struct spelling<std::unordered_map<K, V, Options...>>
     return "[" + spell<K>(into_host) + ": " + spell<V>(into_host) + "]";
   }
 };
+
+template <class K, class V, class... Options>
+struct spelling<std::unordered_map<K, V, Options...>> : dict_spelling<K, V>
+{};
+
+template <class K, class V>
+struct spelling<std::vector<std::pair<K, V>>> : dict_spelling<K, V>
+{};
 
 template <class T>
 struct spelling<result<T>>
@@ -1707,6 +1778,24 @@ load(jz_source* source, const char* path, void* user) noexcept
 
 } // namespace detail
 
+/* The same as vm::bind, for a machine from C */
+template <class F>
+bool
+bind(jz_vm* vm, const std::string& name, F&& function)
+{
+  using type = std::decay_t<F>;
+  using external = detail::external<type>;
+  detail::closure<type> state(std::forward<F>(function));
+  if (!vm || !state
+      || !jz_vm_register(vm, name.c_str(), external::type().c_str(),
+                         external::call, state.get(), state.release)) {
+    return false;
+  }
+
+  state.give_away();
+  return true;
+}
+
 /* Every thread needs its own machine, and can't share values with others */
 class vm
 {
@@ -1735,17 +1824,7 @@ public:
   bool
   bind(const std::string& name, F&& function)
   {
-    using type = std::decay_t<F>;
-    using external = detail::external<type>;
-    detail::closure<type> state(std::forward<F>(function));
-    if (!raw_ || !state
-        || !jz_vm_register(get(), name.c_str(), external::type().c_str(),
-                           external::call, state.get(), state.release)) {
-      return false;
-    }
-
-    state.give_away();
-    return true;
+    return jz::bind(get(), name, std::forward<F>(function));
   }
 
   /*

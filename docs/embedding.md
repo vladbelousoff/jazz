@@ -141,7 +141,7 @@ name. It never changes, so keep it for as long as you like.
 | --- | --- | --- |
 | Get an id | `jz::id("Hit")`, or just `"Hit"` where one is expected | `jz_id_of("Hit")` |
 | Compare | `id == "Hit"`, or a `switch` | `id == jz_id_of("Hit")` |
-| Get the text back | `value.member_name()`<br>`script.type_arg(index)->text` | `jz_get_member_name(value, &name)`<br>`jz_script_type_arg(script, index, &name)` |
+| Get the text back | `value.member()->text`<br>`script.type_arg(0)->text` | `jz_get_member(value, &name)`<br>`jz_script_type_arg(script, 0, &name)` |
 
 Two names with the same id are extremely unlikely. If a script has them, Jazz reports both and
 doesn't run it. It can't notice when your program's id clashes with another name in the script.
@@ -308,9 +308,9 @@ vm.bind("spend", [&score](int32_t points) -> jz::result<int32_t> {
 | `string` | `std::string`, `std::string_view`, and `const char*` for results |
 | `?T` | `std::optional<T>` |
 | `[T]` | `std::vector<T>` |
-| `[K: V]` | `std::unordered_map<K, V>`, which loses the order of the keys |
+| `[K: V]` | `std::unordered_map<K, V>`, or `std::vector<std::pair<K, V>>` to keep the order |
 | `struct` | Your type, or a `std::shared_ptr` to it, with [`jz::as_struct`](#structs) |
-| `enum` | A C++ `enum` or a `std::variant`, with [`jz::as_enum`](#enums) |
+| `enum` | An `enum class`, an `enum` or a `std::variant`, with [`jz::as_enum`](#enums) |
 | `external struct` | Your type, with [`jz::as_handle`](#handles) |
 | `(A) -> R` | [`jz::function<R(A)>`](#calling-a-script) |
 | Anything | [`jz::value`](#values-of-any-type) |
@@ -385,7 +385,7 @@ struct Node { number: int, next: ?Node }
 
 ### Enums
 
-If no member has values, use a C++ `enum`:
+If no member has values, use an `enum class` or a plain `enum`, with any underlying type:
 
 ```cpp
 enum class state { idle, running };
@@ -475,18 +475,25 @@ vm.bind("log", [](const jz::script& script, const jz::value& value) {
 external log<T>(value: T);
 ```
 
-Everything here except `is_null` returns a `std::optional`, which is empty when the type
+Everything here except `is_null` and `kind` returns a `std::optional`, which is empty when the type
 doesn't match:
 
 | Function | Returns |
 | --- | --- |
 | `value.is_null()` | Whether it is `null` |
+| `value.kind()` | `JZ_KIND_INT`, `JZ_KIND_STRUCT` and so on |
 | `value.as<T>()` | The value as a C++ type |
+| `value.type()` | The name of the struct, enum or handle |
 | `value.field<T>(name)` | A field of a struct, or a value of an enum member |
+| `value.field_at(index)` | The name and the value of a field |
 | `value.member(enum_name)` | The [id](#names-are-ids) of the member, if the value belongs to that enum |
-| `value.member_name()` | The name of the member, for any enum |
-| `value.size()` | The length of an array |
+| `value.member()` | The name of the member, for any enum |
+| `value.size()` | The length of an array or a dictionary |
 | `value.item<T>(index)` | An item of an array |
+| `value.entry<T>(key)` | What a dictionary has for the key |
+| `value.entry_at(index)` | A key and its value, in order |
+
+Names have a `text` and an `id`. Without a `T`, you get a `jz::value`.
 
 A member works in a `switch`:
 
@@ -496,6 +503,15 @@ if (auto member = value.member("Event")) {
     case jz::id("Hit"): score += *value.field<int32_t>("amount"); break;
     case jz::id("Died"): score = 0; break;
   }
+}
+```
+
+To log or save a struct that your program doesn't know, go through its fields:
+
+```cpp
+for (size_t i = 0; auto field = value.field_at(i); ++i) {
+  auto& [name, item] = *field;
+  log(name.text, item);
 }
 ```
 
@@ -510,6 +526,7 @@ References are counted for you, and a value keeps its script loaded, so you can 
 | `jz::script::adopt(raw)`, `jz::value::adopt(script, raw)` | Takes over your reference |
 | `jz::script::retain(raw)`, `jz::value::retain(script, raw)` | Adds a reference |
 | `value.release()` | Gives the reference to you |
+| `jz::bind(vm, name, function)` | `vm.bind` for a `jz_vm*` |
 
 ## The C API
 
@@ -578,6 +595,7 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_script_run(script)` | Runs what is outside of functions. `NULL` just fails, so you can check once |
 | `jz_script_find(script, name, type, &out)` | Finds a function with this [type](#types-in-c) |
 | `jz_call(function, args, count, &out)` | [Calls](#calling-a-script-in-c) a function |
+| `jz_script_has_type(script, name)` | Tells if it has a struct, enum or `external struct` with this [id](#names-are-ids) |
 | `jz_script_error(script, fmt, ...)` | Explains why your function fails |
 | `jz_script_type_arg(script, index, &name)` | Tells what a [type parameter](#generic-functions) is |
 | `jz_id_of(name)`<br>`jz_id_of_text(text, length)` | Returns the [id](#names-are-ids) of a name |
@@ -647,8 +665,8 @@ Every `name`, `member` and `field` here is an [id](#names-are-ids), like `jz_id_
 | `int` | `jz_int(value)` | `jz_get_int(value, &out)` |
 | `float` | `jz_float(value)` | `jz_get_float(value, &out)` |
 | `string` | `jz_new_string(text, length, &out)` | `jz_get_string(value, &text, &length)` |
-| `[T]` | `jz_new_array(&out)`<br>`jz_array_push(&array, value)` | `jz_get_length(array, &out)`<br>`jz_get_item(array, index, &out)` |
-| `[K: V]` | `jz_new_dict(&out)`<br>`jz_dict_put(&dict, key, value)` | `jz_get_entry_count(dict, &out)`<br>`jz_get_entry(dict, index, &key, &value)` |
+| `[T]` | `jz_new_array(&out)`<br>`jz_array_push(&array, value)` | `jz_get_count(array, &out)`<br>`jz_get_item(array, index, &out)` |
+| `[K: V]` | `jz_new_dict(&out)`<br>`jz_dict_put(&dict, key, value)` | `jz_get_count(dict, &out)`<br>`jz_get_entry(dict, key, &out)`<br>`jz_get_entry_at(dict, index, &key, &out)` |
 | `struct` | `jz_new_struct(script, name, &out)`<br>`jz_set_field(&target, field, value)` | `jz_get_field(value, field, &out)` |
 | `enum` | `jz_new_enum(script, name, member, &out)`<br>`jz_set_field(&target, value_name, value)` | `jz_get_enum(value, name, &member)`<br>`jz_get_field(value, value_name, &out)` |
 | `external struct` | `jz_new_handle(script, name, pointer, release, &out)`<br>`jz_new_shared_handle(script, name, pointer, owner, release, &out)` | `jz_get_handle(value, name, &out)`<br>`jz_get_handle_owner(value, name, &out)` |
@@ -657,12 +675,20 @@ Every `name`, `member` and `field` here is an [id](#names-are-ids), like `jz_id_
 - **Set every field** of a struct and every value of an enum member. The script's defaults
   don't apply.
 - **Strings** are UTF-8 with the length in bytes. The text you read ends with a null character,
-  so pass `NULL` if you don't need the length. Text from `jz_get_member_name` is valid as
-  long as the script.
+  so pass `NULL` if you don't need the length.
 - **Dictionary keys** are all `int`, all `bool`, all `string`, or all an enum without values.
   Entries stay in the order they were added.
 - **Functions** of a script can be called with [`jz_call`](#calling-a-script-in-c).
-- **For a value of any type**, `jz_get_kind(value)` returns `JZ_KIND_INT`, `JZ_KIND_STRUCT` and so on.
+
+For a value of any type, these tell what it is. A `jz_name` has a `text` and an `id`, and is valid as
+long as the script:
+
+| Function | Returns |
+| --- | --- |
+| `jz_get_kind(value)` | `JZ_KIND_INT`, `JZ_KIND_STRUCT` and so on |
+| `jz_get_type(value, &name)` | The name of the struct, enum or handle |
+| `jz_get_member(value, &name)` | The member of any enum |
+| `jz_get_field_at(value, index, &name, &out)` | A field of a struct or a value of an enum member, until there are no more |
 
 ### Handles in C
 

@@ -155,7 +155,7 @@ TEST_CASE("dictionaries are made and read")
   jz_value dict, key, value;
   size_t count;
   REQUIRE(jz_new_dict(&dict));
-  CHECK_FALSE(jz_get_entry(dict, 0, &key, &value));
+  CHECK_FALSE(jz_get_entry_at(dict, 0, &key, &value));
   CHECK(jz_dict_put(&dict, string("b"), jz_int(1)));
   CHECK(jz_dict_put(&dict, string("a"), string("old")));
 
@@ -164,17 +164,17 @@ TEST_CASE("dictionaries are made and read")
   CHECK(jz_dict_put(&dict, string("b"), jz_int(2)));
   int32_t number;
   const char* text;
-  CHECK(jz_get_entry_count(dict, &count));
+  CHECK(jz_get_count(dict, &count));
   CHECK(count == 2);
-  REQUIRE(jz_get_entry(dict, 0, &key, &value));
+  REQUIRE(jz_get_entry_at(dict, 0, &key, &value));
   CHECK(jz_get_string(key, &text, nullptr));
   CHECK(std::string(text) == "b");
   CHECK(jz_get_int(value, &number));
   CHECK(number == 2);
-  REQUIRE(jz_get_entry(old, 0, &key, &value));
+  REQUIRE(jz_get_entry_at(old, 0, &key, &value));
   CHECK(jz_get_int(value, &number));
   CHECK(number == 1);
-  CHECK_FALSE(jz_get_entry(dict, 2, &key, &value));
+  CHECK_FALSE(jz_get_entry_at(dict, 2, &key, &value));
   jz_release(old);
 
   /* Keys of another type, which also must not leak the value */
@@ -189,9 +189,78 @@ TEST_CASE("dictionaries are made and read")
   jz_value array;
   REQUIRE(jz_new_array(&array));
   CHECK_FALSE(jz_dict_put(&array, string("a"), string("value")));
-  CHECK_FALSE(jz_get_entry_count(array, &count));
-  CHECK_FALSE(jz_get_entry(array, 0, &key, &value));
+  CHECK_FALSE(jz_get_entry(array, jz_int(0), &value));
+  CHECK_FALSE(jz_get_entry_at(array, 0, &key, &value));
   jz_release(array);
+}
+
+TEST_CASE_FIXTURE(machine, "values say what they are")
+{
+  const char text[] = "struct Point { x: int, y: int } struct Node { next: ?Node } "
+                      "enum Event { Hit(amount: int), Died } external struct Image;";
+  jz_script* script = jz_script_load_text(vm, nullptr, text, sizeof(text) - 1);
+  REQUIRE(script);
+  for (const char* name : {"Point", "Node", "Event", "Image"}) {
+    CHECK(jz_script_has_type(script, jz_id_of(name)));
+  }
+  for (const char* name : {"Nope", "x", "Hit", "int", ""}) {
+    CHECK_FALSE(jz_script_has_type(script, jz_id_of(name)));
+  }
+
+  jz_value point, part, event;
+  jz_name name;
+  size_t count;
+  REQUIRE(jz_new_struct(script, jz_id_of("Point"), &point));
+  CHECK_FALSE(jz_get_field_at(point, 0, &name, &part)); /* Not set yet */
+  CHECK(jz_set_field(&point, jz_id_of("x"), jz_int(1)));
+  CHECK(jz_set_field(&point, jz_id_of("y"), jz_int(2)));
+  REQUIRE(jz_get_type(point, &name));
+  CHECK(std::string(name.text) == "Point");
+  CHECK(name.id == jz_id_of("Point"));
+  REQUIRE(jz_get_field_at(point, 1, &name, &part));
+  CHECK(std::string(name.text) == "y");
+  CHECK(name.id == jz_id_of("y"));
+  int32_t number;
+  CHECK((jz_get_int(part, &number) && number == 2));
+  CHECK_FALSE(jz_get_field_at(point, 2, &name, &part));
+  CHECK_FALSE(jz_get_field_at(point, SIZE_MAX, &name, &part));
+  CHECK_FALSE(jz_get_member(point, &name));
+  CHECK_FALSE(jz_get_count(point, &count));
+  jz_release(point);
+
+  REQUIRE(jz_new_enum(script, jz_id_of("Event"), jz_id_of("Died"), &event));
+  REQUIRE(jz_get_type(event, &name));
+  CHECK(std::string(name.text) == "Event");
+  REQUIRE(jz_get_member(event, &name));
+  CHECK(name.id == jz_id_of("Died"));
+  CHECK_FALSE(jz_get_field_at(event, 0, &name, &part));
+  CHECK_FALSE(jz_get_type(jz_int(1), &name));
+  CHECK_FALSE(jz_get_member(jz_null(), &name));
+
+  int object = 0;
+  jz_value image;
+  REQUIRE(jz_new_handle(script, jz_id_of("Image"), &object, nullptr, &image));
+  CHECK(jz_get_kind(image) == JZ_KIND_HANDLE);
+  REQUIRE(jz_get_type(image, &name));
+  CHECK(std::string(name.text) == "Image");
+  CHECK_FALSE(jz_get_field_at(image, 0, &name, &part));
+  jz_release(image);
+
+  /* Keys of another type are not found */
+  jz_value dict, key, found;
+  REQUIRE(jz_new_dict(&dict));
+  CHECK_FALSE(jz_get_entry(dict, jz_int(1), &found));
+  REQUIRE(jz_new_string("one", 3, &key));
+  CHECK(jz_dict_put(&dict, jz_retain(key), jz_int(1)));
+  CHECK((jz_get_entry(dict, key, &found) && jz_get_int(found, &number)));
+  CHECK(number == 1);
+  CHECK_FALSE(jz_get_entry(dict, jz_int(1), &found));
+  CHECK_FALSE(jz_get_entry(dict, event, &found));
+  CHECK_FALSE(jz_get_entry(dict, jz_null(), &found));
+  CHECK_FALSE(jz_get_entry(key, key, &found));
+  jz_release(key);
+  jz_release(dict);
+  jz_script_release(script);
 }
 
 TEST_CASE_FIXTURE(machine, "changing a shared enum makes a copy")
@@ -365,7 +434,7 @@ TEST_CASE_FIXTURE(machine, "a script is loaded once and called many times")
     REQUIRE(jz_call(add, args, 2, &world));
     REQUIRE(jz_get_field(world, jz_id_of("names"), &names));
     size_t count;
-    CHECK((jz_get_length(names, &count) && count == size_t(i) + 1));
+    CHECK((jz_get_count(names, &count) && count == size_t(i) + 1));
     jz_value item;
     const char* text_of_first;
     REQUIRE(jz_get_item(names, 0, &item));
