@@ -1,7 +1,6 @@
 #include "jz_vm.h"
 
 #include "jz_library.h"
-#include "jz_memory.h"
 #include "jz_native.h"
 #include "jz_utf8.h"
 #include "jz_util.h"
@@ -10,6 +9,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* The size of the first block, and how many registers there can be in total */
@@ -120,7 +120,7 @@ jz_block_new(jz_block* previous, size_t size)
   }
 
   jz_block* block =
-    jz_calloc(1, sizeof(jz_block) + size * sizeof(jz_value));
+    calloc(1, sizeof(jz_block) + size * sizeof(jz_value));
   if (block) {
     block->previous = previous;
     block->total = total + size;
@@ -134,7 +134,7 @@ jz_blocks_free(jz_block* block)
 {
   while (block) {
     jz_block* next = block->next;
-    jz_free(block);
+    free(block);
     block = next;
   }
 }
@@ -142,14 +142,14 @@ jz_blocks_free(jz_block* block)
 jz_vm*
 jz_vm_new(void)
 {
-  jz_vm* vm = jz_calloc(1, sizeof(*vm));
+  jz_vm* vm = calloc(1, sizeof(*vm));
   if (!vm) {
     return NULL;
   }
 
   vm->blocks = jz_block_new(NULL, JZ_VM_BLOCK_SIZE);
   vm->block = vm->blocks;
-  vm->frames = jz_malloc(JZ_VM_FRAMES_MAX * sizeof(*vm->frames));
+  vm->frames = malloc(JZ_VM_FRAMES_MAX * sizeof(*vm->frames));
   if (!vm->blocks || !vm->frames || !jz_library_register(vm)) {
     jz_vm_free(vm);
     return NULL;
@@ -170,9 +170,9 @@ jz_external_free(jz_external** list, jz_external* external)
   if (external->release) {
     external->release(external->user);
   }
-  jz_free(external->name);
-  jz_free(external->type);
-  jz_free(external);
+  free(external->name);
+  free(external->type);
+  free(external);
 }
 
 static void
@@ -202,10 +202,10 @@ jz_vm_free(jz_vm* vm)
   }
   while (vm->packages) {
     jz_directory* next = vm->packages->next;
-    jz_free(vm->packages);
+    free(vm->packages);
     vm->packages = next;
   }
-  jz_free(vm->cmake);
+  free(vm->cmake);
   if (vm->reporter.release) {
     vm->reporter.release(vm->reporter.user);
   }
@@ -216,8 +216,8 @@ jz_vm_free(jz_vm* vm)
     jz_value_clear(&vm->chars[i]);
   }
   jz_blocks_free(vm->blocks);
-  jz_free(vm->frames);
-  jz_free(vm);
+  free(vm->frames);
+  free(vm);
 }
 
 static jz_external*
@@ -234,7 +234,7 @@ static char*
 jz_vm_copy_text(const char* text)
 {
   size_t size = strlen(text) + 1;
-  char* copy = jz_malloc(size);
+  char* copy = malloc(size);
   if (copy) {
     memcpy(copy, text, size);
   }
@@ -245,13 +245,13 @@ jz_vm_copy_text(const char* text)
 static jz_external*
 jz_external_add(jz_external** list, const char* name, const char* type)
 {
-  jz_external* external = jz_malloc(sizeof(*external));
+  jz_external* external = malloc(sizeof(*external));
   char* name_copy = jz_vm_copy_text(name);
   char* type_copy = type ? jz_vm_copy_text(type) : NULL;
   if (!external || !name_copy || (type && !type_copy)) {
-    jz_free(external);
-    jz_free(name_copy);
-    jz_free(type_copy);
+    free(external);
+    free(name_copy);
+    free(type_copy);
     return NULL;
   }
 
@@ -284,7 +284,7 @@ jz_vm_register(jz_vm* vm,
 
   /* Scripts that are loaded still point to the old one */
   if (old && old->use_count > 0) {
-    jz_free(old->name);
+    free(old->name);
     old->name = NULL;
   } else if (old) {
     jz_external_free(&vm->externals, old);
@@ -458,7 +458,7 @@ jz_vm_add_packages(jz_vm* vm, const char* directory)
 {
   /* Also for a slash and the zero */
   size_t length = strlen(directory);
-  jz_directory* added = jz_malloc(sizeof(*added) + length + 2);
+  jz_directory* added = malloc(sizeof(*added) + length + 2);
   if (!added) {
     return false;
   }
@@ -486,7 +486,7 @@ jz_vm_build_packages(jz_vm* vm, const char* cmake)
     return false;
   }
 
-  jz_free(vm->cmake);
+  free(vm->cmake);
   vm->cmake = copy;
   return true;
 }
@@ -1735,7 +1735,7 @@ jz_script_run(jz_script* script)
 
   jz_vm* vm = script->vm;
   const jz_program* program = &script->program;
-  jz_value* globals = jz_calloc(program->global_count + 1, sizeof(*globals));
+  jz_value* globals = calloc(program->global_count + 1, sizeof(*globals));
   if (!globals) {
     jz_vm_fail_call(vm, "Out of memory");
     return false;
@@ -1751,7 +1751,7 @@ jz_script_run(jz_script* script)
   for (size_t i = 0; i < program->global_count; ++i) {
     jz_value_clear(&globals[i]);
   }
-  jz_free(globals);
+  free(globals);
   jz_script_release(script);
   return ok;
 }
@@ -1838,7 +1838,7 @@ jz_script_release(jz_script* script)
     jz_script_free_externals(script);
   }
   jz_program_free(&script->program);
-  jz_free(script);
+  free(script);
   jz_structs_trim();
 }
 

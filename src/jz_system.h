@@ -16,8 +16,7 @@ jz_system_open(const char* path, const char* mode);
 /*
  * Reads a line from stdin, as UTF-8 if it comes from a console. Returns 0 or an
  * error code. The text ends with a zero, and the length leaves that and the end
- * of the line out. It is NULL when there are no more lines. Free it with
- * jz_free.
+ * of the line out. It is NULL when there are no more lines. The caller frees it.
  */
 int
 jz_system_read_line(char** text, size_t* length);

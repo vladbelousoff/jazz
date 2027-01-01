@@ -246,7 +246,6 @@ jz_value_json_string(jz_value value, jz_json_style style, jz_value* out)
     return false;
   }
 
-  /* yyjson allocated the text, so jz_free doesn't know it */
   bool ok = jz_new_string(text, length, out);
   free(text);
   return ok;

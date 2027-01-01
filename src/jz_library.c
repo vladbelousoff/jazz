@@ -1,7 +1,6 @@
 #include "jz_library.h"
 
 #include "jz_fs.h"
-#include "jz_memory.h"
 #include "jz_syntax.h"
 #include "jz_system.h"
 #include "jz_utf8.h"
@@ -11,6 +10,7 @@
 #include "jz_vm.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /*
@@ -54,7 +54,7 @@ jz_library_read_line(jz_script* script, jz_value* result)
     ok = jz_new_string(line, length, result);
   }
 
-  jz_free(line);
+  free(line);
   return ok;
 }
 

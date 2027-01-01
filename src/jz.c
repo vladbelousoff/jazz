@@ -4,7 +4,6 @@
 #include "jz_check.h"
 #include "jz_compile.h"
 #include "jz_lexer.h"
-#include "jz_memory.h"
 #include "jz_module.h"
 #include "jz_names.h"
 #include "jz_parser.h"
@@ -14,6 +13,7 @@
 #include "jz_util.h"
 #include "jz_vm.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 /* The file is only for reports, and can be NULL */
@@ -71,7 +71,7 @@ jz_script_new(jz_vm* vm,
               const char* file,
               const char* input)
 {
-  jz_script* script = jz_calloc(1, sizeof(*script));
+  jz_script* script = calloc(1, sizeof(*script));
   if (!script) {
     jz_report_out_of_memory(jz_vm_reporter(vm));
     return NULL;
@@ -128,12 +128,6 @@ jz_script_load_text(jz_vm* vm,
   jz_script* script = jz_script_new(vm, "", file, source.text);
   jz_arena_free(&arena);
   return script;
-}
-
-void
-jz_print_leaks(void)
-{
-  jz_memory_report();
 }
 
 bool

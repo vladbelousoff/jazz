@@ -108,7 +108,7 @@ jz_fs_read(jz_script* script,
       && jz_fs_succeed(script, type, "text", string, result);
   }
 
-  jz_free(text);
+  free(text);
   return ok;
 }
 

@@ -1,7 +1,6 @@
 #include "jz_names.h"
 
-#include "jz_memory.h"
-
+#include <stdlib.h>
 #include <string.h>
 
 /* Returns the slot with this id, or the empty one where it belongs */
@@ -23,7 +22,7 @@ jz_names_grow(jz_names* names)
     .count = names->count,
     .capacity = names->capacity ? names->capacity * 2 : 256,
   };
-  grown.slots = jz_calloc(grown.capacity, sizeof(*grown.slots));
+  grown.slots = calloc(grown.capacity, sizeof(*grown.slots));
   if (!grown.slots) {
     return false;
   }
@@ -34,7 +33,7 @@ jz_names_grow(jz_names* names)
     }
   }
 
-  jz_free(names->slots);
+  free(names->slots);
   *names = grown;
   return true;
 }
@@ -73,6 +72,6 @@ jz_names_add(jz_names* names,
 void
 jz_names_free(jz_names* names)
 {
-  jz_free(names->slots);
+  free(names->slots);
   *names = (jz_names){0};
 }

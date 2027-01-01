@@ -1,7 +1,6 @@
 #include "jz_liveness.h"
 
-#include "jz_memory.h"
-
+#include <stdlib.h>
 #include <string.h>
 
 /*
@@ -719,7 +718,7 @@ jz_analyze_locals(const jz_hir_function* function)
   /* Every statement around another one, and every match, saves two at most */
   liveness.width = (liveness.local_count + 63) / 64;
   size_t set_count = 1 + 2 * (liveness.max_depth + match_count);
-  uint64_t* sets = jz_calloc(set_count * liveness.width, sizeof(*sets));
+  uint64_t* sets = calloc(set_count * liveness.width, sizeof(*sets));
   if (!sets) {
     return false;
   }
@@ -732,6 +731,6 @@ jz_analyze_locals(const jz_hir_function* function)
     memset(liveness.live, 0, liveness.width * sizeof(*sets));
     jz_live_block(&liveness, function->body);
   }
-  jz_free(sets);
+  free(sets);
   return true;
 }

@@ -1,8 +1,8 @@
 #include "jz_token.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
-#include "jz_memory.h"
 #include "jz_utf8.h"
 #include "jz_util.h"
 
@@ -158,10 +158,10 @@ jz_token_array_clear(jz_token_array* tokens)
 {
   for (size_t i = 0; i < tokens->count; ++i) {
     if (tokens->items[i].kind == JZ_TOKEN_STRING) {
-      jz_free(tokens->items[i].string);
+      free(tokens->items[i].string);
     }
   }
 
-  jz_free(tokens->items);
+  free(tokens->items);
   *tokens = (jz_token_array){0};
 }

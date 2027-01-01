@@ -301,7 +301,7 @@ jz_lexer_string(jz_lexer* lexer)
     capacity += is_pair ? 2 : 1;
   }
 
-  char* string = jz_malloc(capacity + 1);
+  char* string = malloc(capacity + 1);
   if (!string) {
     return jz_token_make(JZ_TOKEN_INVALID);
   }
@@ -312,7 +312,7 @@ jz_lexer_string(jz_lexer* lexer)
     if (c == '\\') {
       size_t size = jz_lexer_escape(lexer, string + length);
       if (!size) {
-        jz_free(string);
+        free(string);
         return jz_token_make(JZ_TOKEN_INVALID);
       }
       length += size;
@@ -324,7 +324,7 @@ jz_lexer_string(jz_lexer* lexer)
 
   if (!jz_is_quote(c)) {
     jz_lexer_error(lexer, "Unterminated string");
-    jz_free(string);
+    free(string);
     return jz_token_make(JZ_TOKEN_INVALID);
   }
 

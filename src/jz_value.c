@@ -18,7 +18,7 @@ JZ_THREAD_LOCAL jz_struct_table jz_structs;
 static void*
 jz_object_new(size_t size, jz_tag tag, jz_value* out)
 {
-  jz_object* object = jz_malloc(size);
+  jz_object* object = malloc(size);
   if (!object) {
     return NULL;
   }
@@ -58,7 +58,7 @@ jz_instance_new(size_t size, const jz_struct_info* info, jz_value* out)
     return NULL;
   }
 
-  jz_instance* instance = jz_malloc(size);
+  jz_instance* instance = malloc(size);
   if (!instance) {
     return NULL;
   }
@@ -106,7 +106,7 @@ jz_structs_trim(void)
 {
   if (jz_structs.slots && jz_structs.live_count == 0
       && jz_structs.releasing == 0) {
-    jz_free(jz_structs.slots);
+    free(jz_structs.slots);
     jz_structs = (jz_struct_table){0};
   }
 }
@@ -141,7 +141,7 @@ jz_object_destroy(jz_object* object)
           }
         }
         if (array->items != array->first) {
-          jz_free(array->items);
+          free(array->items);
         }
         break;
       }
@@ -151,8 +151,8 @@ jz_object_destroy(jz_object* object)
           jz_object_drop(&pending, dict->entries[i].key);
           jz_object_drop(&pending, dict->entries[i].value);
         }
-        jz_free(dict->entries);
-        jz_free(dict->slots);
+        free(dict->entries);
+        free(dict->slots);
         break;
       }
       case JZ_TAG_CLOSURE: {
@@ -192,7 +192,7 @@ jz_object_destroy(jz_object* object)
         break;
     }
 
-    jz_free(object);
+    free(object);
   }
 }
 
@@ -265,7 +265,7 @@ jz_string_extend(jz_value* value, const char* text, size_t text_length)
   size_t length = string->length + text_length;
   if (length > string->capacity) {
     size_t capacity = length <= limit / 2 ? length + length / 2 : length;
-    string = jz_realloc(string, sizeof(jz_string_object) + capacity + 1);
+    string = realloc(string, sizeof(jz_string_object) + capacity + 1);
     if (!string) {
       return false;
     }
@@ -525,19 +525,19 @@ jz_dict_reserve(jz_dict_object* dict, size_t needed)
   }
 
   size_t slot_count = capacity * 2;
-  uint32_t* slots = jz_calloc(slot_count, sizeof(*slots));
+  uint32_t* slots = calloc(slot_count, sizeof(*slots));
   if (!slots) {
     return false;
   }
 
   jz_dict_entry* entries =
-    jz_realloc(dict->entries, capacity * sizeof(*entries));
+    realloc(dict->entries, capacity * sizeof(*entries));
   if (!entries) {
-    jz_free(slots);
+    free(slots);
     return false;
   }
 
-  jz_free(dict->slots);
+  free(dict->slots);
   dict->entries = entries;
   dict->capacity = capacity;
   dict->slots = slots;
@@ -576,8 +576,8 @@ jz_dict_copy(const jz_dict_object* dict, jz_value* out)
 
   if (dict->count > 0) {
     jz_dict_object* copy = jz_value_dict(value);
-    copy->entries = jz_malloc(dict->capacity * sizeof(*copy->entries));
-    copy->slots = jz_malloc(dict->slot_count * sizeof(*copy->slots));
+    copy->entries = malloc(dict->capacity * sizeof(*copy->entries));
+    copy->slots = malloc(dict->slot_count * sizeof(*copy->slots));
     if (!copy->entries || !copy->slots) {
       jz_value_clear(&value);
       return false;
@@ -740,7 +740,7 @@ jz_variant_unpack(jz_value* value, jz_value* values)
   value->tag = JZ_TAG_NULL;
   if (variant->object.count == 1) {
     memcpy(values, variant->values, count * sizeof(*values));
-    jz_free(variant);
+    free(variant);
     return;
   }
 

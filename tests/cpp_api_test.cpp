@@ -1,4 +1,4 @@
-#define DOCTEST_CONFIG_IMPLEMENT
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
 #include "jz.hpp"
@@ -1953,12 +1953,4 @@ TEST_CASE("a machine can be moved")
   CHECK_FALSE(run(old, ""));
   CHECK_FALSE(old.bind("add", add));
   CHECK_FALSE(old.set_loader([](std::string_view) { return std::nullopt; }));
-}
-
-int
-main(int argc, char** argv)
-{
-  int status = doctest::Context(argc, argv).run();
-  jz_print_leaks();
-  return status;
 }

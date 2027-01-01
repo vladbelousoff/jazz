@@ -592,7 +592,6 @@ main(void)
   bool ok = jz_script_run(script);
   jz_script_release(script);
   jz_vm_free(vm);
-  jz_print_leaks();
   return !ok;
 }
 ```
@@ -624,7 +623,6 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_script_error(script, fmt, ...)` | Explains why your function fails |
 | `jz_script_type_arg(script, index, &name)` | Tells what a [type parameter](#generic-functions) is |
 | `jz_id_of(name)`<br>`jz_id_of_text(text, length)` | Returns the [id](#names-are-ids) of a name |
-| `jz_print_leaks()` | Prints memory that was never released, in debug builds. Call it at the end |
 
 [jz_tools.h](../include/jz_tools.h) has two more, which print to `stdout`: `jz_print_ast` and
 `jz_print_bytecode`.

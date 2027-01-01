@@ -5,6 +5,7 @@
 #include "jz_value.h"
 
 #include <setjmp.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define JZ_CONSTANT_WINDOW 256
@@ -2897,9 +2898,9 @@ jz_compile(const jz_hir_program* source,
     jz_value_clear(&compiler.constants[i]);
   }
 
-  jz_free(compiler.constants);
-  jz_free(compiler.locals);
-  jz_free(compiler.code);
-  jz_free(compiler.lines);
+  free(compiler.constants);
+  free(compiler.locals);
+  free(compiler.code);
+  free(compiler.lines);
   return ok;
 }

@@ -141,6 +141,18 @@ Then open `build/web/site/index.html`. Every push to `main`
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
+**After changing the C code**, run them with sanitizers too. They find memory errors and, on Linux,
+leaks:
+
+```sh
+cmake -S . -B build/sanitize -DCMAKE_BUILD_TYPE=Debug -DJZ_SANITIZE=ON
+cmake --build build/sanitize
+ctest --test-dir build/sanitize --output-on-failure
+```
+
+If the linker can't find `libasan`, install it (`libasan` and `libubsan` on Fedora), or use Clang with
+`CC=clang CXX=clang++`.
+
 The tests need a C++20 compiler. Most are scripts that say what they should print:
 
 ```

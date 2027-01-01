@@ -10,6 +10,7 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -21,7 +22,6 @@
 #else
 #include <dirent.h>
 #include <fcntl.h>
-#include <stdlib.h>
 #include <unistd.h>
 #ifndef __EMSCRIPTEN__
 #include <dlfcn.h>
@@ -41,7 +41,7 @@ jz_system_read_stream(FILE* stream, char** text, size_t* length)
     /* Also for the zero */
     char* grown = jz_grow(line, &capacity, count + 2, 1);
     if (!grown) {
-      jz_free(line);
+      free(line);
       return ENOMEM;
     }
     line = grown;
@@ -56,7 +56,7 @@ jz_system_read_stream(FILE* stream, char** text, size_t* length)
   if (c == EOF && ferror(stream)) {
     int error = errno;
     clearerr(stream);
-    jz_free(line);
+    free(line);
     return error ? error : EIO;
   }
 
@@ -116,13 +116,13 @@ jz_system_read_console(HANDLE console, char** text, size_t* length)
   do {
     wchar_t* grown = jz_grow(wide, &capacity, count + CHUNK, sizeof(*wide));
     if (!grown) {
-      jz_free(wide);
+      free(wide);
       return ENOMEM;
     }
     wide = grown;
 
     if (!ReadConsoleW(console, wide + count, CHUNK, &read, NULL)) {
-      jz_free(wide);
+      free(wide);
       return EIO;
     }
     count += read;
@@ -130,7 +130,7 @@ jz_system_read_console(HANDLE console, char** text, size_t* length)
 
   /* Ctrl+Z at the start of a line ends the input */
   if (count == 0 || wide[0] == 0x1A) {
-    jz_free(wide);
+    free(wide);
     return 0;
   }
 
@@ -138,7 +138,7 @@ jz_system_read_console(HANDLE console, char** text, size_t* length)
   count -= count > 0 && wide[count - 1] == L'\r';
 
   /* One unit of UTF-16 needs up to three bytes */
-  char* line = count <= INT_MAX / 3 ? jz_malloc(count * 3 + 1) : NULL;
+  char* line = count <= INT_MAX / 3 ? malloc(count * 3 + 1) : NULL;
   if (line) {
     *length = count == 0 ? 0
                          : (size_t)WideCharToMultiByte(
@@ -147,7 +147,7 @@ jz_system_read_console(HANDLE console, char** text, size_t* length)
     line[*length] = 0;
     *text = line;
   }
-  jz_free(wide);
+  free(wide);
   return line ? 0 : ENOMEM;
 }
 
@@ -322,7 +322,7 @@ jz_system_find_program(const char* name, jz_wide_path* out)
 {
   jz_wide_path wide;
   DWORD size = GetEnvironmentVariableW(L"PATH", NULL, 0);
-  wchar_t* path = size ? jz_malloc(size * sizeof(*path)) : NULL;
+  wchar_t* path = size ? malloc(size * sizeof(*path)) : NULL;
   bool ok = path && jz_system_widen(name, &wide)
          && GetEnvironmentVariableW(L"PATH", path, size) < size;
   if (ok) {
@@ -330,7 +330,7 @@ jz_system_find_program(const char* name, jz_wide_path* out)
                                (DWORD)jz_countof(out->text), out->text, NULL);
     ok = length > 0 && length < jz_countof(out->text);
   }
-  jz_free(path);
+  free(path);
   return ok;
 }
 
@@ -343,8 +343,8 @@ jz_system_join(const char* const* args)
     size += strlen(*arg) * 2 + 3;
   }
 
-  char* joined = jz_malloc(size);
-  wchar_t* wide = jz_malloc(size * sizeof(*wide));
+  char* joined = malloc(size);
+  wchar_t* wide = malloc(size * sizeof(*wide));
   if (joined && wide) {
     char* out = joined;
     for (const char* const* arg = args; *arg; ++arg) {
@@ -369,10 +369,10 @@ jz_system_join(const char* const* args)
       wide[0] = 0;
     }
   } else {
-    jz_free(wide);
+    free(wide);
     wide = NULL;
   }
-  jz_free(joined);
+  free(joined);
   return wide;
 }
 
@@ -421,7 +421,7 @@ jz_system_run(const char* const* args, const char* output)
   if (log != INVALID_HANDLE_VALUE) {
     CloseHandle(log);
   }
-  jz_free(line);
+  free(line);
   errno = EACCES;
   return (int)code;
 }

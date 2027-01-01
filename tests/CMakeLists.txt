@@ -100,7 +100,3 @@ foreach(example IN LISTS examples)
   add_test(NAME bytecode/${example} WORKING_DIRECTORY ${source}
     COMMAND jazz --bytecode ${example})
 endforeach()
-
-# Debug builds report leaks at the end
-get_property(tests DIRECTORY PROPERTY TESTS)
-set_tests_properties(${tests} PROPERTIES FAIL_REGULAR_EXPRESSION "Memory leak")

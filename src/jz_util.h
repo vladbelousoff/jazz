@@ -16,9 +16,6 @@ typedef double jz_max_align; /* There is no max_align_t in C */
 typedef max_align_t jz_max_align;
 #endif
 
-#define jz_container_of(ptr, type, member)         \
-  ((type*)((char*)(ptr) - offsetof(type, member)))
-
 /*
  * jz_countof(arr) - number of elements in a static array.
  *

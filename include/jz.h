@@ -432,10 +432,6 @@ jz_retain(jz_value value);
 void
 jz_release(jz_value value);
 
-/* Debug builds print memory that was never released, so call it at the end */
-void
-jz_print_leaks(void);
-
 #ifdef __cplusplus
 }
 #endif

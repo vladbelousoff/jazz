@@ -17,6 +17,14 @@ if(POLICY CMP0135)
   cmake_policy(SET CMP0135 NEW)
 endif()
 
+option(JZ_SANITIZE "Stop on memory errors, leaks and undefined behavior" OFF)
+if(JZ_SANITIZE AND MSVC)
+  add_compile_options(/fsanitize=address)
+elseif(JZ_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
 include(FetchContent)
 FetchContent_Declare(yyjson
   URL https://github.com/ibireme/yyjson/archive/refs/tags/0.13.0.tar.gz

@@ -1,9 +1,9 @@
 #include "jz_arena.h"
 
-#include "jz_memory.h"
 #include "jz_util.h"
 
 #include <stdint.h>
+#include <stdlib.h>
 
 #define JZ_ARENA_CHUNK_SIZE ((size_t)64 * 1024)
 
@@ -28,7 +28,7 @@ jz_arena_alloc(jz_arena* arena, size_t size)
   jz_arena_chunk* chunk = arena->chunk;
   if (!chunk || size > chunk->capacity - chunk->used) {
     size_t capacity = size > JZ_ARENA_CHUNK_SIZE ? size : JZ_ARENA_CHUNK_SIZE;
-    chunk = jz_malloc(sizeof(*chunk) + capacity);
+    chunk = malloc(sizeof(*chunk) + capacity);
     if (!chunk) {
       return NULL;
     }
@@ -58,7 +58,7 @@ jz_arena_rewind(jz_arena* arena, jz_arena_mark mark)
 {
   while (arena->chunk != mark.chunk) {
     jz_arena_chunk* prev = arena->chunk->prev;
-    jz_free(arena->chunk);
+    free(arena->chunk);
     arena->chunk = prev;
   }
 

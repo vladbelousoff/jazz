@@ -333,10 +333,7 @@ jazz_main(int argc, char* argv[])
 
   bool ok = prints_ast ? jz_print_ast(input)
                        : jazz_run(input, &directories, &args, prints_bytecode);
-  jz_print_leaks();
-
   free(input);
-
   return ok;
 }
 

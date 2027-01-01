@@ -1,5 +1,5 @@
 /* What jz.hpp hides: references, incomplete values and the loader */
-#define DOCTEST_CONFIG_IMPLEMENT
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
 #include "jz.h"
@@ -705,12 +705,4 @@ TEST_CASE_FIXTURE(machine, "scripts must be valid UTF-8")
   for (const char* script : invalid) {
     CHECK_MESSAGE(!run(vm, script), script);
   }
-}
-
-int
-main(int argc, char** argv)
-{
-  int status = doctest::Context(argc, argv).run();
-  jz_print_leaks();
-  return status;
 }
