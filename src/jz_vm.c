@@ -21,6 +21,15 @@
 /* Nested calls from C into the script, which use the C stack */
 #define JZ_VM_NESTED_MAX 200
 
+typedef struct
+{
+  jz_guard_fn fn;
+  void* user;
+  void (*release)(void* user);
+  uint32_t steps;
+  bool is_busy;
+} jz_guard;
+
 typedef struct jz_external
 {
   char* name; /* NULL when it was replaced */
@@ -77,6 +86,8 @@ struct jz_vm
   jz_loader loader;
   void (*release_loader)(void* user);
   jz_reporter reporter;
+  jz_guard guard;
+  uint32_t steps; /* Until the guard is asked, and 0 is the most */
 
   jz_script* script; /* The running one */
   jz_value* globals;
@@ -171,6 +182,9 @@ jz_vm_free(jz_vm* vm)
   if (vm->reporter.release) {
     vm->reporter.release(vm->reporter.user);
   }
+  if (vm->guard.release) {
+    vm->guard.release(vm->guard.user);
+  }
   for (size_t i = 0; i < jz_countof(vm->chars); ++i) {
     jz_value_clear(&vm->chars[i]);
   }
@@ -249,6 +263,14 @@ jz_vm_error(jz_vm* vm, const char* fmt, ...)
   va_end(ap);
 }
 
+/* Otherwise an error isn't the one of a function that the script called */
+static bool
+jz_vm_is_in_external(const jz_vm* vm)
+{
+  return vm && vm->native.function && !vm->reporter.is_busy
+      && !vm->guard.is_busy;
+}
+
 /* For a call from the host that can't start. The machine can be NULL */
 static void
 jz_vm_fail_call(jz_vm* vm, const char* fmt, ...)
@@ -261,7 +283,7 @@ jz_vm_fail_call(jz_vm* vm, const char* fmt, ...)
 
   jz_report_send(vm ? &vm->reporter : NULL,
                  (jz_report){.kind = JZ_REPORT_RUN, .message = message});
-  if (vm && vm->native.function && !vm->reporter.is_busy) {
+  if (jz_vm_is_in_external(vm)) {
     vm->was_reported = true;
   }
 }
@@ -293,7 +315,7 @@ jz_script_error(jz_script* script, const char* fmt, ...)
   va_end(ap);
 
   jz_vm* vm = script ? script->vm : NULL;
-  if (vm && vm->native.function && !vm->reporter.is_busy) {
+  if (jz_vm_is_in_external(vm)) {
     memcpy(vm->error, message, sizeof(message));
   } else {
     jz_vm_fail_call(vm, "%s", message);
@@ -345,6 +367,44 @@ jz_vm_set_reporter(jz_vm* vm,
   if (old.release) {
     old.release(old.user);
   }
+}
+
+void
+jz_vm_set_guard(jz_vm* vm,
+                uint32_t steps,
+                jz_guard_fn guard,
+                void* user,
+                void (*release)(void* user))
+{
+  jz_guard old = vm->guard;
+  vm->guard = (jz_guard){
+    .fn = guard,
+    .user = user,
+    .release = release,
+    .steps = guard && steps == 0 ? 1 : steps,
+  };
+  vm->steps = vm->guard.steps;
+  if (old.release) {
+    old.release(old.user);
+  }
+}
+
+/* Otherwise the script has to stop */
+static bool
+jz_vm_ask_guard(jz_vm* vm)
+{
+  vm->steps = vm->guard.steps;
+  if (!vm->guard.fn) {
+    return true;
+  }
+
+  vm->guard.is_busy = true;
+  bool goes_on = vm->guard.fn(vm->guard.user);
+  vm->guard.is_busy = false;
+  if (!goes_on) {
+    jz_vm_error(vm, "The host stopped the script");
+  }
+  return goes_on;
 }
 
 jz_reporter*
@@ -652,11 +712,26 @@ jz_vm_loop(jz_vm* vm, jz_frame* first)
   } while (0)
 #define OUT_OF_MEMORY FAIL("Out of memory")
 
+/* Every loop and recursion has to get here, or the guard can't stop it */
+#define STEP                                        \
+  do {                                              \
+    if (--vm->steps == 0 && !jz_vm_ask_guard(vm)) { \
+      goto fail;                                    \
+    }                                               \
+  } while (0)
+#define JUMP(offset)    \
+  do {                  \
+    if ((offset) < 0) { \
+      STEP;             \
+    }                   \
+    pc += (offset);     \
+  } while (0)
+
 /* The next instruction is the jump, which this performs or skips */
 #define TEST(condition)                     \
   do {                                      \
     if ((condition) == jz_decode_a(code)) { \
-      pc += jz_decode_sbx(*pc);             \
+      JUMP(jz_decode_sbx(*pc));             \
     }                                       \
     ++pc;                                   \
     NEXT;                                   \
@@ -858,27 +933,27 @@ next:
     NEXT;
 
   OP(JUMP)
-    pc += jz_decode_sbx(code);
+    JUMP(jz_decode_sbx(code));
     NEXT;
   OP(JUMP_FALSE)
     if (!A.boolean) {
-      pc += jz_decode_sbx(code);
+      JUMP(jz_decode_sbx(code));
     }
     NEXT;
   OP(JUMP_TRUE)
     if (A.boolean) {
-      pc += jz_decode_sbx(code);
+      JUMP(jz_decode_sbx(code));
     }
     NEXT;
   OP(JUMP_VALUE)
     if (A.tag != JZ_TAG_NULL) {
-      pc += jz_decode_sbx(code);
+      JUMP(jz_decode_sbx(code));
     }
     NEXT;
 
   OP(JUMP_NULL)
     if (A.tag == JZ_TAG_NULL) {
-      pc += jz_decode_sbx(code);
+      JUMP(jz_decode_sbx(code));
     }
     NEXT;
 
@@ -919,6 +994,7 @@ next:
     jz_value* loop = &A;
     const jz_array_object* array = jz_value_array(loop[0]);
     if ((size_t)loop[1].i32 != array->count) {
+      STEP;
       loop[2] = jz_value_copy(array->items[loop[1].i32++]);
       pc += jz_decode_sbx(code);
     }
@@ -937,6 +1013,7 @@ next:
   OP(LOOP_INT) {
     jz_value* loop = &A;
     if (loop[0].i32 < loop[1].i32) {
+      STEP;
       loop[2] = jz_vm_int(loop[0].i32++);
       pc += jz_decode_sbx(code);
     }
@@ -956,6 +1033,7 @@ next:
   OP(LOOP_VALUE) {
     jz_value* loop = &A;
     if (loop[0].i32 != jz_decode_sc(code)) {
+      STEP;
       loop[1] = (&B)[loop[0].i32++];
       pc += jz_decode_sbx(*pc);
     }
@@ -1155,6 +1233,7 @@ next:
     jz_value* base;
     bool boxes_result;
   OP(CALL)
+    STEP;
     function = &functions[jz_decode_bx(code)];
     callee_frame = frame + 1;
     base = &A;
@@ -1174,6 +1253,7 @@ next:
     regs = base;
     NEXT;
   OP(CALL_VALUE) {
+    STEP;
     base = &A;
     bool is_closure = B.tag == JZ_TAG_CLOSURE;
     function = jz_value_function(B);
@@ -1199,6 +1279,7 @@ next:
     goto enter;
   }
   OP(TAIL_CALL)
+    STEP;
     function = &functions[jz_decode_bx(code)];
     callee_frame = frame;
     base = &A;
@@ -1209,6 +1290,7 @@ next:
     }
     goto enter;
   OP(TAIL_CALL_VALUE) {
+    STEP;
     base = &A;
     function = jz_value_function(B);
     if (function->external) {
@@ -1309,6 +1391,8 @@ fail:
 #undef C
 #undef FAIL
 #undef OUT_OF_MEMORY
+#undef STEP
+#undef JUMP
 #undef TEST
 }
 
@@ -1347,9 +1431,9 @@ jz_callback_call(jz_callback* callback, jz_value* out)
     vm->block = block->next;
   }
 
-  bool ok;
-  if (function->external) {
-    ok = jz_vm_call_external(vm, vm->native.frame, function, args);
+  bool ok = --vm->steps != 0 || jz_vm_ask_guard(vm);
+  if (!ok || function->external) {
+    ok = ok && jz_vm_call_external(vm, vm->native.frame, function, args);
     for (size_t i = 0; i < function->param_count && !ok; ++i) {
       jz_value_clear(&args[i]);
     }
@@ -1410,6 +1494,9 @@ jz_vm_call(jz_vm* vm, jz_value callee, jz_value* args, jz_value* out)
   jz_value* base = is_nested ? outer.top : vm->blocks->registers;
   vm->block = is_nested ? outer_block : vm->blocks;
   vm->was_reported = false;
+  if (!is_nested) {
+    vm->steps = vm->guard.steps;
+  }
   bool has_room = vm->nested_count <= JZ_VM_NESTED_MAX
                && frame < vm->frames + JZ_VM_FRAMES_MAX;
   if (has_room && !jz_vm_has_room(vm, frame, function, base)) {
@@ -1483,6 +1570,10 @@ jz_script_can_call(jz_script* script)
   }
   if (script->vm->reporter.is_busy) {
     jz_vm_fail_call(script->vm, "A reporter can't call scripts");
+    return false;
+  }
+  if (script->vm->guard.is_busy) {
+    jz_vm_fail_call(script->vm, "A guard can't call scripts");
     return false;
   }
   /* The registers of the running function aren't known then */

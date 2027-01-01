@@ -1,8 +1,8 @@
 # The new C and C++ APIs
 
-> **This is partly done.** Loaded scripts, `jz_call`, the reporter and types
-> that are checked on load are in Jazz, and the [embedding guide](embedding.md) explains them. The rest is a design, tested with
-> [a prototype](#what-was-tested) on Linux. See [the steps](#steps).
+> **This is partly done.** Loaded scripts, `jz_call`, the reporter, types that are checked on load and
+> the guard are in Jazz, and the [embedding guide](embedding.md) explains them. The rest is a
+> design, tested with [a prototype](#what-was-tested) on Linux. See [the steps](#steps).
 
 At first, a program could only run a script from start to end. In the new API, **it loads a script once
 and then calls its functions**:
@@ -574,7 +574,7 @@ Each step leaves Jazz working:
    Missing functions are reported on load. `exec`, `jz_init` and `jz_shutdown` are gone.
 2. **Done:** the reporter, for all problems. Mistakes in the syntax look like all others now.
 3. **Done:** types for registered functions, and the check on load.
-4. The guard.
+4. **Done:** the guard.
 5. Kinds, names and fields of values, and `jz_script_has_type`.
 6. Function types without a result.
 7. Update the design for native packages.

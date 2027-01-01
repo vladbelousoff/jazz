@@ -12,6 +12,7 @@ program with `external`, and your program implements it under the same name. Tha
 | Call functions of a script | [C++](#calling-a-script), [C](#calling-a-script-in-c) |
 | Keep the state of a script | [State](#state) |
 | Show errors in my program | [Problems](#problems) |
+| Stop a script that takes too long | [Endless scripts](#endless-scripts) |
 | Stop a script with an error | [C++](#errors), [C](#external-functions) |
 | Share structs and enums | [C++](#structs), [C](#values) |
 | Let scripts hold my objects | [C++](#handles), [C](#handles-in-c) |
@@ -103,6 +104,26 @@ vm.set_reporter([&](const jz_report& report) {
 
 What a script prints itself isn't a problem, so `print` and `console.error` [stay the same](#input-and-output).
 
+### Endless scripts
+
+`while true {}` hangs your program, unless you set a guard. It is asked after a number of steps, again
+and again, and **returns `false` to stop the script**. A step is a round of a loop, or a call in the
+script:
+
+```cpp
+auto end = clock::now() + 100ms;
+vm.set_guard(100'000, [&] { return clock::now() < end; });
+```
+
+- **For a limit of steps**, just return `false`. Each call from your program starts at zero.
+- **For a stop button**, return a `std::atomic<bool>` that another thread changes.
+- **A stopped call fails** like any other, and is [reported](#problems). The script can be called again.
+- **Only scripts are stopped.** Your own functions aren't, and neither is a single builtin like
+  `input`.
+- **A guard can't call scripts**, and there is no limit for memory.
+
+In C, this is `jz_vm_set_guard`.
+
 ## Names
 
 After `package game;`, the package is part of every name your program sees: `save` becomes
@@ -172,6 +193,8 @@ Scripts use your program's `stdin` and `stdout` unless you register your own fun
 replaced.
 
 ## Untrusted scripts
+
+**Set a [guard](#endless-scripts)**, or a script can run forever. It can still use up your memory.
 
 Two library files reach beyond the script:
 
@@ -546,6 +569,7 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_vm_register(vm, name, type, fn, user, release)` | Implements an `external` function, or replaces it |
 | `jz_vm_set_loader(vm, loader, user, release)` | Changes how [files](#imports) are found. `NULL` goes back to the default |
 | `jz_vm_set_reporter(vm, reporter, user, release)` | Changes where [problems](#problems) go. `NULL` goes back to `stderr` |
+| `jz_vm_set_guard(vm, steps, guard, user, release)` | Sets what can [stop a script](#endless-scripts). `NULL` removes it |
 | `jz_source_set(source, text, length)` | Gives the text of a file to Jazz, which copies it |
 | `jz_source_read(source, path)` | Reads the text of a file |
 | `jz_script_load(vm, path)` | Gets a script from the loader, and checks and compiles it |

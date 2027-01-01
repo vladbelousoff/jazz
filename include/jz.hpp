@@ -1691,6 +1691,13 @@ report(const jz_report* problem, void* user) noexcept
 
 template <class F>
 bool
+guard(void* user) noexcept
+{
+  return std::invoke(*static_cast<F*>(user));
+}
+
+template <class F>
+bool
 load(jz_source* source, const char* path, void* user) noexcept
 {
   std::optional<std::string> text =
@@ -1778,6 +1785,28 @@ public:
     }
 
     jz_vm_set_reporter(get(), detail::report<type>, state.get(), state.release);
+    state.give_away();
+    return true;
+  }
+
+  /*
+   * Asks the guard after this many steps, again and again. It returns false to
+   * stop the script. A step is a round of a loop or a call in the script, and
+   * each call from outside starts at zero. The guard can't use the machine.
+   */
+  template <class F>
+    requires std::is_invocable_r_v<bool, std::decay_t<F>&>
+  bool
+  set_guard(uint32_t steps, F&& guard)
+  {
+    using type = std::decay_t<F>;
+    detail::closure<type> state(std::forward<F>(guard));
+    if (!raw_ || !state) {
+      return false;
+    }
+
+    jz_vm_set_guard(get(), steps, detail::guard<type>, state.get(),
+                    state.release);
     state.give_away();
     return true;
   }

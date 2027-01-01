@@ -1363,6 +1363,147 @@ TEST_CASE_FIXTURE(reporting_machine, "the types of C++ have to match the script"
                                  "struct Texture impl { external width() -> float; }"));
 }
 
+TEST_CASE_FIXTURE(reporting_machine, "a guard stops every kind of endless script")
+{
+  const std::string functions = R"(
+    struct Node { next: ?Node }
+    struct Point { x: int, y: int }
+    enum Event { Hit(amount: int), Died }
+    again(n: int) -> int { return again(n + 1); }
+    deeper(n: int) -> int { if n > 100 { return 0; } return deeper(n + 1) + deeper(n + 1); }
+    ping(f: (int) -> int, n: int) -> int { return f(n); }
+    pong(n: int) -> int { return ping(pong, n + 1); }
+    slow(n: int) -> bool { return n < 0; }
+    moved(p: Point) -> Point { return moved(Point { x: p.y, y: p.x }); }
+  )";
+  const std::string endless[] = {
+    "while true {}",
+    "while true { continue; }",
+    "let i = 0; while i < 1 { i = i * 2; }",
+    "let i = 0; while i <= 0 { i = i * 2; }",
+    "let i = 0; while i == 0 { i = i * 2; }",
+    "let i = 0; while i != 1 { i = i * 2; }",
+    "let i = 0; while 1 > i { i = i * 2; }",
+    "let i = 0; let j = 1; while i < j { i = i * 2; }",
+    "let i = 0; let j = 1; while i != j { i = i * 2; }",
+    "let x = 0.0; while x < 1.0 { x = x * 2.0; }",
+    "let x = 0.0; while x != 1.0 { x = x * 2.0; }",
+    "let s = \"a\"; while s == \"a\" { s = s + \"\"; }",
+    "let on = true; while on { on = !!on; }",
+    "let off = false; while !off { off = off && true; }",
+    "let i = 0; while i < 1 || i > 5 { i = i * 2; }",
+    "let i = 0; while i < 1 && i > -5 { i = i * 2; }",
+    "let n: ?Node = Node { next: null }; while n != null { n = Node { next: n }.next; }",
+    "let n: ?Node = null; while n == null { n = Node { next: null }.next; }",
+    "let e = Event.Died; while e == Event.Died { e = Event.Died; }",
+    "let i = 0; while true { i = i + 1; if i % 2 == 0 { continue; } i.toString(); }",
+    "for i in range(0, 1000000) {}",
+    "for i in range(0, 1000000) { if i > 5 { continue; } let text = i.toString(); }",
+    "for i in many {}",
+    "for i in many { let text = i.toString(); }",
+    "while true { for i in [1, 2, 3] {} }",
+    "while true { for s in [\"a\", \"b\"] { continue; } }",
+    "again(0);",
+    "deeper(0);",
+    "pong(0);",
+    "moved(Point { x: 1, y: 2 });",
+    "many.map((i: int) => i + 1);",
+    "many.map((i: int) => i.toString());",
+    "many.any((i: int) => i < 0);",
+    "many.reduce(0, (a: int, b: int) => a + b);",
+    "range(0, 1000000).all((i: int) => i >= 0);",
+    "many.any(slow);",
+    "many.find(slow);",
+    "many.filter(slow);",
+    "let twice = (i: int) => i * 2; many.map(twice);",
+    "let n = 2; let times = (i: int) => i * n; many.map(times);",
+  };
+
+  for (const std::string& code : endless) {
+    CAPTURE(code);
+    jz::script script =
+      vm.load("game.jz", functions + "main() { let many = range(0, 1000000); " + code + " }");
+    if (!script) {
+      FAIL_CHECK(reported());
+      continue;
+    }
+    problems.clear();
+
+    int asked = 0;
+    CHECK(vm.set_guard(1000, [&] { return ++asked < 3; }));
+    CHECK_FALSE(script.find<void()>("main")());
+    CHECK(asked == 3);
+    CHECK(problems.size() == 1);
+    CHECK(reported().find("The host stopped the script") != std::string::npos);
+  }
+}
+
+TEST_CASE_FIXTURE(reporting_machine, "a guard counts the steps of each call")
+{
+  int asked = 0;
+  const char* text = R"(external back() -> bool;
+    count(n: int) -> int { let sum = 0; for i in range(0, n) { sum = sum + i; } return sum; }
+    spin() {
+      while true {}
+    }
+    nested() -> bool { let ok = back(); count(50); return ok; }
+    calls() { count(1); count(1); count(1); })";
+  vm.bind("back", [&](const jz::script& running) {
+    auto spin = running.find<void()>("spin");
+    return spin();
+  });
+  jz::script script = vm.load("game.jz", text);
+  auto count = script.find<int32_t(int32_t)>("count");
+  auto spin = script.find<void()>("spin");
+
+  CHECK(vm.set_guard(100, [&] { ++asked; return false; }));
+  for (int i = 0; i < 10; ++i) {
+    CHECK(count(90) == 4005);
+  }
+  CHECK(asked == 0);
+  CHECK_FALSE(count(200));
+  CHECK(asked == 1);
+  CHECK(reported()
+        == "Runtime error at line 2 of game.jz in `count`: The host stopped the script\n");
+  CHECK_FALSE(spin());
+  CHECK(reported()
+        == "Runtime error at line 4 of game.jz in `spin`: The host stopped the script\n");
+
+  /* Only the inner call stops, and a function of the host can go on */
+  asked = 0;
+  CHECK(script.find<bool()>("nested")() == false);
+  CHECK(asked == 1);
+  CHECK(problems.size() == 1);
+  problems.clear();
+
+  /* Calls are steps, and the host's limit can be tiny */
+  CHECK(vm.set_guard(0, [&] { return ++asked < 5; }));
+  asked = 0;
+  CHECK(script.find<void()>("calls")());
+  CHECK(asked == 3);
+
+  /* Without one, a script isn't asked anymore */
+  auto owned = std::make_shared<int>(0);
+  CHECK(vm.set_guard(1, [owned] { return false; }));
+  CHECK_FALSE(count(5));
+  CHECK(owned.use_count() == 2);
+  jz_vm_set_guard(vm.get(), 0, nullptr, nullptr, nullptr);
+  CHECK(owned.use_count() == 1);
+  CHECK(count(1000));
+  problems.clear();
+
+  /* The guard can't call the script that it looks at */
+  bool could_call = true;
+  CHECK(vm.set_guard(50, [&] { could_call = count(1).has_value(); return false; }));
+  CHECK_FALSE(count(60));
+  CHECK_FALSE(could_call);
+  CHECK(problems.size() == 2);
+  CHECK(reported()
+        == "Runtime error: A guard can't call scripts\n"
+           "Runtime error at line 2 of game.jz in `count`: The host stopped the script\n");
+
+}
+
 TEST_CASE_FIXTURE(machine, "a reporter can't call scripts")
 {
   jz::script script = vm.load("game.jz", game);

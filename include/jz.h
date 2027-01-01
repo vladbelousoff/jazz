@@ -163,6 +163,22 @@ jz_vm_set_reporter(jz_vm* vm,
                    void* user,
                    void (*release)(void* user));
 
+/* Returns false to stop the script */
+typedef bool (*jz_guard_fn)(void* user);
+
+/*
+ * Asks the guard after this many steps, again and again. A step is a round of a
+ * loop or a call in the script, and each call from outside starts at zero. The
+ * guard can't use the machine. With NULL, scripts can run forever. `release`
+ * works like for the loader.
+ */
+void
+jz_vm_set_guard(jz_vm* vm,
+                uint32_t steps,
+                jz_guard_fn guard,
+                void* user,
+                void (*release)(void* user));
+
 /* Copies the text */
 bool
 jz_source_set(jz_source* source, const char* text, size_t length);
