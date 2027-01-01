@@ -1,10 +1,16 @@
 cmake_minimum_required(VERSION 3.21)
 project(jazz VERSION 0.1.0 LANGUAGES C)
 
-# Without a build type there would be no optimization at all
+# Like Visual Studio, which also starts with Debug
 get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(PROJECT_IS_TOP_LEVEL AND NOT is_multi_config AND NOT CMAKE_BUILD_TYPE)
-  set(CMAKE_BUILD_TYPE Release CACHE STRING "Debug or Release" FORCE)
+  set(CMAKE_BUILD_TYPE Debug CACHE STRING "Debug, Release or RelWithDebInfo" FORCE)
+endif()
+
+# Windows has this directory in PATH, and it doesn't need an administrator
+if(PROJECT_IS_TOP_LEVEL AND WIN32 AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+  file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/Microsoft/WindowsApps" prefix)
+  set(CMAKE_INSTALL_PREFIX ${prefix} CACHE PATH "Where to install jazz" FORCE)
 endif()
 
 set(CMAKE_C_STANDARD 17)
@@ -99,12 +105,37 @@ if(PROJECT_IS_TOP_LEVEL)
     enable_testing()
     add_subdirectory(tests)
 
+    function(install_jazz program_directory directory)
+      install(TARGETS jazz DESTINATION ${program_directory} ${ARGN})
+      install(DIRECTORY lib include cmake DESTINATION ${directory} ${ARGN})
+      install(FILES LICENSE DESTINATION ${directory} ${ARGN})
+      install(FILES ${yyjson_SOURCE_DIR}/LICENSE DESTINATION ${directory}
+        RENAME LICENSE-yyjson ${ARGN})
+    endfunction()
+
+    # For cmake --install. Files of an older version go, but not `packages`
+    set(directory lib/jazz)
+    if(WIN32)
+      set(directory jazz)
+    endif()
+    set(installed "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${directory}")
+    install(CODE "file(REMOVE_RECURSE
+      \"${installed}/lib\" \"${installed}/include\" \"${installed}/cmake\")")
+    if(WIN32)
+      install_jazz(. ${directory})
+    else()
+      install_jazz(${directory} ${directory})
+      set(link ${CMAKE_CURRENT_BINARY_DIR}/link/jazz)
+      file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/link)
+      file(CREATE_LINK ../lib/jazz/jazz ${link} SYMBOLIC)
+      install(FILES ${link} DESTINATION bin)
+    endif()
+
     # What cpack puts into the archive of a release
-    install(TARGETS jazz DESTINATION .)
-    install(DIRECTORY lib include cmake examples DESTINATION .
+    install_jazz(. . COMPONENT archive EXCLUDE_FROM_ALL)
+    install(DIRECTORY examples DESTINATION . COMPONENT archive EXCLUDE_FROM_ALL
       PATTERN build EXCLUDE)
-    install(FILES LICENSE DESTINATION .)
-    install(FILES ${yyjson_SOURCE_DIR}/LICENSE DESTINATION . RENAME LICENSE-yyjson)
+    set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_BINARY_DIR};jazz;archive;/")
     include(CPack)
   endif()
 endif()

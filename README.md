@@ -57,6 +57,16 @@ print(hero.hp); // 100, the original didn't change
   to start programs that you downloaded.
 - **On Linux**, you need glibc 2.28 or newer, which distributions have since about 2019.
 
+**To run `jazz` from any directory**, keep the unpacked files together and link to the program:
+
+```sh
+sudo mkdir -p /usr/local/bin
+sudo ln -s "$PWD/jazz" /usr/local/bin/jazz
+```
+
+On Windows, search the start menu for "Edit environment variables for your account", and add the
+unpacked directory to `Path`.
+
 **Or build it yourself**, with CMake 3.21 or newer and a C17 compiler:
 
 ```sh
@@ -67,6 +77,24 @@ build/jazz examples/hello.jz
 
 With Visual Studio, look for the program in `build/Debug`. If you move `jazz`, **move the
 directories `lib`, `include` and `cmake` next to it too**, or imports stop working.
+
+**To run `jazz` from any directory**, install it:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build --config RelWithDebInfo
+sudo cmake --install build --config RelWithDebInfo
+```
+
+- **Better install `RelWithDebInfo`.** The default is `Debug`, which is good for working on Jazz, but runs
+  scripts much slower. `RelWithDebInfo` is optimized, and a debugger can still show where it crashed.
+- **On Linux and macOS**, it goes to `/usr/local/lib/jazz`, with a link in `/usr/local/bin`.
+- **On Windows**, leave out `sudo`. It goes to `%LOCALAPPDATA%\Microsoft\WindowsApps`, which is already
+  in `Path`, as `jazz.exe` and a directory `jazz`.
+- **Another place?** Add a prefix, like `--prefix ~/.local`. On most Linux systems, that one works
+  without `sudo`. On Windows, add that directory to `Path` yourself.
+- **To update it**, install again. That replaces the old files, but keeps your `packages`.
+- **To remove it**, delete the directory `jazz`, and the link or `jazz.exe`.
 
 | Command | What it does |
 | --- | --- |
@@ -141,7 +169,7 @@ scripts never leave the browser. To build it, install
 [Ninja](https://ninja-build.org) or Make:
 
 ```sh
-emcmake cmake -S . -B build/web
+emcmake cmake -S . -B build/web -DCMAKE_BUILD_TYPE=Release
 cmake --build build/web
 ```
 

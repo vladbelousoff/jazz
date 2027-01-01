@@ -69,6 +69,11 @@ add_test(NAME unicode_path COMMAND ${CMAKE_COMMAND}
   -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/unicode_path
   -P ${CMAKE_CURRENT_SOURCE_DIR}/unicode_path.cmake)
 
+add_test(NAME install COMMAND ${CMAKE_COMMAND}
+  -DBUILD=${PROJECT_BINARY_DIR} -DCONFIG=$<CONFIG>
+  -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/install
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/install.cmake)
+
 # Packages with libraries. Some are ready, and jazz builds the others
 set(source ${CMAKE_CURRENT_SOURCE_DIR}/native)
 set(output ${CMAKE_CURRENT_BINARY_DIR}/native)

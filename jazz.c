@@ -66,6 +66,22 @@ fail:
   return NULL;
 }
 
+#ifdef _WIN32
+/* An installed jazz.exe is among other programs, and its files are in `jazz` */
+static void
+jazz_find_installed(char* directory, size_t size)
+{
+  char library[JAZZ_PATH_MAX];
+  uint64_t library_size;
+  uint64_t time;
+  int length = snprintf(library, sizeof(library), "%sjazz/lib", directory);
+  if (length > 0 && (size_t)length < sizeof(library) && (size_t)length < size
+      && jz_system_stat(library, &library_size, &time)) {
+    memcpy(directory + strlen(directory), "jazz/", sizeof("jazz/"));
+  }
+}
+#endif
+
 static bool
 jazz_find_directory(const char* arg, char* buffer, size_t size)
 {
@@ -81,7 +97,9 @@ jazz_find_directory(const char* arg, char* buffer, size_t size)
   }
 #elif defined(__APPLE__)
   uint32_t capacity = (uint32_t)size;
-  ok = _NSGetExecutablePath(buffer, &capacity) == 0;
+  /* Unlike on Linux, this can be a link to the program */
+  ok = _NSGetExecutablePath(buffer, &capacity) == 0
+    && jz_system_absolute(buffer, buffer, size);
 #elif defined(__linux__)
   ssize_t written = readlink("/proc/self/exe", buffer, size);
   ok = written > 0 && (size_t)written < size;
@@ -100,6 +118,9 @@ jazz_find_directory(const char* arg, char* buffer, size_t size)
   size_t length = (size_t)(jz_path_basename(buffer) - buffer);
   if (length > 0) {
     buffer[length] = 0;
+#ifdef _WIN32
+    jazz_find_installed(buffer, size);
+#endif
     return true;
   }
 

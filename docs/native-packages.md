@@ -32,6 +32,10 @@ import hello;
 print(hello.double(21)); // 42
 ```
 
+If you [installed](../README.md#getting-started) `jazz`, "next to `jazz`" means in
+`/usr/local/lib/jazz`, or on Windows in `%LOCALAPPDATA%\Microsoft\WindowsApps\jazz`. **You need write
+access to a package there**, because `jazz` builds it in its directory.
+
 **Only use packages from people you trust.** A library can do everything on your computer that
 you can, and so can its `CMakeLists.txt`.
 
@@ -263,7 +267,7 @@ jazz --packages path/to/packages test.jz
   with the same name, and both get the one loaded first.
 
 To build it yourself, for example in an editor, run `cmake -B build -DJazz_DIR=<jazz>/cmake`, where
-`<jazz>` is the directory of the program.
+`<jazz>` is the directory with `lib` and `include`, like `/usr/local/lib/jazz`.
 
 ### Sharing it
 
