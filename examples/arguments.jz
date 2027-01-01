@@ -1,17 +1,17 @@
-// Using the command line. Try `jazz arguments.jz Ada Bob`
-import console;
+// A script can get arguments. In the playground, type `Ada Bob` into
+// the field next to Run. In a terminal, use `jazz arguments.jz Ada Bob`
 import process;
 
 let names = process.args();
-if length(names) == 0 {
-  names = ["nobody"];
+if names == [] {
+  print("Hello, whoever you are!"); // => Hello, whoever you are!
 }
 
 for name in names {
-  if name == "" {
-    // Goes to stderr, so it doesn't mix with the output
-    console.error("A name can't be empty");
-  } else {
-    print("Hello, " + name); // Hello, nobody
-  }
+  print("Hello, {}!".format(name));
+}
+
+// Arguments are always strings. They can work like options
+if contains(names, "--bye") {
+  print("And goodbye!");
 }

@@ -1,2 +1,14 @@
-// Just a hello World
-print("Hello World!");
+// Welcome to Jazz! In the playground, every example runs right away.
+// Change something, then press Run or Ctrl+Enter
+print("Hello, world!"); // => Hello, world!
+
+// The arrow shows what a line prints. You can print any value
+print(1 + 2); // => 3
+print([1, 2, 3]); // => [1,2,3]
+
+// Jazz checks the whole script before it runs. Some examples have a
+// wrong line like the last one here. Remove the // in front of it, and
+// Jazz explains the mistake instead of printing anything
+
+// Wrong, because a number and a text don't add up:
+// print(1 + "2");

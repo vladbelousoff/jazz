@@ -1,24 +1,39 @@
 let name = "Ada";
 let hp = 70;
 
-// Joining
-print("Hello, " + name); // Hello, Ada
-print("hp: " + hp.toString()); // hp: 70
+// + joins strings. Everything else needs `toString` first
+print("Hello, " + name); // => Hello, Ada
+print("hp: " + hp.toString()); // => hp: 70
 
-// Each {} becomes the next value, which can have any type
-print("{} has {} of {} hp".format(name, hp, 100)); // Ada has 70 of 100 hp
-print("{} at {}".format(name, [1.5, 2.0])); // Ada at [1.5,2.0]
+// `format` is often shorter. Each {} becomes the next value
+print("{} has {} of {} hp".format(name, hp, 100));
+// => Ada has 70 of 100 hp
+print("{} is at {}".format(name, [1.5, 2.0]));
+// => Ada is at [1.5,2.0]
 
 // Double the braces that should stay
-print("{{{}}}".format(name)); // {Ada}
+print("{{{}}}".format(name)); // => {Ada}
 
-// Single characters. The length counts them too, not bytes
-print(length(name)); // 3
-print(name[0]); // A
+// Single characters. The first one has the index 0
+print(name[0]); // => A
+print(name[length(name) - 1]); // => a
+
+// There is no loop for strings, but one for their indexes works
+let spelled = "";
+for i in range(0, length(name)) {
+  spelled += name[i] + ".";
+}
+print(spelled); // => A.d.a.
+
+// Strings can have any character, and each counts as one
+print(length("né🎮")); // => 3
+print("né🎮"[2]); // => 🎮
 
 // Special characters start with a backslash
-print("Two\nlines");
-print("A\ttab"); // \r works too
-print("Say \"hi\""); // Say "hi"
-print("C:\\games"); // C:\games
-print("\u{1F3AE}"); // 🎮, by its Unicode number
+print("two\nlines");
+// => two
+// => lines
+print("say \"hi\""); // => say "hi"
+print("C:\\games"); // => C:\games
+print("\u{1F3AE}"); // => 🎮
+// \t is a tab, and \r a carriage return

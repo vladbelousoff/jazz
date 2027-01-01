@@ -1,0 +1,55 @@
+// Jazz has no exceptions. A function that can fail says so in the type
+// of its result, so nobody can forget about it
+
+// An optional is enough when the reason is clear
+priceOf(item: string) -> ?int {
+  return ["sword": 50, "bread": 5][item];
+}
+print(priceOf("bread")); // => 5
+print(priceOf("moon")); // => null
+
+// An enum can also explain what went wrong
+enum Purchase {
+  Bought(coinsLeft: int),
+  Failed(reason: string),
+}
+
+buy(item: string, coins: int) -> Purchase {
+  let price = priceOf(item);
+  if price == null {
+    return Purchase.Failed("Nobody sells a " + item);
+  }
+  if price > coins {
+    return Purchase.Failed("You need {} more".format(price - coins));
+  }
+  return Purchase.Bought(coins - price);
+}
+
+// The only way to the coins is a `match`, which has to handle both
+for item in ["bread", "sword", "moon"] {
+  match buy(item, 20) {
+    Bought(coinsLeft) => { print("{} coins left".format(coinsLeft)); },
+    Failed(reason) => { print(reason); },
+  }
+}
+// => 15 coins left
+// => You need 30 more
+// => Nobody sells a moon
+
+// A few mistakes only show up while the script runs. They stop it, and
+// you can't catch them, so check first
+itemAt(items: [string], index: int) -> ?string {
+  if index < 0 || index >= length(items) {
+    return null;
+  }
+  return items[index];
+}
+let items = ["sword", "bread"];
+print(itemAt(items, 1)); // => bread
+print(itemAt(items, 2)); // => null
+
+// Wrong, because there is no third item:
+// print(items[2]);
+
+// Wrong, because an int can't be divided by zero:
+// print(10 / (length(items) - 2));

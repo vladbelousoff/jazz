@@ -1,0 +1,54 @@
+// Functions are values. The type of this one is (int) -> int
+double(n: int) -> int {
+  return n * 2;
+}
+let change = double;
+print(change(4)); // => 8
+
+// So a function can take another function
+twice(n: int, f: (int) -> int) -> int {
+  return f(f(n));
+}
+print(twice(5, double)); // => 20
+
+// A closure is a function without a name, right where you need it.
+// The type of the result is inferred
+print(twice(5, (n: int) => n + 1)); // => 7
+
+// With braces, it can have several statements
+let limit = (n: int) => {
+  if n > 10 {
+    return 10;
+  }
+  return n;
+};
+print(limit(25)); // => 10
+
+// Closures can use the variables around them, also after the function
+// that made them is over
+makeAdder(bonus: int) -> (int) -> int {
+  return (n: int) => n + bonus;
+}
+let addFive = makeAdder(5);
+print(addFive(10)); // => 15
+
+// They keep a copy, so later changes don't matter
+let prefix = "Hello, ";
+let greet = (name: string) => prefix + name;
+prefix = "Bye, ";
+print(greet("Ada")); // => Hello, Ada
+
+// Wrong, because changing the copy would be pointless:
+// let rename = () => { prefix = "Hi, "; };
+
+// You can keep functions in arrays, dictionaries and structs
+struct Button {
+  label: string,
+  onClick: (string) -> string = (label: string) => label + "!",
+}
+let button = Button { label: "Play" };
+print(button.onClick(button.label)); // => Play!
+
+let steps = [double, addFive, (n: int) => -n];
+print(reduce(steps, 1, (n: int, step: (int) -> int) => step(n)));
+// => -7

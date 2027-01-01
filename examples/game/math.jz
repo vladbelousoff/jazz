@@ -1,4 +1,4 @@
-// A module for imports.jz
+// A module for game.jz and imports.jz
 package math;
 
 export struct Vec2 {
@@ -6,6 +6,7 @@ export struct Vec2 {
   y: float,
 }
 
+// Methods don't need an `export`
 struct Vec2 impl {
   lengthSquared() -> float {
     return self.x * self.x + self.y * self.y;

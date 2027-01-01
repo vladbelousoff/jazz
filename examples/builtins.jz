@@ -1,24 +1,44 @@
-import console;
-import json;
+// These functions are always there, without an import. Together they
+// replace most loops. Like everything, they return new arrays
+let numbers = range(1, 6);
+print(numbers); // => [1,2,3,4,5]
+print(length(numbers)); // => 5
+print(reverse(numbers)); // => [5,4,3,2,1]
+print(contains(numbers, 3)); // => true
 
-print("With a new line");
-console.write("Without one, ");
-console.write("so this continues the line\n");
+// Change every item
+print(map(numbers, (n: int) => n * n)); // => [1,4,9,16,25]
 
-// Arrays
-let numbers = range(1, 6); // [1,2,3,4,5]
-print(length(numbers)); // 5
-print(reverse(numbers)); // [5,4,3,2,1]
-print(contains(numbers, 3)); // true
+// Keep some items
+print(filter(numbers, (n: int) => n % 2 == 1)); // => [1,3,5]
 
-// With a function
-print(filter(numbers, (n: int) => n > 3)); // [4,5]
-print(map(numbers, (n: int) => n * n)); // [1,4,9,16,25]
-print(reduce(numbers, 0, (sum: int, n: int) => sum + n)); // 15
-print(find(numbers, (n: int) => n > 3)); // 4, or null without a match
-print(any(numbers, (n: int) => n > 3)); // true
-print(all(numbers, (n: int) => n > 3)); // false
+// Combine all items into one value, which starts with 0 here
+print(reduce(numbers, 0, (sum: int, n: int) => sum + n)); // => 15
 
-// Every value can become JSON, with the import
-print(json.encode(["Ada": 10])); // {"Ada":10}
-print(json.pretty(numbers, json.Indent.TwoSpaces));
+// The first match, or null if there is none
+print(find(numbers, (n: int) => n > 3)); // => 4
+print(find(numbers, (n: int) => n > 9)); // => null
+
+// Ask about the items
+print(any(numbers, (n: int) => n > 4)); // => true
+print(all(numbers, (n: int) => n > 4)); // => false
+
+// All of it together
+struct Player {
+  name: string,
+  hp: int,
+}
+let players = [
+  Player { name: "Ada", hp: 70 },
+  Player { name: "Bob", hp: 0 },
+  Player { name: "Eve", hp: 30 },
+];
+let alive = filter(players, (player: Player) => player.hp > 0);
+print(map(alive, (player: Player) => player.name));
+// => ["Ada","Eve"]
+print(reduce(alive, 0, (sum: int, player: Player) => sum + player.hp));
+// => 100
+
+// The others are `print`, `input`, `prompt` and `cast`.
+// Wrong, because their names are taken:
+// let map = 1;

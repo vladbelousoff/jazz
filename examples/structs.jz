@@ -1,36 +1,54 @@
-// Structs
+// A struct groups values. Its fields can have defaults
 struct Vec2 {
-  x: float,
-  y: float,
+  x: float = 0.0,
+  y: float = 0.0,
 }
 
 struct Player {
   name: string,
   hp: int = 100,
-  position: Vec2,
+  position: Vec2 = Vec2 {},
 }
 
+let ada = Player { name: "Ada", position: Vec2 { x: 2.0 } };
+print(ada.name); // => Ada
+print(ada.position); // => {"x":2.0,"y":0.0}
+
+// Wrong, because `name` has no default:
+// Player { hp: 50 };
+
+// Structs never change. Copy one with .. and replace some fields,
+// even the fields of fields
+let moved = Player { ..ada, hp: 90, position.y: 5.0 };
+print(moved);
+// => {"name":"Ada","hp":90,"position":{"x":2.0,"y":5.0}}
+print(ada.hp); // => 100
+
+// Wrong, because that would change the struct:
+// ada.hp = 90;
+
+// Methods get the struct as `self`. `Self` is short for its type
+struct Player impl {
+  isAlive() -> bool {
+    return self.hp > 0;
+  }
+
+  damage(amount: int) -> Self {
+    return Player { ..self, hp: self.hp - amount };
+  }
+}
+print(ada.damage(30).damage(80).isAlive()); // => false
+
+// Two structs are equal when all of their fields are
+print(ada == Player { ..moved, hp: 100, position.y: 0.0 }); // => true
+
+// A struct can have no fields, or contain itself if that is optional
 struct Marker {}
+print(Marker {}); // => {}
 
-// Methods
-struct Vec2 impl {
-  dot(other: Vec2) -> float {
-    return self.x * other.x + self.y * other.y;
-  }
-
-  dist2(other: Vec2) -> float {
-    let dx = self.x - other.x;
-    let dy = self.y - other.y;
-    return dx * dx + dy * dy;
-  }
+struct Node {
+  value: int,
+  next: ?Node = null,
 }
-
-// Struct literals, spread and nested field updates
-let player = Player {
-  name: "Ada",
-  position: Vec2 { x: 2.0, y: 3.0 },
-};
-let moved = Player {
-  ..player,
-  position.x: player.position.x + 1.0,
-};
+print(Node { value: 1, next: Node { value: 2 } });
+// => {"value":1,"next":{"value":2,"next":null}}

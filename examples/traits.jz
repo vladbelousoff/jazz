@@ -1,14 +1,14 @@
-struct Player {
-  name: string,
-  hp: int = 100,
-}
-
-// Traits
+// A trait is a promise to have some methods. `Self` is the type that
+// keeps the promise
 trait Damageable {
   isAlive() -> bool;
   damage(amount: int) -> Self;
 }
 
+struct Player {
+  name: string,
+  hp: int = 100,
+}
 struct Player impl Damageable {
   isAlive() -> bool {
     return self.hp > 0;
@@ -19,15 +19,68 @@ struct Player impl Damageable {
   }
 }
 
-let player = Player { name: "Ada" };
-let hurt = player.damage(10).isAlive();
-
-// `<T: Damageable>` accepts every type with the trait. `T: A + B` needs both
-hit<T: Damageable>(target: T, amount: int) -> T {
-  if target.isAlive() {
-    return target.damage(amount);
+struct Crate {
+  broken: bool = false,
+}
+struct Crate impl Damageable {
+  isAlive() -> bool {
+    return !self.broken;
   }
-  return target;
+
+  damage(amount: int) -> Self {
+    return Crate { broken: amount > 10 };
+  }
 }
 
-let hitTwice = hit(hit(player, 10), 20).hp;
+// `T: Damageable` accepts every type with the trait, and lets the
+// function use its methods. You get back the same type
+hitTwice<T: Damageable>(target: T, amount: int) -> T {
+  return target.damage(amount).damage(amount);
+}
+let ada = Player { name: "Ada" };
+print(hitTwice(ada, 20).hp); // => 60
+print(hitTwice(Crate {}, 20).isAlive()); // => false
+
+// Wrong, because an int can't be damaged:
+// hitTwice(5, 20);
+
+// A type can have many traits, and `+` asks for several at once
+trait Named {
+  label() -> string;
+}
+struct Player impl Named {
+  label() -> string {
+    return self.name;
+  }
+}
+
+report<T: Damageable + Named>(target: T) -> string {
+  if target.isAlive() {
+    return target.label() + " is fine";
+  }
+  return target.label() + " is gone";
+}
+print(report(ada)); // => Ada is fine
+print(report(ada.damage(100))); // => Ada is gone
+
+// As a parameter, `Self` means another value of the same type
+trait Ordered {
+  isBefore(other: Self) -> bool;
+}
+struct Player impl Ordered {
+  isBefore(other: Self) -> bool {
+    return self.hp < other.hp;
+  }
+}
+
+lowest<T: Ordered>(items: [T]) -> ?T {
+  let best: ?T = null;
+  for item in items {
+    if best == null || item.isBefore(best) {
+      best = item;
+    }
+  }
+  return best;
+}
+print(lowest([ada, Player { name: "Bob", hp: 30 }]));
+// => {"name":"Bob","hp":30}

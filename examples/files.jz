@@ -1,37 +1,33 @@
-// Reading and writing files
-import console;
+// Reading and writing text files. In the playground, they are gone
+// after each run. Otherwise paths start where you run `jazz`
 import fs;
 
-// Paths start in the directory you run `jazz` from
-let path = "scores.txt";
-
-// This replaces the file if there is one
-match fs.write(path, "Ada: 10\n") {
-  Ok => { print("saved"); },
+// Anything can go wrong with files, so you get an enum as the result.
+// `write` replaces a file that exists
+match fs.write("scores.txt", "Ada: 10") {
+  Ok => { print("saved"); }, // => saved
   Failed(message) => { print(message); },
 }
 
-// This keeps what is there. You can ignore the result
-fs.append(path, "Bob: 7\n");
+// `append` keeps what is there. You can also ignore the result
+fs.append("scores.txt", ", Bob: 7");
 
-match fs.read(path) {
-  Ok(text) => { console.write(text); }, // Unlike `print`, adds no new line
-  Failed(message) => { print(message); },
+// Use a default when a file can't be read
+readOr(path: string, other: string) -> string {
+  return match fs.read(path) {
+    Ok(text) => text,
+    Failed(_) => other,
+  };
 }
+print(readOr("scores.txt", "no scores")); // => Ada: 10, Bob: 7
+print(readOr("missing.txt", "nothing")); // => nothing
 
-// Problems don't stop the script
-let settings = match fs.read("missing.txt") {
-  Ok(text) => text,
-  Failed(_) => "volume: 5",
-};
-print(settings); // volume: 5
-
-print(fs.exists(path)); // true
-fs.remove(path);
-print(fs.exists(path)); // false
+print(fs.exists("scores.txt")); // => true
+fs.remove("scores.txt");
+print(fs.exists("scores.txt")); // => false
 
 // Directories
-fs.createDirectory("saves"); // Fine if it is already there
+fs.createDirectory("saves");
 fs.write("saves/ada.txt", "level 3");
 fs.write("saves/bob.txt", "level 1");
 
@@ -39,11 +35,16 @@ match fs.list("saves") {
   Ok(entries) => {
     for entry in entries {
       if entry.kind == fs.EntryKind.File {
-        print(entry.name); // ada.txt and bob.txt
-        fs.remove("saves/" + entry.name);
+        let path = "saves/" + entry.name;
+        print("{} has {}".format(path, readOr(path, "nothing")));
+        fs.remove(path);
       }
     }
   },
   Failed(message) => { print(message); },
 }
-fs.remove("saves"); // Only works when it is empty
+// => saves/ada.txt has level 3
+// => saves/bob.txt has level 1
+
+// This only works for an empty directory
+print(fs.remove("saves")); // => fs.Result.Ok

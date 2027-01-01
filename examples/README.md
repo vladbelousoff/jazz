@@ -1,36 +1,44 @@
 # Learning Jazz
 
-Each example covers one topic. If you're new, go through them in order, and **read them in an
-editor**, because many don't print anything. All but the last are also in the
-[playground](https://vladbelousoff.github.io/jazz/), where you can change and run them.
+Each example covers one topic. If you're new, go through them in order. The best place for that
+is the **[playground](https://vladbelousoff.github.io/jazz/)**, where you can change and run them.
+
+- **`// =>` shows what a line prints.** The tests check this, so you can trust it.
+- **`// Wrong` comes before a line with a mistake.** Remove the `//` in front of that line, and see
+  how Jazz explains it.
 
 | | Example | What you'll see |
 | --- | --- | --- |
 | | **The basics** | |
-| 1 | [hello.jz](hello.jz) | Printing text |
-| 2 | [variables.jz](variables.jz) | Declaring variables with `let`, and changing them |
-| 3 | [operators.jz](operators.jz) | Math, comparisons and `cast` |
+| 1 | [hello.jz](hello.jz) | Printing, and how these examples work |
+| 2 | [variables.jz](variables.jz) | `let`, types, and blocks |
+| 3 | [operators.jz](operators.jz) | Math, comparisons, logic and `cast` |
 | 4 | [strings.jz](strings.jz) | Joining, formatting, single characters, escapes like `\n` |
 | 5 | [control_flow.jz](control_flow.jz) | `if`, `for` and `while` |
-| 6 | [functions.jz](functions.jz) | Functions, named arguments and closures |
+| 6 | [functions.jz](functions.jz) | Parameters, results, named arguments and recursion |
+| 7 | [closures.jz](closures.jz) | Functions as values, and functions without a name |
 | | **Working with data** | |
-| 7 | [structs.jz](structs.jz) | Fields, methods, and copies with a few changes |
-| 8 | [enums.jz](enums.jz) | `match`, and members that carry values |
-| 9 | [collections.jz](collections.jz) | Arrays and dictionaries |
-| 10 | [builtins.jz](builtins.jz) | `filter`, `map`, `range` and friends, and JSON |
-| 11 | [optionals.jz](optionals.jz) | `?T`, `null`, `??`, and what a null check does to a type |
-| 12 | [input.jz](input.jz) | Asking questions with `prompt`, reading lines with `input` |
+| 8 | [collections.jz](collections.jz) | Arrays and dictionaries |
+| 9 | [structs.jz](structs.jz) | Fields, methods, and copies with a few changes |
+| 10 | [builtins.jz](builtins.jz) | `map`, `filter`, `range` and friends, instead of loops |
+| 11 | [enums.jz](enums.jz) | `match`, and members that carry values |
+| 12 | [optionals.jz](optionals.jz) | `?T`, `null`, `??`, and what a null check does to a type |
+| 13 | [errors.jz](errors.jz) | Failing without exceptions |
 | | **Reusing code** | |
-| 13 | [generics.jz](generics.jz) | One function for many types |
-| 14 | [traits.jz](traits.jz) | Shared behavior, and limits for generic functions |
-| 15 | [imports.jz](imports.jz) | A script in several files, with [game.jz](game.jz) and [game/math.jz](game/math.jz) |
+| 14 | [generics.jz](generics.jz) | One function for many types |
+| 15 | [traits.jz](traits.jz) | What a generic function can expect from a type |
+| 16 | [imports.jz](imports.jz) | A script in several files, with [game.jz](game.jz) and [game/math.jz](game/math.jz) |
 | | **Using the library** | |
-| 16 | [files.jz](files.jz) | Reading and writing files, listing directories |
-| 17 | [arguments.jz](arguments.jz) | Script arguments, and printing to `stderr` |
-| 18 | [parsing.jz](parsing.jz) | Tokens and syntax trees of Jazz code |
+| 17 | [output.jz](output.jz) | `print`, `stderr` and JSON |
+| 18 | [input.jz](input.jz) | Questions with `prompt`, and lines with `input` |
+| 19 | [arguments.jz](arguments.jz) | The arguments of a script |
+| 20 | [files.jz](files.jz) | Reading and writing files, listing directories |
+| 21 | [parsing.jz](parsing.jz) | A calculator that lets Jazz read the formulas |
 | | **Talking to a host program** | |
-| 19 | [externals.jz](externals.jz) | Functions and types that come from your program |
-| 20 | [expressions.jz](expressions.jz) | Most of the above combined. Needs a program with `loadPlayer`, so it won't run on its own |
+| 22 | [externals.jz](externals.jz) | Functions and types that come from your program |
+| | **Putting it together** | |
+| 23 | [battle.jz](battle.jz) | Ada against a dragon, with a bit of everything |
+| 24 | [life.jz](life.jz) | Conway's Game of Life |
 
 ## Imports and packages
 

@@ -1,18 +1,41 @@
-struct Player {
-  name: string,
-  hp: int = 100,
-}
+// Jazz can be a part of a bigger program, like a game. `external` is
+// for what that program has to offer, so there is no code here.
+// docs/embedding.md shows the other side
+external playSound(name: string);
 
-// Things implemented by the host
+// An external struct is an object of the program. A script can keep it
+// and pass it on, but can't create it or look inside
 external struct Texture;
+external loadTexture(path: string) -> Texture;
 
 struct Texture impl {
   external width() -> int;
+  external height() -> int;
+
+  // Jazz methods can use the external ones
+  area() -> int {
+    return self.width() * self.height();
+  }
 }
 
-external playSound(name: string);
-external loadPlayer(path: string) -> Player;
+// The program gets told what `T` is
+external getComponent<T>(entity: int) -> ?T;
 
-// One function of the host implements it for all types
-external log<T>(value: T);
-external get<T>(entity: int) -> ?T;
+struct Health {
+  hp: int = 100,
+}
+
+// The rest of the script is the same as always
+hpOf(entity: int) -> int {
+  let health = getComponent<Health>(entity);
+  if health == null {
+    return 0;
+  }
+  return health.hp;
+}
+
+// Jazz checks the types without the program, so this script can run
+print("Ready for the game"); // => Ready for the game
+
+// Wrong, because nobody implements it here:
+// playSound("jump");

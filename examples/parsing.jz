@@ -1,56 +1,73 @@
-// Reading Jazz code
+// The `syntax` package reads Jazz code. Here it makes a calculator
 import syntax;
 
-// Tokens are the words of the code. Comments are skipped
-match syntax.tokenize("let hp = 100; // Full") {
+// Tokens are the words of the code
+match syntax.tokenize("1 + x") {
   Ok(tokens) => {
     for token in tokens {
-      print(token.kind); // {"Keyword":{"text":"let"}} and so on
+      print(token.kind);
     }
   },
   Failed(error) => { print(error.message); },
 }
+// => {"Int":{"value":1}}
+// => {"Punct":{"text":"+"}}
+// => {"Ident":{"name":"x"}}
+// => syntax.TokenKind.End
 
-// The parser turns them into a tree. `jazz --ast` shows how it looks
-functionNames(node: Node) -> [string] {
-  match node {
-    Rule(name, children) => {
-      let names: [string] = [];
-      for child in children {
-        names = [..names, ..functionNames(child)];
-      }
-      if name == "signature" {
-        return [nameOf(children[0]), ..names];
-      }
-      return names;
-    },
-    _ => { return []; },
-  }
-}
-
-nameOf(node: Node) -> string {
+// The parser turns them into a tree. To see one for a whole script,
+// open "Syntax tree" in the playground, or use `jazz --ast`
+evaluate(node: Node) -> ?float {
   return match node {
     Token(token) => match token.kind {
-      Ident(name) => name,
-      _ => "",
+      Int(value) => cast<float>(value),
+      Float(value) => value,
+      _ => null,
     },
-    _ => "",
+    Binary(op, lhs, rhs) => combine(op, evaluate(lhs), evaluate(rhs)),
+    // Parentheses, for example. Only one of the children has a value
+    Rule(_, children) => evaluateAny(children),
+    _ => null,
   };
 }
 
-// Files are found like imports, so this path starts in the same directory
-match syntax.parseFile("game.jz") {
-  Ok(root) => { print(functionNames(root)); },
-  Failed(error) => { print(error.message); },
+evaluateAny(nodes: [Node]) -> ?float {
+  for node in nodes {
+    let value = evaluate(node);
+    if value != null {
+      return value;
+    }
+  }
+  return null;
 }
 
-// Code with mistakes doesn't stop the script
-let code = "let = 100;";
-match syntax.parse(code) {
-  Ok(_) => { print("fine"); },
-  Failed(error) => {
-    // "let = 100;" has a mistake: Unexpected token `=` at 1:5
-    print("\"{}\" has a mistake: {} at {}:{}"
-      .format(code, error.message, error.line, error.column));
-  },
+combine(op: Token, a: ?float, b: ?float) -> ?float {
+  if a == null || b == null {
+    return null;
+  }
+  let text = match op.kind { Punct(text) => text, _ => "" };
+  if text == "+" { return a + b; }
+  if text == "-" { return a - b; }
+  if text == "*" { return a * b; }
+  if text == "/" { return a / b; }
+  return null;
 }
+
+calculate(formula: string) {
+  match syntax.parse(formula + ";") {
+    Ok(root) => { print(evaluate(root)); },
+    Failed(error) => {
+      print("{} at {}".format(error.message, error.column));
+    },
+  }
+}
+calculate("1 + 2 * 3"); // => 7.0
+calculate("(1 + 2) * 3 / 4"); // => 2.25
+calculate("2 * x"); // => null
+calculate("2 * * 3"); // => Unexpected token `*` at 5
+
+// `parseFile` finds files like an import
+print(match syntax.parseFile("game.jz") {
+  Ok(_) => "game.jz is fine",
+  Failed(error) => error.message,
+}); // => game.jz is fine

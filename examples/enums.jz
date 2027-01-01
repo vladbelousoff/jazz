@@ -1,21 +1,23 @@
-// Enums
-enum PlayerState {
-  Idle,
-  Running,
-  Dead,
+// A value of an enum is one of its members
+enum Direction {
+  Left,
+  Right,
 }
+let facing = Direction.Left;
+print(facing); // => Direction.Left
+print(facing == Direction.Right); // => false
 
-// Members can have values
+// Members can carry values
 enum Event {
   Hit(amount: int, critical: bool),
   Heal(amount: int),
   Died,
 }
-
 let hit = Event.Hit(10, true);
-let same = Event.Hit(critical: true, amount: 10);
+print(hit); // => {"Hit":{"amount":10,"critical":true}}
+print(hit == Event.Hit(critical: true, amount: 10)); // => true
 
-// `match` has to handle every member. `_` skips a value
+// `match` picks the arm for the member, and names its values
 apply(hp: int, event: Event) -> int {
   match event {
     Hit(amount, critical) => {
@@ -28,20 +30,44 @@ apply(hp: int, event: Event) -> int {
     Died => { return 0; },
   }
 }
+print(apply(100, hit)); // => 80
+print(apply(100, Event.Heal(5))); // => 105
 
-let hp = apply(100, hit);
+// Wrong, because every member needs an arm:
+// match hit { Died => {} }
 
-// It can also be a value. `_` handles all other members
-let label = match hit {
-  Hit(amount, _) => "hit for " + amount.toString(),
-  _ => "other",
-};
-
-// An optional enum can be null too
-describe(state: ?PlayerState) -> string {
-  return match state {
-    null => "unknown",
-    Dead => "dead",
-    _ => "alive",
+// `match` can also be a value. `_` skips a value, or stands for all
+// other members
+describe(event: Event) -> string {
+  return match event {
+    Hit(amount, _) => "hit for {}".format(amount),
+    _ => "something else",
   };
 }
+print(describe(hit)); // => hit for 10
+print(describe(Event.Died)); // => something else
+
+// An enum can contain itself. This one is a formula
+enum Formula {
+  Number(value: int),
+  Add(left: Formula, right: Formula),
+  Multiply(left: Formula, right: Formula),
+}
+
+evaluate(formula: Formula) -> int {
+  return match formula {
+    Number(value) => value,
+    Add(left, right) => evaluate(left) + evaluate(right),
+    Multiply(left, right) => evaluate(left) * evaluate(right),
+  };
+}
+
+// 2 * (3 + 4)
+print(evaluate(Formula.Multiply(
+  Formula.Number(2),
+  Formula.Add(Formula.Number(3), Formula.Number(4)),
+))); // => 14
+
+// Members without values can be the keys of a dictionary
+let keys = [Direction.Left: "A", Direction.Right: "D"];
+print(keys[facing]); // => A

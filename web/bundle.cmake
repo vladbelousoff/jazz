@@ -20,8 +20,6 @@ read_script("${ROOT}/web/page.js" page)
 set(files "")
 file(GLOB_RECURSE paths RELATIVE "${ROOT}"
   "${ROOT}/lib/*.jz" "${ROOT}/examples/*.jz")
-# This one needs a host program
-list(REMOVE_ITEM paths examples/expressions.jz)
 foreach(path IN LISTS paths)
   read_script("${ROOT}/${path}" text)
   string(APPEND files

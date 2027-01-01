@@ -1,11 +1,12 @@
 "use strict";
 
 const GROUPS = [
-  ["The basics", ["hello", "variables", "operators", "strings", "control_flow", "functions"]],
-  ["Working with data", ["structs", "enums", "collections", "builtins", "optionals", "input"]],
+  ["The basics", ["hello", "variables", "operators", "strings", "control_flow", "functions", "closures"]],
+  ["Working with data", ["collections", "structs", "builtins", "enums", "optionals", "errors"]],
   ["Reusing code", ["generics", "traits", "imports", "game", "game/math"]],
-  ["Using the library", ["files", "arguments", "parsing"]],
+  ["Using the library", ["output", "input", "arguments", "files", "parsing"]],
   ["Talking to a host program", ["externals"]],
+  ["Putting it together", ["battle", "life"]],
 ];
 
 const STARTER = `import json;
@@ -112,9 +113,15 @@ function showCurrent() {
 
 $("scripts").onchange = () => open($("scripts").value);
 
+/* An example can bring its own input, in the same comments as the tests */
+function inputOf(text) {
+  return Array.from(text.matchAll(/^\/\/ stdin: (.*)$/gm), ([, line]) => line).join("\n");
+}
+
 function show(path) {
   current = path;
   code.value = textOf(path);
+  $("input").value ||= inputOf(code.value);
   code.scrollTo(0, 0);
   code.setSelectionRange(0, 0);
   marked = new Set();

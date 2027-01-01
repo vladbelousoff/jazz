@@ -1,19 +1,46 @@
-// Declarations
-let x = 42.0;
-let y = 2;
-let alive = true;
-let paused = false;
-let name = "Hero";
-let maxHealth = 100;
+// `let` declares a variable. Its type comes from the value
+let name = "Ada"; // string
+let level = 3; // int
+let speed = 1.5; // float
+let alive = true; // bool
 
-// A variable can get a new value, but always keeps its type
-name = "Villain";
-x = x + 1.0;
+// You can also write the type
+let lives: int = 5;
 
-// Short for y = y + 1, and the same for -=, *=, /= and %=
-y += 1;
+// Variables can get a new value
+name = "Bob";
+print(name); // => Bob
 
-// Blocks can use the variables around them
+// Wrong, because a variable keeps its type:
+// name = 5;
+
+// Short for `level = level + 1`. It works for all math operators
+level += 1;
+print(level); // => 4
+level *= 6;
+level -= 1;
+level /= 2;
+level %= 4;
+print(level); // => 3
+
+// For strings there is only +=
+name += "by";
+print(name); // => Bobby
+
+// A block can change the variables around it. Its own end with it
 if alive {
-  y = 0;
+  let bonus = 2;
+  lives += bonus;
 }
+print(lives); // => 7
+
+// Wrong, because `bonus` is gone:
+// print(bonus);
+
+// With `let`, a block can also reuse a name. That's a new variable,
+// which hides the outer one until the block ends
+if alive {
+  let speed = "fast";
+  print(speed); // => fast
+}
+print(speed); // => 1.5

@@ -1,0 +1,106 @@
+// A small battle, with most of what the other examples show
+enum Action {
+  Attack(damage: int),
+  Heal(amount: int),
+  Rest,
+}
+
+trait Fighter {
+  label() -> string;
+  plan(round: int) -> Action;
+  hp() -> int;
+  withHp(hp: int) -> Self;
+}
+
+struct Hero {
+  name: string,
+  health: int = 30,
+}
+struct Hero impl Fighter {
+  label() -> string { return self.name; }
+  hp() -> int { return self.health; }
+  withHp(hp: int) -> Self { return Hero { ..self, health: hp }; }
+
+  plan(round: int) -> Action {
+    if self.health < 15 {
+      return Action.Heal(10);
+    }
+    return Action.Attack(10 + round);
+  }
+}
+
+struct Dragon {
+  health: int = 40,
+}
+struct Dragon impl Fighter {
+  label() -> string { return "The dragon"; }
+  hp() -> int { return self.health; }
+  withHp(hp: int) -> Self { return Dragon { health: hp }; }
+
+  // Breathes fire, and then needs a break
+  plan(round: int) -> Action {
+    if round % 2 == 1 {
+      return Action.Attack(12);
+    }
+    return Action.Rest;
+  }
+}
+
+// What an action does to the one who takes it, and to the other one
+afterOwn<T: Fighter>(fighter: T, action: Action) -> T {
+  return match action {
+    Heal(amount) => fighter.withHp(fighter.hp() + amount),
+    _ => fighter,
+  };
+}
+afterOther<T: Fighter>(fighter: T, action: Action) -> T {
+  return match action {
+    Attack(damage) => fighter.withHp(max(fighter.hp() - damage, 0)),
+    _ => fighter,
+  };
+}
+
+max(a: int, b: int) -> int {
+  if a > b {
+    return a;
+  }
+  return b;
+}
+
+describe(action: Action) -> string {
+  return match action {
+    Attack(damage) => "attacks for {}".format(damage),
+    Heal(amount) => "heals {}".format(amount),
+    Rest => "rests",
+  };
+}
+
+fight<A: Fighter, B: Fighter>(a: A, b: B) -> string {
+  let round = 1;
+  while a.hp() > 0 && b.hp() > 0 {
+    let first = a.plan(round);
+    let second = b.plan(round);
+    a = afterOther(afterOwn(a, first), second);
+    b = afterOther(afterOwn(b, second), first);
+    print("{}. {} {}, {} {}: {} to {}".format(
+      round, a.label(), describe(first),
+      b.label(), describe(second), a.hp(), b.hp()));
+    round += 1;
+  }
+
+  if a.hp() == b.hp() {
+    return "Nobody";
+  }
+  if a.hp() > 0 {
+    return a.label();
+  }
+  return b.label();
+}
+
+print(fight(Hero { name: "Ada" }, Dragon {}) + " wins");
+// => 1. Ada attacks for 11, The dragon attacks for 12: 18 to 29
+// => 2. Ada attacks for 12, The dragon rests: 18 to 17
+// => 3. Ada attacks for 13, The dragon attacks for 12: 6 to 4
+// => 4. Ada heals 10, The dragon rests: 16 to 4
+// => 5. Ada attacks for 15, The dragon attacks for 12: 4 to 0
+// => Ada wins

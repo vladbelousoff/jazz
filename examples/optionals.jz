@@ -1,31 +1,76 @@
+// Most values are never null. Only a type with ? in front allows it
 struct Player {
   name: string,
-  hp: int = 100,
+  target: ?string = null,
 }
 
 findPlayer(name: string) -> ?Player {
+  if name == "Ada" {
+    return Player { name: "Ada" };
+  }
   return null;
 }
+print(findPlayer("Bob")); // => null
 
-let player = Player { name: "Ada" };
+// Wrong, because the player may be null:
+// print(findPlayer("Ada").name);
 
-// Optionals
-let nobody = findPlayer("Bob");
-let someone = nobody ?? player;
+// `??` replaces null with something else
+let guest = Player { name: "Guest" };
+print((findPlayer("Bob") ?? guest).name); // => Guest
 
-// After a comparison with null, a variable has a type without `?`
-hpOf(player: ?Player) -> int {
+// After a check, Jazz knows that a variable isn't null
+let player = findPlayer("Ada");
+if player != null {
+  print(player.name); // => Ada
+}
+
+// Leaving early works too, and is often easier to read
+greeting(player: ?Player) -> string {
   if player == null {
-    return 0;
+    return "Who is there?";
   }
-  return player.hp;
+  return "Hello, " + player.name;
 }
+print(greeting(player)); // => Hello, Ada
+print(greeting(null)); // => Who is there?
 
-let isAlive = nobody != null && nobody.hp > 0;
-
-// The same goes for assigning something else than null
-let target: ?Player = null;
-if target == null {
-  target = player;
+// So do && and ||, and giving the variable a value
+print(player != null && player.name == "Ada"); // => true
+let best: ?int = null;
+for score in [3, 8, 5] {
+  if best == null || score > best {
+    best = score;
+  }
 }
-let targetName = target.name;
+print(best); // => 8
+best = 9;
+print(best + 1); // => 10
+
+// Only variables can be checked like this, so copy a field first
+struct Player impl {
+  aim() -> string {
+    let target = self.target;
+    if target == null {
+      return self.name + " waits";
+    }
+    return self.name + " aims at " + target;
+  }
+}
+print(guest.aim()); // => Guest waits
+print(Player { ..guest, target: "Ada" }.aim()); // => Guest aims at Ada
+
+// `match` has an arm for null
+enum State {
+  Idle,
+  Running,
+}
+describe(state: ?State) -> string {
+  return match state {
+    null => "unknown",
+    Idle => "idle",
+    Running => "running",
+  };
+}
+print(describe(null)); // => unknown
+print(describe(State.Running)); // => running

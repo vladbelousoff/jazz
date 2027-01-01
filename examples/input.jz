@@ -1,16 +1,27 @@
-// Asking questions. The answer comes without the end of its line
-let answer = prompt("What's your name? ");
+// The playground can't wait for you to type. It takes the input from
+// the box below the output, line by line. These are already there:
+// stdin: Ada
+// stdin: Bob
+// stdin: Eve
 
-// It is null when there is no more input, like after Ctrl+D, or Ctrl+Z on Windows
+// `prompt` asks a question, and returns the next line
+let answer = prompt("What's your name?\n");
+// => What's your name?
+
+// It is null if there is no more input. In a terminal, that's Ctrl+D,
+// or Ctrl+Z on Windows
 let name = answer ?? "nobody";
-print("Hello, {}!".format(name));
+print("Hello, {}!".format(name)); // => Hello, Ada!
 
-// Reading all lines without a question, also from a file: `jazz input.jz < names.txt`
-print("Who else is there?");
-let names: [string] = [];
+// `input` doesn't ask. This loop reads the rest, and would also work
+// for a file with `jazz input.jz < names.txt`
+let others: [string] = [];
 let line = input();
-while line != null && line != "" {
-  names = [..names, line];
+while line != null {
+  others = [..others, line];
   line = input();
 }
-print("{} more: {}".format(length(names), names));
+print("{} others: {}".format(length(others), others));
+// => 2 others: ["Bob","Eve"]
+
+// Input is always text, and there is no function to parse numbers yet

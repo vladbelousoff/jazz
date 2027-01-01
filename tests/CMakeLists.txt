@@ -35,8 +35,9 @@ endif()
 
 # Scripts that say in comments what they print
 add_executable(check_script check_script.cpp)
-foreach(directory run fail crash)
-  set(source ${CMAKE_CURRENT_SOURCE_DIR}/${directory})
+foreach(directory tests/run tests/fail tests/crash examples)
+  set(source ${PROJECT_SOURCE_DIR}/${directory})
+  get_filename_component(directory ${directory} NAME)
   set(output ${CMAKE_CURRENT_BINARY_DIR}/${directory})
   file(MAKE_DIRECTORY ${output})
   file(GLOB scripts CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)
@@ -46,7 +47,7 @@ foreach(directory run fail crash)
   endforeach()
 endforeach()
 
-# The examples only have to work
+# The examples also show all of the syntax
 set(source ${PROJECT_SOURCE_DIR}/examples)
 file(GLOB examples CONFIGURE_DEPENDS RELATIVE ${source} ${source}/*.jz)
 foreach(example IN LISTS examples)
@@ -54,13 +55,6 @@ foreach(example IN LISTS examples)
     COMMAND jazz --ast ${example})
   add_test(NAME bytecode/${example} WORKING_DIRECTORY ${source}
     COMMAND jazz --bytecode ${example})
-  if(NOT example STREQUAL "expressions.jz") # It needs a host
-    add_test(NAME examples/${example} WORKING_DIRECTORY ${source}
-      COMMAND ${CMAKE_COMMAND}
-        -DJAZZ=$<TARGET_FILE:jazz>
-        -DEXAMPLE=${example}
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/run_example.cmake)
-  endif()
 endforeach()
 
 # Debug builds report leaks at the end

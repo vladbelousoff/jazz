@@ -69,9 +69,9 @@ Basics like `print`, `input` and `map` are always there. Import the rest:
 
 | Package | What it's for |
 | --- | --- |
-| [`console`](lib/console.jz) | Printing to `stderr`, or without a new line ([example](examples/builtins.jz)) |
+| [`console`](lib/console.jz) | Printing to `stderr`, or without a new line ([example](examples/output.jz)) |
 | [`fs`](lib/fs.jz) | Text files and directories ([example](examples/files.jz)) |
-| [`json`](lib/json.jz) | Turning any value into JSON |
+| [`json`](lib/json.jz) | Turning any value into JSON ([example](examples/output.jz)) |
 | [`process`](lib/process.jz) | The arguments of the script ([example](examples/arguments.jz)) |
 | [`syntax`](lib/syntax.jz) | Tokens and syntax trees, for writing your own tools ([example](examples/parsing.jz)) |
 
@@ -140,7 +140,7 @@ print(1 + 2); // => 3
 ```
 
 To add one, drop a file into the right directory. [check_script.cpp](tests/check_script.cpp)
-explains the comments.
+explains the comments. The [examples](examples) are tested the same way.
 
 | Directory | For scripts that |
 | --- | --- |

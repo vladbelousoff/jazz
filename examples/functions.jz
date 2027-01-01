@@ -1,76 +1,63 @@
-struct Vec2 {
-  x: float,
-  y: float,
+// A function has a name, parameters, and the type of its result
+add(a: int, b: int) -> int {
+  return a + b;
 }
+print(add(1, 2)); // => 3
 
-struct Player {
-  name: string,
-  hp: int = 100,
-  position: Vec2,
-}
-
-let player = Player {
-  name: "Ada",
-  position: Vec2 { x: 2.0, y: 3.0 },
-};
-
-// Functions and calls. Functions can't use `player` from above, only what they
-// get as arguments. A call has to give all of them, because there are no defaults
-move(player: Player, dx: float) -> Player {
-  return Player { ..player, position.x: player.position.x + dx };
-}
-
-let positional = move(player, 5.0);
-let named = move(dx: 5.0, player: player);
-
-// Function types
-apply(value: int, f: (int) -> int) -> int {
-  return f(value);
-}
-
-double(value: int) -> int {
-  return value * 2;
-}
-
-negate(value: int) -> int {
-  return -value;
-}
-
-choose(negative: bool) -> (int) -> int {
-  if negative {
-    return negate;
+// Without a result, leave out the type. `return` ends it early
+greet(name: string) {
+  if name == "" {
+    return;
   }
-  return double;
+  print("Hello, " + name);
+}
+greet(""); // Prints nothing
+greet("Ada"); // => Hello, Ada
+
+// Arguments can have names. Then their order doesn't matter
+damage(hp: int, amount: int) -> int {
+  return hp - amount;
+}
+print(damage(amount: 30, hp: 100)); // => 70
+
+// A function can come after the code that uses it
+print(square(4)); // => 16
+square(n: int) -> int {
+  return n * n;
 }
 
-let doubled = apply(10, double);
-let negated = choose(true)(10);
-
-// Closures. The types of their results are inferred
-let tripled = apply(10, (value: int) => value * 3);
-let clamped = apply(10, (value: int) => {
-  if value > 5 {
-    return 5;
+// Parameters are copies, so the caller doesn't notice changes
+countDown(n: int) -> string {
+  let text = "";
+  while n > 0 {
+    text += n.toString() + " ";
+    n -= 1;
   }
-  return value;
-});
-
-// They keep a copy of the variables they use, and can't assign to them. Outside of
-// functions, that includes variables like `doubled`
-let addDoubled = (value: int) => value + doubled;
-makeAdder(bonus: int) -> (int) -> int {
-  return (value: int) => value + bonus;
+  return text + "go!";
 }
+let start = 3;
+print(countDown(start)); // => 3 2 1 go!
+print(start); // => 3
 
-let addFive = makeAdder(5);
-let added = addFive(10);
+// Functions only see their parameters, not the variables of the file.
+// Wrong, because `start` is one of those:
+// readStart() -> int { return start; }
 
-// `return` with a call reuses the memory of the caller, so it can repeat forever
+// Functions can call themselves
+factorial(n: int) -> int {
+  if n <= 1 {
+    return 1;
+  }
+  return n * factorial(n - 1);
+}
+print(factorial(5)); // => 120
+
+// When `return` has nothing left to do after the call, this can go on
+// forever without running out of memory
 sumTo(n: int, total: int) -> int {
   if n == 0 {
     return total;
   }
   return sumTo(n - 1, total + n);
 }
-
-let sum = sumTo(1000000, 0);
+print(sumTo(10000, 0)); // => 50005000

@@ -1,14 +1,13 @@
 // A module for imports.jz. Its names belong to the package `game`
 package game;
 
-// Every file imports what it uses
+// Every file has to import what it uses
 import game.math;
 
-// Variables can't be exported, but a function can return the value
-export maxHp() -> int {
-  return 100;
-}
+// Code outside of functions runs when the file is imported
+print("game.jz runs"); // => game.jz runs
 
+// Other files can use what has an `export`
 export struct Player {
   position: Vec2,
   hp: int = maxHp(),
@@ -18,7 +17,12 @@ export isAlive(player: Player) -> bool {
   return hasHp(player.hp);
 }
 
-// Without `export`, only this file can use it
+// Variables can't have one, but a function can return the value
+export maxHp() -> int {
+  return 100;
+}
+
+// Without it, only this file can use a name
 hasHp(hp: int) -> bool {
   return hp > 0;
 }

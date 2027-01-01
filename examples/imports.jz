@@ -1,20 +1,31 @@
-// Imports
-// Paths start in the directory where the script is executed, so run this with
-// `cd examples` and `jazz imports.jz`
+// Imports other files. They run first, and only once. On the command
+// line, paths start in the directory where you run `jazz`, so use
+// `cd examples` before `jazz imports.jz`
 import game; // game.jz
 import game.math; // game/math.jz
+// => game.jz runs
 
-// Everything that the modules `export` can be used directly
+// You can use everything that these files `export`
 let hero = Player { position: Vec2 { x: 3.0, y: 4.0 } };
-print(hero.position.lengthSquared()); // 25.0
+print(hero.position.lengthSquared()); // => 25.0
 
-// Or with the package, which helps when two of them have the same name
+// It also works with the name of the package, which is in the first
+// line of the file. You need it when two packages have the same name
 let origin = math.Vec2 { x: 0.0, y: 0.0 };
-print(game.maxHp()); // 100
+print(origin.lengthSquared()); // => 0.0
+print(game.maxHp()); // => 100
 
-// The names of this file come first, so this doesn't break anything
+// Wrong, because game.jz doesn't export it:
+// print(game.hasHp(5));
+
+// The names of your own file come first
 isAlive(name: string) -> bool {
   return name != "";
 }
-print(isAlive("Ada")); // true
-print(game.isAlive(hero)); // true
+print(isAlive("Ada")); // => true
+print(game.isAlive(hero)); // => true
+
+// The library works the same. Its files are `console`, `fs`, `json`,
+// `process` and `syntax`
+import json;
+print(json.encode(["hp": hero.hp])); // => {"hp":100}

@@ -1,35 +1,57 @@
-struct Player {
-  name: string,
-  hp: int = 100,
-}
-
-// `T` stands for any type. The function can store, pass, return and compare
-// values of it with `==`
+// `T` stands for any type, and the call decides which one
 first<T>(items: [T]) -> ?T {
   for item in items {
     return item;
   }
   return null;
 }
+print(first([1, 2])); // => 1
+print(first(["a", "b"])); // => a
 
-transform<T, U>(items: [T], f: (T) -> U) -> [U] {
+// A function can have several of them
+convert<T, U>(items: [T], f: (T) -> U) -> [U] {
   let result: [U] = [];
   for item in items {
     result = [..result, f(item)];
   }
   return result;
 }
+print(convert([1, 2], (n: int) => "#" + n.toString()));
+// => ["#1","#2"]
 
+// If the arguments don't tell the type, write it in the call
 empty<T>() -> [T] {
   return [];
 }
+print(empty<string>()); // => []
+print(first<int>([])); // => null
 
-let players = [Player { name: "Ada" }, Player { name: "Bob", hp: 50 }];
+// Wrong, because Jazz can't know the type:
+// print(first([]));
 
-// The types come from the arguments
-let names = transform(players, (player: Player) => player.name);
-let best = first(players) ?? Player { name: "Nobody" };
+// Without knowing the type, you can store, pass and return a value,
+// compare it with ==, and turn it into text
+count<T>(items: [T], wanted: T) -> string {
+  let found = filter(items, (item: T) => item == wanted);
+  return "{} x {}".format(length(found), wanted);
+}
+print(count(["a", "b", "a"], "a")); // => 2 x a
 
-// If they can't, all of them have to be written
-let noNames = empty<string>();
-let nobody = first<Player>([]);
+// Wrong, because not every type has a +:
+// add<T>(a: T, b: T) -> T { return a + b; }
+
+// Methods can be generic too
+struct Settings {
+  volume: int = 5,
+}
+struct Settings impl {
+  either<T>(loud: T, quiet: T) -> T {
+    if self.volume > 7 {
+      return loud;
+    }
+    return quiet;
+  }
+}
+print(Settings {}.either("LA LA", "la la")); // => la la
+
+// traits.jz shows how to do more with a `T`
