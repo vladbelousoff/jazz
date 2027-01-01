@@ -31,7 +31,7 @@ typedef struct
   uint32_t index;
   uint8_t flags;
   /* The rest belongs to the compiler, and only locals use it */
-  uint8_t reg;
+  uint16_t reg;
   uint32_t borrow_count;
   uint32_t moved_in; /* The region that moved it, or zero */
 } jz_variable;
@@ -53,6 +53,7 @@ typedef enum
   JZ_EXPR_NOT,
   JZ_EXPR_NEGATE,
   JZ_EXPR_CONVERT,
+  JZ_EXPR_WIDEN, /* A struct as an optional one */
   JZ_EXPR_BINARY,
   JZ_EXPR_AND,
   JZ_EXPR_OR,

@@ -10,7 +10,7 @@
 #include <stdio.h>
 
 /*
- * Instructions are 32 bits wide: the opcode, then A, B and C with 8 bits each.
+ * Instructions are 64 bits wide: the opcode, A, B and C with 16 bits each.
  * Bx joins B and C. sBx and sC are the same as Bx and C, but signed. R is a
  * register, K a constant and G a global. Jumps are relative to the next
  * instruction.
@@ -25,6 +25,8 @@
 #define JZ_OPCODES(X)                                                          \
   X(MOVE, AB) /* R[A] = R[B], leaves null in R[B] */                           \
   X(COPY, AB)                                                                  \
+  X(COPY_VALUES, ABS) /* R[A], R[A+1], ... = sC registers from R[B] on. */     \
+                      /* They don't own objects */                             \
   X(CLEAR, A)                                                                  \
   X(LOAD_NULL, A)                                                              \
   X(LOAD_BOOL, INT)                                                            \
@@ -96,6 +98,8 @@
   X(GET_CONST_KEY, ABK)                                                        \
   X(NEW_STRUCT, STRUCT)  /* R[A] = a struct of type Bx without its fields */   \
   X(MAKE_STRUCT, STRUCT) /* R[A] = Bx { R[A+1], R[A+2], ... }, moves */        \
+  X(BOX, STRUCT)         /* R[A] = the inline struct in R[A], R[A+1], ... */   \
+  X(UNBOX, AB)           /* R[A], R[A+1], ... = copies of what is in R[B] */   \
   X(MAKE_VARIANT, CONST) /* R[A] = K[Bx](R[A+1], R[A+2], ...), moves */        \
   X(UNPACK, A)           /* R[A+1], R[A+2], ... = the values of R[A], moves */ \
   X(NEW_ARRAY, INT)                                                            \
@@ -107,11 +111,16 @@
   X(CLOSURE, FUNCTION) /* R[A] = Bx with R[A+1], R[A+2], ... captured */       \
   X(CALL, FUNCTION)    /* R[A] = functions[Bx](R[A], R[A+1], ...), moves */    \
   X(CALL_EXTERNAL, FUNCTION)                                                   \
-  X(CALL_VALUE, AB)      /* R[A] = R[B](R[A], R[A+1], ...), moves */           \
-  X(TAIL_CALL, FUNCTION) /* The same, but the result is returned */            \
-  X(TAIL_CALL_VALUE, AB) /* Moves R[B], externals continue after it */         \
-  X(RETURN, A)           /* Moves. Nothing else in the frame owns an object */ \
-  X(RETURN_VOID, NONE)
+  X(CALL_VALUE, AB)        /* R[A] = R[B](R[A], R[A+1], ...), moves. Inline */ \
+                           /* structs are boxed here, and for externals */     \
+  X(TAIL_CALL, FUNCTION)   /* The same, but the result is returned */          \
+  X(TAIL_CALL_VALUE, AB)   /* Moves R[B], externals continue after it */       \
+  X(BOX_RESULT, NONE)      /* The function that is called next returns an */   \
+                           /* object instead of an inline struct */            \
+  X(RETURN, A)             /* Moves. Nothing else in the frame owns objects */ \
+  X(RETURN_STRUCT, STRUCT) /* The same for an inline struct from R[A] on */    \
+  X(RETURN_VOID, NONE)                                                         \
+  X(LEAVE_BLOCK, NONE) /* Only in the VM, see jz_vm_enter_block */
 
 /* clang-format off */
 typedef enum
@@ -122,63 +131,64 @@ typedef enum
 } jz_opcode;
 /* clang-format on */
 
-typedef uint32_t jz_instruction;
+typedef uint64_t jz_instruction;
 
-#define JZ_MAX_REGISTERS 256
-#define JZ_MAX_BX        UINT16_MAX
+#define JZ_MAX_REGISTERS ((size_t)UINT16_MAX + 1)
+#define JZ_MAX_BX        UINT32_MAX
 
 static inline jz_instruction
 jz_encode_abc(jz_opcode op, unsigned a, unsigned b, unsigned c)
 {
-  return (uint32_t)op | a << 8 | b << 16 | c << 24;
+  return (uint64_t)op | (uint64_t)(uint16_t)a << 16
+       | (uint64_t)(uint16_t)b << 32 | (uint64_t)(uint16_t)c << 48;
 }
 
 static inline jz_instruction
-jz_encode_abx(jz_opcode op, unsigned a, unsigned bx)
+jz_encode_abx(jz_opcode op, unsigned a, uint32_t bx)
 {
-  return (uint32_t)op | a << 8 | bx << 16;
+  return (uint64_t)op | (uint64_t)(uint16_t)a << 16 | (uint64_t)bx << 32;
 }
 
 static inline jz_opcode
 jz_decode_op(jz_instruction instruction)
 {
-  return (jz_opcode)(instruction & 0xff);
+  return (jz_opcode)(uint16_t)instruction;
 }
 
 static inline unsigned
 jz_decode_a(jz_instruction instruction)
 {
-  return instruction >> 8 & 0xff;
+  return (uint16_t)(instruction >> 16);
 }
 
 static inline unsigned
 jz_decode_b(jz_instruction instruction)
 {
-  return instruction >> 16 & 0xff;
+  return (uint16_t)(instruction >> 32);
 }
 
 static inline unsigned
 jz_decode_c(jz_instruction instruction)
 {
-  return instruction >> 24;
+  return (unsigned)(instruction >> 48);
 }
 
 static inline int
 jz_decode_sc(jz_instruction instruction)
 {
-  return (int8_t)(uint8_t)(instruction >> 24);
+  return (int16_t)(uint16_t)(instruction >> 48);
 }
 
-static inline unsigned
+static inline uint32_t
 jz_decode_bx(jz_instruction instruction)
 {
-  return instruction >> 16;
+  return (uint32_t)(instruction >> 32);
 }
 
-static inline int
+static inline int32_t
 jz_decode_sbx(jz_instruction instruction)
 {
-  return (int16_t)(uint16_t)(instruction >> 16);
+  return (int32_t)(uint32_t)(instruction >> 32);
 }
 
 typedef struct jz_function
@@ -190,8 +200,10 @@ typedef struct jz_function
   const char* file; /* NULL for the script itself */
   const jz_type* type;
   bool external;
-  size_t param_count;   /* The same as in the type, but closer for calls */
-  size_t capture_count; /* They follow the parameters in the registers */
+  size_t param_count;     /* The same as in the type, but closer for calls */
+  size_t param_registers; /* More than parameters with wide inline structs */
+  bool has_flat_params;
+  size_t capture_count; /* Registers that follow the parameters */
   size_t register_count;
   jz_instruction* code;
   uint32_t* lines;

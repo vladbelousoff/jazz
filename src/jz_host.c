@@ -47,7 +47,8 @@ jz_host_find_struct(const jz_vm* vm, jz_id name, bool external)
   const jz_program* program = jz_vm_program(vm);
   for (size_t i = 0; program && i < program->struct_count; ++i) {
     const jz_struct_info* info = program->structs[i];
-    if (info->external == external && info->name.id == name) {
+    bool is_external = info->kind == JZ_STRUCT_EXTERNAL;
+    if (is_external == external && info->name.id == name) {
       return info;
     }
   }
@@ -168,7 +169,7 @@ jz_host_find_field(jz_value value, jz_id name, const jz_type** type)
   jz_value* values;
   if (value.tag == JZ_TAG_STRUCT) {
     jz_instance* instance = jz_value_instance(value);
-    if (!instance || instance->info->external) {
+    if (!instance || instance->info->kind == JZ_STRUCT_EXTERNAL) {
       return NULL;
     }
     fields = instance->info->fields;
@@ -278,7 +279,7 @@ jz_host_find_handle(jz_value value, jz_id name)
   }
 
   const jz_external_object* external = jz_value_external(value);
-  if (!external || !external->base.info->external
+  if (!external || external->base.info->kind != JZ_STRUCT_EXTERNAL
       || external->base.info->name.id != name) {
     return NULL;
   }

@@ -11,8 +11,12 @@
 #include <stdio.h>
 #include <string.h>
 
-#define JZ_VM_STACK_SIZE ((size_t)1 << 20)
-#define JZ_VM_FRAMES_MAX ((size_t)1 << 16)
+/* The size of the first block, and how many registers there can be in total */
+#ifndef JZ_VM_BLOCK_SIZE
+#define JZ_VM_BLOCK_SIZE ((size_t)1 << 20)
+#endif
+#define JZ_VM_REGISTERS_MAX ((size_t)1 << 24)
+#define JZ_VM_FRAMES_MAX    ((size_t)1 << 16)
 
 /* Nested calls from C into the script, which use the C stack */
 #define JZ_VM_NESTED_MAX 200
@@ -29,6 +33,7 @@ typedef struct
   const jz_function* function;
   const jz_instruction* pc;
   jz_value* base;
+  bool boxes_result; /* The caller can't take an inline struct in registers */
 } jz_frame;
 
 typedef struct
@@ -38,13 +43,30 @@ typedef struct
   jz_value* top;   /* The first register after its arguments */
 } jz_native_call;
 
+/*
+ * The registers are in blocks. When one is full, the next call continues in
+ * another. They never move, because there are pointers to registers, and stay
+ * allocated until the end, so that later calls can use them again.
+ */
+typedef struct jz_block
+{
+  struct jz_block* previous;
+  struct jz_block* next;
+  size_t total; /* The registers in this block and in all before it */
+  jz_value* end;
+  jz_value* result; /* Where the caller in the block before this expects it */
+  size_t result_width;
+  jz_value registers[];
+} jz_block;
+
 struct jz_vm
 {
   jz_external* externals;
   size_t external_count;
   size_t external_capacity;
 
-  jz_value* stack;
+  jz_block* blocks;
+  jz_block* block; /* The current one */
   jz_frame* frames;
   size_t frame_count; /* Set by the innermost function that fails */
   size_t nested_count;
@@ -59,6 +81,35 @@ struct jz_vm
   char error[512];
 };
 
+/* Registers that were never used must not look like objects */
+static jz_block*
+jz_block_new(jz_block* previous, size_t size)
+{
+  size_t total = previous ? previous->total : 0;
+  if (size > JZ_VM_REGISTERS_MAX - total) {
+    return NULL;
+  }
+
+  jz_block* block =
+    jz_calloc(1, sizeof(jz_block) + size * sizeof(jz_value));
+  if (block) {
+    block->previous = previous;
+    block->total = total + size;
+    block->end = block->registers + size;
+  }
+  return block;
+}
+
+static void
+jz_blocks_free(jz_block* block)
+{
+  while (block) {
+    jz_block* next = block->next;
+    jz_free(block);
+    block = next;
+  }
+}
+
 jz_vm*
 jz_vm_new(void)
 {
@@ -67,10 +118,10 @@ jz_vm_new(void)
     return NULL;
   }
 
-  /* Registers that were never used must not look like objects */
-  vm->stack = jz_calloc(JZ_VM_STACK_SIZE, sizeof(*vm->stack));
+  vm->blocks = jz_block_new(NULL, JZ_VM_BLOCK_SIZE);
+  vm->block = vm->blocks;
   vm->frames = jz_malloc(JZ_VM_FRAMES_MAX * sizeof(*vm->frames));
-  if (!vm->stack || !vm->frames || !jz_library_register(vm)) {
+  if (!vm->blocks || !vm->frames || !jz_library_register(vm)) {
     jz_vm_free(vm);
     return NULL;
   }
@@ -89,7 +140,7 @@ jz_vm_free(jz_vm* vm)
     jz_free(vm->externals[i].name);
   }
   jz_free(vm->externals);
-  jz_free(vm->stack);
+  jz_blocks_free(vm->blocks);
   jz_free(vm->frames);
   jz_free(vm);
 }
@@ -290,8 +341,33 @@ static inline void
 jz_vm_load_captures(const jz_closure_object* closure, jz_value* regs)
 {
   for (size_t i = 0; i < closure->count; ++i) {
-    regs[closure->function->param_count + i] =
+    regs[closure->function->param_registers + i] =
       jz_value_copy(closure->captures[i]);
+  }
+}
+
+/*
+ * Calls of a value don't know the function, so each argument is in a single
+ * register. This spreads them, from the last one on to make room.
+ */
+static void
+jz_vm_unbox_args(const jz_function* function, jz_value* regs)
+{
+  if (!function->has_flat_params) {
+    return;
+  }
+
+  const jz_type_list types = function->type->function.params;
+  size_t end = function->param_registers;
+  for (size_t i = types.count; i > 0; --i) {
+    jz_value arg = regs[i - 1];
+    end -= jz_type_width(types.items[i - 1]);
+    if (jz_type_is_flat(types.items[i - 1])) {
+      jz_struct_unbox(arg, &regs[end]);
+      jz_value_clear(&arg);
+    } else {
+      regs[end] = arg;
+    }
   }
 }
 
@@ -303,7 +379,97 @@ jz_vm_has_room(const jz_vm* vm,
 {
   return frame < vm->frames + JZ_VM_FRAMES_MAX
       && (ptrdiff_t)function->register_count
-           <= vm->stack + JZ_VM_STACK_SIZE - base;
+           <= vm->block->end - base;
+}
+
+/*
+ * Makes the next block the current one, and moves the arguments for a function
+ * there. Returns its first register, or NULL if there can't be more registers.
+ */
+static jz_value*
+jz_vm_next_block(jz_vm* vm,
+                 const jz_function* function,
+                 jz_value* args,
+                 size_t arg_count)
+{
+  jz_block* block = vm->block;
+  size_t needed = function->register_count;
+  if (block->next
+      && needed > (size_t)(block->next->end - block->next->registers)) {
+    jz_blocks_free(block->next);
+    block->next = NULL;
+  }
+  if (!block->next) {
+    size_t size = JZ_VM_BLOCK_SIZE;
+    block->next = jz_block_new(block, size > needed ? size : needed);
+  }
+  if (!block->next) {
+    return NULL;
+  }
+
+  vm->block = block->next;
+  for (size_t i = 0; i < arg_count; ++i) {
+    vm->block->registers[i] = jz_value_take(&args[i]);
+  }
+  return vm->block->registers;
+}
+
+/*
+ * For a call without enough room for the registers. An extra frame below the
+ * one of the function brings the result back to `*base`, and then returns to
+ * the block before. Moves `frame` and `base` to where the function goes.
+ */
+static bool
+jz_vm_enter_block(jz_vm* vm,
+                  jz_frame** frame,
+                  const jz_function* function,
+                  jz_value** base,
+                  size_t arg_count,
+                  bool boxes_result)
+{
+  static const jz_instruction leave = JZ_OP_LEAVE_BLOCK;
+  if (*frame + 1 >= vm->frames + JZ_VM_FRAMES_MAX) {
+    return false;
+  }
+
+  jz_value* registers = jz_vm_next_block(vm, function, *base, arg_count);
+  if (!registers) {
+    return false;
+  }
+
+  const jz_type* result = function->type->function.result;
+  vm->block->result = *base;
+  vm->block->result_width = boxes_result ? 1 : jz_type_width(result);
+  **frame = (jz_frame){.pc = &leave, .base = registers};
+  *frame += 1;
+  *base = registers;
+  return true;
+}
+
+/* Moves the arguments of a tail call to where the function goes */
+static inline bool
+jz_vm_move_tail_args(jz_vm* vm,
+                     jz_frame** frame,
+                     const jz_function* function,
+                     jz_value** base,
+                     jz_value* regs,
+                     size_t arg_count)
+{
+  if (!jz_vm_has_room(vm, *frame, function, regs)) {
+    bool boxes_result = (*frame)->boxes_result;
+    if (!jz_vm_enter_block(vm, frame, function, base, arg_count,
+                           boxes_result)) {
+      return false;
+    }
+    vm->block->result = regs;
+    return true;
+  }
+
+  for (size_t i = 0; i < arg_count; ++i) {
+    regs[i] = jz_value_take(&(*base)[i]);
+  }
+  *base = regs;
+  return true;
 }
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -375,6 +541,14 @@ next:
   OP(COPY)
     A = jz_value_copy(B);
     NEXT;
+  OP(COPY_VALUES) {
+    jz_value* to = &A;
+    const jz_value* from = &B;
+    for (int i = 0; i < jz_decode_sc(code); ++i) {
+      to[i] = from[i];
+    }
+    NEXT;
+  }
   OP(CLEAR)
     jz_value_clear(&A);
     NEXT;
@@ -681,6 +855,17 @@ next:
     }
     NEXT;
   }
+  OP(BOX) {
+    jz_value* values = &A;
+    if (!jz_struct_box(vm->program->structs[jz_decode_bx(code)], values,
+                       values)) {
+      OUT_OF_MEMORY;
+    }
+    NEXT;
+  }
+  OP(UNBOX)
+    jz_struct_unbox(B, &A);
+    NEXT;
   OP(MAKE_VARIANT) {
     jz_value* values = &A + 1;
     const jz_enum_member* member =
@@ -745,88 +930,120 @@ next:
 
   {
     const jz_function* function;
+    jz_frame* callee_frame;
     jz_value* base;
+    bool boxes_result;
   OP(CALL)
     function = &functions[jz_decode_bx(code)];
+    callee_frame = frame + 1;
     base = &A;
-  call:
+    boxes_result = false;
     frame->pc = pc;
-    if (!jz_vm_has_room(vm, frame + 1, function, base)) {
+    if (!jz_vm_has_room(vm, callee_frame, function, base)
+        && !jz_vm_enter_block(vm, &callee_frame, function, &base,
+                              function->param_registers, false)) {
       FAIL("Stack overflow");
     }
-    ++frame;
+  enter:
+    frame = callee_frame;
     frame->function = function;
     frame->base = base;
+    frame->boxes_result = boxes_result;
     pc = function->code;
     regs = base;
     NEXT;
-  OP(CALL_VALUE)
+  OP(CALL_VALUE) {
     base = &A;
-    if (B.tag == JZ_TAG_CLOSURE) {
-      const jz_closure_object* closure = jz_value_closure(B);
-      function = closure->function;
-      if (jz_vm_has_room(vm, frame + 1, function, base)) {
-        jz_vm_load_captures(closure, base);
+    bool is_closure = B.tag == JZ_TAG_CLOSURE;
+    function = jz_value_function(B);
+    if (function->external) {
+      if (!jz_vm_call_external(vm, frame, function, base)) {
+        goto fail;
       }
-      goto call;
-    }
-    function = jz_value_pointer(B);
-    if (!function->external) {
-      goto call;
-    }
-    if (!jz_vm_call_external(vm, frame, function, base)) {
-      goto fail;
-    }
-    NEXT;
-  OP(TAIL_CALL)
-    function = &functions[jz_decode_bx(code)];
-    base = &A;
-  tail_call:
-    if (!jz_vm_has_room(vm, frame, function, regs)) {
-      FAIL("Stack overflow");
-    }
-    for (size_t i = 0; i < function->param_count; ++i) {
-      regs[i] = jz_value_take(&base[i]);
-    }
-    frame->function = function;
-    pc = function->code;
-    NEXT;
-  OP(TAIL_CALL_VALUE)
-    base = &A;
-    if (B.tag == JZ_TAG_CLOSURE) {
-      const jz_closure_object* closure = jz_value_closure(B);
-      function = closure->function;
-      if (!jz_vm_has_room(vm, frame, function, regs)) {
-        FAIL("Stack overflow");
-      }
-      /* The arguments can overwrite the register of the closure */
-      jz_value callee = jz_value_take(&B);
-      for (size_t i = 0; i < function->param_count; ++i) {
-        regs[i] = jz_value_take(&base[i]);
-      }
-      jz_vm_load_captures(closure, regs);
-      jz_value_clear(&callee);
-      frame->function = function;
-      pc = function->code;
       NEXT;
     }
-    function = jz_value_pointer(B);
-    if (!function->external) {
-      goto tail_call;
+    callee_frame = frame + 1;
+    boxes_result = true;
+    frame->pc = pc;
+    if (!jz_vm_has_room(vm, callee_frame, function, base)
+        && !jz_vm_enter_block(vm, &callee_frame, function, &base,
+                              function->param_count, true)) {
+      FAIL("Stack overflow");
     }
-    if (!jz_vm_call_external(vm, frame, function, base)) {
-      goto fail;
+    jz_vm_unbox_args(function, base);
+    if (is_closure) {
+      jz_vm_load_captures(jz_value_closure(B), base);
     }
-    NEXT;
+    goto enter;
+  }
+  OP(TAIL_CALL)
+    function = &functions[jz_decode_bx(code)];
+    callee_frame = frame;
+    base = &A;
+    boxes_result = frame->boxes_result;
+    if (!jz_vm_move_tail_args(vm, &callee_frame, function, &base, regs,
+                              function->param_registers)) {
+      FAIL("Stack overflow");
+    }
+    goto enter;
+  OP(TAIL_CALL_VALUE) {
+    base = &A;
+    function = jz_value_function(B);
+    if (function->external) {
+      if (!jz_vm_call_external(vm, frame, function, base)) {
+        goto fail;
+      }
+      NEXT;
+    }
+    /* The arguments can overwrite the register of the closure */
+    jz_value* source = &B;
+    jz_value callee = jz_value_take(source);
+    callee_frame = frame;
+    boxes_result = frame->boxes_result;
+    if (!jz_vm_move_tail_args(vm, &callee_frame, function, &base, regs,
+                              function->param_count)) {
+      *source = callee;
+      FAIL("Stack overflow");
+    }
+    jz_vm_unbox_args(function, base);
+    if (callee.tag == JZ_TAG_CLOSURE) {
+      jz_vm_load_captures(jz_value_closure(callee), base);
+    }
+    jz_value_clear(&callee);
+    goto enter;
+  }
   }
   OP(CALL_EXTERNAL)
     if (!jz_vm_call_external(vm, frame, &functions[jz_decode_bx(code)], &A)) {
       goto fail;
     }
     NEXT;
+  OP(BOX_RESULT)
+    frame->boxes_result = true;
+    NEXT;
   OP(RETURN)
     regs[0] = jz_value_take(&A);
     goto leave;
+  OP(RETURN_STRUCT) {
+    const jz_struct_info* info = vm->program->structs[jz_decode_bx(code)];
+    const jz_value* values = &A;
+    if (!frame->boxes_result) {
+      for (size_t i = 0; i < info->width; ++i) {
+        regs[i] = values[i];
+      }
+    } else if (!jz_struct_box(info, values, &regs[0])) {
+      OUT_OF_MEMORY;
+    }
+    goto leave;
+  }
+  OP(LEAVE_BLOCK) {
+    const jz_block* block = vm->block;
+    for (size_t i = 0; i < block->result_width; ++i) {
+      block->result[i] = jz_value_take(&regs[i]);
+    }
+    vm->block = block->previous;
+    goto leave;
+  }
   OP(RETURN_VOID)
     regs[0] = (jz_value){.tag = JZ_TAG_NULL};
   leave:
@@ -883,40 +1100,63 @@ jz_vm_call(jz_vm* vm,
 {
   const jz_function* function = jz_value_function(callee);
   jz_frame* frame = vm->native.frame + 1;
+  jz_block* block = vm->block;
   jz_value* base = vm->native.top;
   bool has_room = vm->nested_count < JZ_VM_NESTED_MAX
-               && jz_vm_has_room(vm, frame, function, base);
-  if (!has_room || function->external) {
-    bool ok = has_room;
-    if (!ok) {
-      jz_vm_error(vm, "Stack overflow");
-    } else {
-      memcpy(base, args, arg_count * sizeof(*args));
-      ok = jz_vm_call_external(vm, vm->native.frame, function, base);
-      args = base;
-    }
-    for (size_t i = 0; i < arg_count && !ok; ++i) {
+               && frame < vm->frames + JZ_VM_FRAMES_MAX;
+  if (has_room && !jz_vm_has_room(vm, frame, function, base)) {
+    base = jz_vm_next_block(vm, function, NULL, 0);
+    has_room = base != NULL;
+  }
+  if (!has_room) {
+    jz_vm_error(vm, "Stack overflow");
+    for (size_t i = 0; i < arg_count; ++i) {
       jz_value_clear(&args[i]);
     }
-    if (ok) {
-      *out = jz_value_take(&base[0]);
-    }
-    return ok;
+    return false;
   }
 
   memcpy(base, args, arg_count * sizeof(*args));
-  if (callee.tag == JZ_TAG_CLOSURE) {
-    jz_vm_load_captures(jz_value_closure(callee), base);
+  bool ok;
+  if (function->external) {
+    ok = jz_vm_call_external(vm, vm->native.frame, function, base);
+    for (size_t i = 0; i < arg_count && !ok; ++i) {
+      jz_value_clear(&base[i]);
+    }
+  } else {
+    jz_vm_unbox_args(function, base);
+    if (callee.tag == JZ_TAG_CLOSURE) {
+      jz_vm_load_captures(jz_value_closure(callee), base);
+    }
+    *frame = (jz_frame){function, function->code, base, true};
+    ++vm->nested_count;
+    ok = jz_vm_loop(vm, frame);
+    --vm->nested_count;
   }
 
-  *frame = (jz_frame){function, function->code, base};
-  ++vm->nested_count;
-  bool ok = jz_vm_loop(vm, frame);
-  --vm->nested_count;
   if (ok) {
     *out = jz_value_take(&base[0]);
   }
+  vm->block = block;
   return ok;
+}
+
+/* After an error, the registers of every frame can still own objects */
+static void
+jz_vm_clear_registers(jz_vm* vm)
+{
+  const jz_frame* last = &vm->frames[vm->frame_count - 1];
+  const jz_value* end = last->base + last->function->register_count;
+  for (jz_block* block = vm->blocks; block; block = block->next) {
+    bool is_last = last->base >= block->registers && last->base < block->end;
+    for (jz_value* value = block->registers;
+         value < (is_last ? end : block->end); ++value) {
+      jz_value_clear(value);
+    }
+    if (is_last) {
+      break;
+    }
+  }
 }
 
 static void
@@ -941,7 +1181,13 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
 
   vm->globals = jz_calloc(program->global_count + 1, sizeof(*vm->globals));
   vm->bindings = jz_calloc(program->function_count, sizeof(*vm->bindings));
-  bool ok = vm->globals && vm->bindings;
+  vm->block = vm->blocks;
+  const jz_function* main = &program->functions[program->main];
+  jz_value* base = vm->block->registers;
+  if (!jz_vm_has_room(vm, vm->frames, main, base)) {
+    base = jz_vm_next_block(vm, main, NULL, 0);
+  }
+  bool ok = vm->globals && vm->bindings && base;
   if (!ok) {
     jz_log(JZ_LOG_ERR, "Out of memory");
   } else {
@@ -954,16 +1200,11 @@ jz_vm_run(jz_vm* vm, const jz_program* program)
 
     vm->program = program;
     vm->frame_count = 0;
-    const jz_function* main = &program->functions[program->main];
-    vm->frames[0] = (jz_frame){main, main->code, vm->stack};
+    vm->frames[0] = (jz_frame){main, main->code, base, false};
     ok = jz_vm_loop(vm, vm->frames);
     if (!ok) {
       jz_vm_report(vm);
-      const jz_frame* last = &vm->frames[vm->frame_count - 1];
-      jz_value* end = last->base + last->function->register_count;
-      for (jz_value* value = vm->stack; value < end; ++value) {
-        jz_value_clear(value);
-      }
+      jz_vm_clear_registers(vm);
     }
     for (size_t i = 0; i < program->global_count; ++i) {
       jz_value_clear(&vm->globals[i]);

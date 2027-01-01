@@ -275,15 +275,28 @@ jz_type_is_counted(const jz_type* type)
     case JZ_TYPE_ARRAY:
     case JZ_TYPE_DICT:
     case JZ_TYPE_FUNCTION: /* It can be a closure */
-    case JZ_TYPE_STRUCT:
       return true;
+    case JZ_TYPE_STRUCT:
+      return !jz_type_is_flat(type);
     case JZ_TYPE_ENUM:
       return type->enum_info->has_values;
     case JZ_TYPE_OPTIONAL:
-      return jz_type_is_counted(type->element);
+      return jz_type_is_flat(type->element)
+          || jz_type_is_counted(type->element);
     default:
       return false;
   }
+}
+
+size_t
+jz_struct_offset(const jz_struct_info* info, size_t field)
+{
+  size_t offset = 0;
+  for (size_t i = 0; i < field; ++i) {
+    offset += jz_type_width(info->fields.items[i].type);
+  }
+
+  return offset;
 }
 
 typedef struct

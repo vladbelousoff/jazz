@@ -79,7 +79,7 @@ jz_json_value(jz_json_builder* builder, jz_value value)
       return jz_json_container(builder, value, yyjson_mut_arr(doc));
     case JZ_TAG_STRUCT: {
       const jz_struct_info* info = jz_value_instance(value)->info;
-      if (info->external) {
+      if (info->kind == JZ_STRUCT_EXTERNAL) {
         return jz_json_label(doc, "", info->name.text);
       }
       return jz_json_container(builder, value, yyjson_mut_obj(doc));

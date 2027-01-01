@@ -14,6 +14,9 @@
 #define JZ_MAX_FIELDS    256
 #define JZ_TYPE_TEXT_MAX 128
 
+/* The registers of an inline struct. Copies of larger ones cost too much */
+#define JZ_INLINE_MAX 4
+
 /* Functions that call themselves with new types would never end otherwise */
 #define JZ_MAX_COPIES    1000
 #define JZ_MAX_TYPE_TEXT ((size_t)1 << 14)
@@ -1727,13 +1730,20 @@ jz_check_cast(jz_checker* checker, const jz_ast_node* node)
     return jz_expr_error(checker, token);
   }
 
-  /* Values look the same either way, only the static type changes */
-  if (jz_type_assignable(operand->type, to)) {
+  const jz_type* from = operand->type;
+  if (from->kind == JZ_TYPE_STRUCT && from != to
+      && jz_type_assignable(from, to)) {
+    jz_expr* expr = jz_expr_new(checker, JZ_EXPR_WIDEN, token, to);
+    expr->operand = operand;
+    return expr;
+  }
+
+  /* Other values look the same either way, only the static type changes */
+  if (jz_type_assignable(from, to)) {
     operand->type = to;
     return operand;
   }
 
-  const jz_type* from = operand->type;
   if (jz_is_number_type(from) && jz_is_number_type(to)) {
     jz_expr* expr = jz_expr_new(checker, JZ_EXPR_CONVERT, token, to);
     expr->operand = operand;
@@ -2815,7 +2825,8 @@ jz_check_struct_literal(jz_checker* checker, const jz_ast_node* node)
   const jz_ast_node* type_node = jz_node_child(node, JZ_RULE_PATH);
   const jz_token* name = jz_node_ident(type_node);
   const jz_type* type = jz_check_named_type(checker, type_node);
-  if (type->kind != JZ_TYPE_STRUCT || type->struct_info->external) {
+  if (type->kind != JZ_TYPE_STRUCT
+      || type->struct_info->kind == JZ_STRUCT_EXTERNAL) {
     if (type->kind != JZ_TYPE_ERROR) {
       jz_check_error(checker, name, "`%.*s` can't be created with a literal",
                      jz_ident_args(name));
@@ -3275,10 +3286,17 @@ jz_stmt_new(jz_checker* checker, jz_stmt_kind kind, const jz_token* token)
   return stmt;
 }
 
-/* Every arm of a `match` returns on its own, which allows tail calls */
+/*
+ * Every arm of a `match` returns on its own, which allows tail calls. The type
+ * of the function already says that the result is an optional.
+ */
 static jz_stmt*
 jz_stmt_new_return(jz_checker* checker, const jz_token* token, jz_expr* value)
 {
+  while (value && value->kind == JZ_EXPR_WIDEN) {
+    value = value->operand;
+  }
+
   if (!value || value->kind != JZ_EXPR_MATCH) {
     jz_stmt* stmt = jz_stmt_new(checker, JZ_STMT_RETURN, token);
     stmt->value = value;
@@ -3330,9 +3348,10 @@ jz_check_declare_global(jz_checker* checker,
   *global = (jz_variable){
     .name = jz_check_name(checker, name),
     .type = type,
-    .index = checker->global_count++,
+    .index = (uint32_t)checker->global_count,
     .flags = JZ_VARIABLE_GLOBAL,
   };
+  checker->global_count += jz_type_width(type);
   jz_check_add_symbol(checker, JZ_SYMBOL_GLOBAL, name)->global = global;
   return global;
 }
@@ -4224,14 +4243,14 @@ jz_check_type_name(jz_checker* checker, const jz_token* name)
 static void
 jz_check_declare_struct(jz_checker* checker,
                         const jz_ast_node* node,
-                        bool external)
+                        jz_struct_kind kind)
 {
   const jz_token* name = jz_node_ident(node);
   jz_check_type_name(checker, name);
 
   jz_struct_info* info = jz_check_new_static(checker, jz_struct_info, 1);
   info->name = jz_check_full_name(checker, name);
-  info->external = external;
+  info->kind = kind;
   info->index = checker->program->struct_count++;
 
   jz_struct_decl* decl = jz_check_new(checker, jz_struct_decl, 1);
@@ -4404,6 +4423,42 @@ jz_check_fields(jz_checker* checker, jz_struct_decl* decl)
       checker,
       jz_type_function(checker->types_table, (jz_type_list){0}, type));
     jz_check_add_body(checker, function, value, NULL, true);
+  }
+}
+
+/*
+ * Structs without anything to count are inline if they are small. It can't be
+ * noticed from the outside, other than by the speed.
+ */
+static void
+jz_check_layout(jz_checker* checker, jz_struct_decl* decl)
+{
+  jz_struct_info* info = decl->info;
+  if (info->kind != JZ_STRUCT_COUNTED || info->width > 0) {
+    return;
+  }
+
+  /* A struct that contains itself gets here again, and isn't plain then */
+  info->width = 1;
+  bool is_plain = true;
+  bool is_inline = info->fields.count > 0;
+  size_t width = 0;
+  for (size_t i = 0; i < info->fields.count; ++i) {
+    const jz_type* type = info->fields.items[i].type;
+    if (type->kind == JZ_TYPE_STRUCT) {
+      jz_check_layout(checker, jz_struct_of(checker, type));
+      is_plain &= type->struct_info->is_plain;
+    } else {
+      is_plain &= !jz_type_is_counted(type);
+    }
+    is_inline &= !jz_type_is_counted(type);
+    width += jz_type_width(type);
+  }
+
+  info->is_plain = is_plain;
+  if (is_inline && width <= JZ_INLINE_MAX) {
+    info->kind = JZ_STRUCT_INLINE;
+    info->width = width;
   }
 }
 
@@ -5097,9 +5152,10 @@ jz_check_declare_types(jz_checker* checker, const jz_module* module)
     const jz_ast_node* node = jz_check_open_declaration(checker, child);
     switch (node->rule) {
       case JZ_RULE_STRUCT:
+        jz_check_declare_struct(checker, node, JZ_STRUCT_COUNTED);
+        break;
       case JZ_RULE_EXTERNAL_STRUCT:
-        jz_check_declare_struct(checker, node,
-                                node->rule == JZ_RULE_EXTERNAL_STRUCT);
+        jz_check_declare_struct(checker, node, JZ_STRUCT_EXTERNAL);
         break;
       case JZ_RULE_ENUM:
         jz_check_declare_enum(checker, node);
@@ -5182,6 +5238,27 @@ jz_check_call_module(jz_checker* checker,
   return stmt;
 }
 
+/* An inline struct has a name for every value in it */
+static void
+jz_check_name_global(jz_checker* checker,
+                     const char** names,
+                     const char* name,
+                     const jz_type* type)
+{
+  names[0] = name;
+  if (!jz_type_is_flat(type)) {
+    return;
+  }
+
+  const jz_struct_info* info = type->struct_info;
+  for (size_t i = 0; i < info->fields.count; ++i) {
+    const jz_field* field = &info->fields.items[i];
+    jz_check_name_global(checker, names + jz_struct_offset(info, i),
+                         jz_check_join_name(checker, name, field->name.text),
+                         field->type);
+  }
+}
+
 static void
 jz_check_program(jz_checker* checker,
                  const jz_module* modules,
@@ -5208,6 +5285,10 @@ jz_check_program(jz_checker* checker,
     program->structs[struct_decl->info->index] = struct_decl->info;
     checker->module = struct_decl->module;
     jz_check_fields(checker, struct_decl);
+  }
+  for (struct_decl = checker->structs; struct_decl;
+       struct_decl = struct_decl->next) {
+    jz_check_layout(checker, struct_decl);
   }
   program->enums =
     jz_check_new_static(checker, const jz_enum_info*, program->enum_count);
@@ -5260,8 +5341,10 @@ jz_check_program(jz_checker* checker,
     if (symbol->kind == JZ_SYMBOL_GLOBAL) {
       const char* package = symbol->module->package->name.text;
       const char* name = symbol->global->name.text;
-      program->global_names[symbol->global->index] =
-        package ? jz_check_join_name(checker, package, name) : name;
+      jz_check_name_global(
+        checker, &program->global_names[symbol->global->index],
+        package ? jz_check_join_name(checker, package, name) : name,
+        symbol->global->type);
     }
   }
 

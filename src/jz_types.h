@@ -28,11 +28,20 @@ typedef struct
   size_t count;
 } jz_field_list;
 
+typedef enum
+{
+  JZ_STRUCT_COUNTED,
+  JZ_STRUCT_INLINE,   /* Chosen by the checker, see jz_type_is_flat */
+  JZ_STRUCT_EXTERNAL, /* An object of the host, without fields */
+} jz_struct_kind;
+
 typedef struct
 {
   jz_name name;
   size_t index;
-  bool external;
+  jz_struct_kind kind;
+  size_t width;  /* Registers that a variable takes, more than one if inline */
+  bool is_plain; /* Without strings, arrays and so on, also in its structs */
   jz_field_list fields;
 } jz_struct_info;
 
@@ -154,8 +163,35 @@ jz_type_join(jz_type_table* table,
 bool
 jz_type_is_known(const jz_type* type);
 
+/* Whether the registers of a variable of this type can own an object */
 bool
 jz_type_is_counted(const jz_type* type);
+
+/*
+ * An inline struct is flat: its values are spread over registers that follow
+ * each other, including the ones of structs inside of it, which are inline too.
+ * None of them owns an object, so a copy copies the registers. Where only a
+ * single value fits, it is boxed, which makes it the same object as any other
+ * struct. That goes for optionals, for everything inside of other objects, and
+ * for what the host gets to see.
+ */
+static inline bool
+jz_type_is_flat(const jz_type* type)
+{
+  return type->kind == JZ_TYPE_STRUCT
+      && type->struct_info->kind == JZ_STRUCT_INLINE;
+}
+
+/* The number of registers that a variable of this type takes */
+static inline size_t
+jz_type_width(const jz_type* type)
+{
+  return jz_type_is_flat(type) ? type->struct_info->width : 1;
+}
+
+/* Where a field of an inline struct starts, counted in registers */
+size_t
+jz_struct_offset(const jz_struct_info* info, size_t field);
 
 const char*
 jz_type_format(const jz_type* type, char* buffer, size_t size);

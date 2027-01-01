@@ -1,0 +1,266 @@
+// Small structs of numbers have no object, which should only show in the speed
+struct Vec2 { x: float, y: float = 0.5 }
+
+struct Vec2 impl {
+  plus(other: Vec2) -> Self { return Vec2 { x: self.x + other.x, y: self.y + other.y }; }
+  scaled(factor: float) -> Vec2 { return Vec2 { ..self, x: self.x * factor, y: self.y * factor }; }
+  flipped() -> Vec2 { return Vec2 { x: self.y, y: self.x }; }
+}
+
+let a = Vec2 { x: 1.0, y: 2.0 };
+print(a); // => {"x":1.0,"y":2.0}
+print(a.x + a.y); // => 3.0
+print(Vec2 { x: 1.0 }); // => {"x":1.0,"y":0.5}
+print(a.plus(a).scaled(2.0).flipped()); // => {"x":8.0,"y":4.0}
+print(a.flipped().x); // => 2.0
+a = Vec2 { ..a, x: a.y, y: a.x };
+print(a); // => {"x":2.0,"y":1.0}
+a;
+
+// One with strings or arrays is an object, and so is everything in it
+struct Line { from: Vec2, to: Vec2 = Vec2 { x: 9.0, y: 9.0 }, name: string, tags: [string] = [] }
+let line = Line { from: a, name: "l", to.x: 3.0 };
+print(line); // => {"from":{"x":2.0,"y":1.0},"to":{"x":3.0,"y":9.0},"name":"l","tags":[]}
+print(line.to.y); // => 9.0
+print(line.from); // => {"x":2.0,"y":1.0}
+print(line.name + "!"); // => l!
+line = Line { ..line, from.y: 7.0, tags: [..line.tags, line.name] };
+print(line); // => {"from":{"x":2.0,"y":7.0},"to":{"x":3.0,"y":9.0},"name":"l","tags":["l"]}
+
+rename(line: Line, name: string) -> Line {
+  let old = line;
+  line = Line { ..line, name: line.name + name, tags: [..line.tags, name], from: line.to };
+  print(old.tags); // => ["l"]
+  line = Line { ..line, to.x: line.from.x + 1.0, tags: [..line.tags, old.name] };
+  return line;
+}
+print(rename(line, "x"));
+// => {"from":{"x":3.0,"y":9.0},"to":{"x":4.0,"y":9.0},"name":"lx","tags":["l","x","l"]}
+print(line.name); // => l
+
+// Comparisons
+print(a == Vec2 { x: 2.0, y: 1.0 }); // => true
+print(a != Vec2 { x: 2.0, y: 1.0 }); // => false
+print(line == rename(line, "y"));
+// => ["l"]
+// => false
+print(Line { ..line } == line); // => true
+let same = a == a.flipped() || a == a;
+print(same); // => true
+
+// Boxed in optionals, collections, enums and other structs
+let maybe: ?Vec2 = a;
+print(maybe); // => {"x":2.0,"y":1.0}
+print(maybe == a); // => true
+print(a != maybe); // => false
+if maybe != null {
+  print(maybe.x); // => 2.0
+  let copy = maybe;
+  print(copy.plus(maybe)); // => {"x":4.0,"y":2.0}
+  maybe = Vec2 { ..maybe, x: maybe.x + 1.0 };
+}
+print(maybe ?? a); // => {"x":3.0,"y":1.0}
+maybe = null;
+print(maybe ?? a); // => {"x":2.0,"y":1.0}
+print((maybe ?? a).x); // => 2.0
+print(maybe == a); // => false
+
+pick(maybe: ?Vec2, other: ?Vec2) -> ?Vec2 {
+  if maybe == null {
+    return other ?? Vec2 { x: -1.0 };
+  }
+  return maybe;
+}
+print(pick(a, null)); // => {"x":2.0,"y":1.0}
+print(pick(null, a)); // => {"x":2.0,"y":1.0}
+print(pick(null, null)); // => {"x":-1.0,"y":0.5}
+narrow(maybe: ?Vec2) -> Vec2 {
+  if maybe == null {
+    maybe = Vec2 { x: 5.0 };
+  }
+  return maybe;
+}
+print(narrow(null).plus(narrow(a))); // => {"x":7.0,"y":1.5}
+
+let points = [a, Vec2 { x: 0.0 }, a.flipped()];
+print(points[0] == a && points[1].y == 0.5); // => true
+print(points); // => [{"x":2.0,"y":1.0},{"x":0.0,"y":0.5},{"x":1.0,"y":2.0}]
+sum(points: [Vec2]) -> Vec2 {
+  let total = Vec2 { x: 0.0, y: 0.0 };
+  for point in points {
+    if point.x == 0.0 {
+      continue;
+    }
+    total = total.plus(point);
+  }
+  return total;
+}
+print(sum([..points, sum(points)])); // => {"x":6.0,"y":6.0}
+print(map(points, (point: Vec2) => point.scaled(2.0))[2]); // => {"x":2.0,"y":4.0}
+print(reduce(points, a, (total: Vec2, one: Vec2) => total.plus(one))); // => {"x":5.0,"y":4.5}
+print(filter(points, (point: Vec2) => point != a)); // => [{"x":0.0,"y":0.5},{"x":1.0,"y":2.0}]
+let widened: [?Vec2] = points;
+print(widened[1] ?? a); // => {"x":0.0,"y":0.5}
+
+let named = ["a": a, "b": a.flipped()];
+print(named["b"] ?? a); // => {"x":1.0,"y":2.0}
+print((named["c"] ?? a).y); // => 1.0
+
+enum Shape { Dot(at: Vec2), Edge(line: Line, width: int), None }
+describe(shape: ?Shape) -> string {
+  return match shape {
+    null => "null",
+    Dot(at) => "dot " + at.x.toString(),
+    Edge(line, _) => "edge " + line.name + line.to.toString(),
+    None => "none",
+  };
+}
+print(describe(Shape.Dot(a))); // => dot 2.0
+print(describe(Shape.Edge(line, 2))); // => edge l{"x":3.0,"y":9.0}
+widthOf(shape: Shape) -> int { return match shape { Edge(_, width) => width, _ => 0 }; }
+print(widthOf(Shape.Edge(line, 2)) + widthOf(Shape.Dot(a))); // => 2
+at(shape: Shape) -> Vec2 {
+  return match shape { Dot(at) => at, Edge(line, _) => line.from, None => Vec2 { x: 0.0 } };
+}
+print(at(Shape.Dot(a)).plus(at(Shape.Edge(line, 1))).plus(at(Shape.None))); // => {"x":4.0,"y":8.5}
+let found = match Shape.Dot(a) { Dot(at) => at, _ => null };
+print(found); // => {"x":2.0,"y":1.0}
+
+struct Player { name: string, position: Vec2 = Vec2 { x: 1.0, y: 1.0 } }
+struct Player impl {
+  move(by: Vec2) -> Player { return Player { ..self, position: self.position.plus(by) }; }
+}
+let ada = Player { name: "Ada" };
+print(ada.move(a).move(a)); // => {"name":"Ada","position":{"x":5.0,"y":3.0}}
+print(Player { ..ada, position.x: ada.position.y + 4.0 }.position.x); // => 5.0
+print(ada.position); // => {"x":1.0,"y":1.0}
+
+// Paths that go through several structs
+struct Turn { player: Player, count: int }
+let turn = Turn { player: ada, count: 1 };
+turn = Turn { ..turn, player.position.x: 8.0, player.name: turn.player.name + "!" };
+print(turn); // => {"player":{"name":"Ada!","position":{"x":8.0,"y":1.0}},"count":1}
+print(ada.name); // => Ada
+
+// Closures copy them, and function values take them like any other argument
+let shift = (by: Vec2) => a.plus(by);
+a = Vec2 { x: 0.0, y: 0.0 };
+print(shift(Vec2 { x: 1.0, y: 1.0 })); // => {"x":3.0,"y":2.0}
+apply(f: (Vec2, int, Line) -> Vec2, line: Line) -> Vec2 { return f(line.from, 2, line); }
+mix(from: Vec2, times: int, line: Line) -> Vec2 {
+  return from.scaled(cast<float>(times)).plus(line.to);
+}
+print(apply(mix, line)); // => {"x":7.0,"y":23.0}
+print(apply((from: Vec2, times: int, other: Line) => line.to, line)); // => {"x":3.0,"y":9.0}
+print(mix(line: line, times: 3, from: line.from)); // => {"x":9.0,"y":30.0}
+struct Handler { run: (int) -> int }
+twice(n: int) -> int { return n * 2; }
+print(Handler { run: twice }.run(21)); // => 42
+
+// Tail calls, also between functions that return it in different ways
+walk(at: Vec2, n: int) -> Vec2 {
+  if n == 0 { return at; }
+  return walk(n: n - 1, at: at.plus(Vec2 { x: 1.0, y: 0.0 }));
+}
+print(walk(a, 200000)); // => {"x":200000.0,"y":0.0}
+maybeWalk(f: (Vec2, int) -> Vec2, n: int) -> ?Vec2 { return f(Vec2 { x: 0.0 }, n); }
+print(maybeWalk(walk, 200000)); // => {"x":200000.0,"y":0.5}
+directWalk(n: int) -> ?Vec2 { return walk(Vec2 { x: 0.0 }, n); }
+print(directWalk(3) == Vec2 { x: 3.0 }); // => true
+through(f: (int) -> Vec2, n: int) -> Vec2 { return f(n); }
+back(n: int) -> Vec2 {
+  if n == 0 { return Vec2 { x: 7.0 }; }
+  return through(back, n - 1);
+}
+print(back(100000)); // => {"x":7.0,"y":0.5}
+
+// Generic functions
+swap<T, U>(one: T, two: U) -> [T] { let kept = one; return [kept, one]; }
+print(swap(a, line)); // => [{"x":0.0,"y":0.0},{"x":0.0,"y":0.0}]
+last<T>(items: [T], fallback: ?T) -> T {
+  let found: ?T = null;
+  for item in items { found = item; }
+  if found == null { found = fallback ?? items[0]; }
+  let get = () => found;
+  return get();
+}
+print(last(points, null)); // => {"x":1.0,"y":2.0}
+print(last<Vec2>([], a)); // => {"x":0.0,"y":0.0}
+
+// It can have no fields, only one, or itself if that is optional
+struct Empty {}
+struct Node { value: int, empty: Empty = Empty {}, next: ?Node = null }
+let node = Node { value: 1, next: Node { value: 2 } };
+print(node); // => {"value":1,"empty":{},"next":{"value":2,"empty":{},"next":null}}
+print(Empty {} == node.empty); // => true
+length2(node: ?Node) -> int {
+  let count = 0;
+  while node != null {
+    count += 1;
+    node = node.next;
+  }
+  return count;
+}
+print(length2(node)); // => 2
+
+// Casts
+print(cast<?Vec2>(a) ?? Vec2 { x: 1.0 }); // => {"x":0.0,"y":0.0}
+print(cast<?Vec2>(Vec2 { x: 1.0 })); // => {"x":1.0,"y":0.5}
+
+// They can be in each other, up to four values
+enum Mode { Fast, Slow }
+struct Box { min: Vec2, max: Vec2 = Vec2 { x: 4.0, y: 4.0 } }
+struct Mixed { on: bool, mode: Mode, count: ?int = null, size: int = 3 }
+struct Big { box: Box, id: int }
+struct Box impl {
+  grow(by: float) -> Box { return Box { ..self, max.x: self.max.x + by, min: self.max }; }
+  size() -> Vec2 { return Vec2 { x: self.max.x - self.min.x, y: self.max.y - self.min.y }; }
+}
+let box = Box { min: Vec2 { x: 1.0 }, max.y: 6.0 };
+print(box); // => {"min":{"x":1.0,"y":0.5},"max":{"x":4.0,"y":6.0}}
+print(box.size().y + box.max.x); // => 9.5
+print(box.grow(2.0)); // => {"min":{"x":4.0,"y":6.0},"max":{"x":6.0,"y":6.0}}
+box = Box { ..box, min.x: box.max.y, max: box.min };
+print(box); // => {"min":{"x":6.0,"y":0.5},"max":{"x":1.0,"y":0.5}}
+print(box == Box { ..box } && box != box.grow(1.0)); // => true
+swapped(box: Box) -> Box {
+  box = Box { min: box.max, max: box.min };
+  let low = box.min;
+  box = Box { ..box, min: Vec2 { ..low, y: low.x } };
+  let get = () => box.min;
+  return Box { ..box, max: get() };
+}
+print(swapped(box)); // => {"min":{"x":1.0,"y":1.0},"max":{"x":1.0,"y":1.0}}
+print([box, swapped(box)][1].max.y); // => 1.0
+let big = Big { box: box, id: 1 };
+big = Big { ..big, box.max.x: 8.0, id: big.id + 1 };
+print(big); // => {"box":{"min":{"x":6.0,"y":0.5},"max":{"x":8.0,"y":0.5}},"id":2}
+print(big.box.grow(1.0) == big.box); // => false
+
+let mixed = Mixed { on: true, mode: Mode.Slow };
+print(mixed); // => {"on":true,"mode":"Slow","count":null,"size":3}
+mixed = Mixed { ..mixed, count: mixed.size, on: !mixed.on };
+print(mixed); // => {"on":false,"mode":"Slow","count":3,"size":3}
+print((mixed.count ?? 0) + 1); // => 4
+print(mixed == Mixed { on: false, mode: Mode.Slow, count: 3 }); // => true
+print(mixed == Mixed { ..mixed, mode: Mode.Fast }); // => false
+print(mixed == Mixed { ..mixed, count: null }); // => false
+
+// These can only exist in the program, not as values
+struct Endless { next: Endless }
+struct Ping { pong: Pong, n: int }
+struct Pong { ping: Ping }
+endless(one: Endless, two: Ping) -> Pong { return Pong { ping: two.pong.ping }; }
+
+// NaN is never equal to itself, no matter where the struct is
+let odd = Vec2 { x: 0.0 / 0.0 };
+let odds = [odd];
+let maybeOdd: ?Vec2 = odd;
+print(odd == odd); // => false
+print(odds[0] == odds[0]); // => false
+print(maybeOdd == maybeOdd); // => false
+print(maybeOdd == odd); // => false
+struct Wide { a: Vec2, b: Vec2, c: float }
+let wide = Wide { a: odd, b: a, c: 1.0 };
+print(wide == wide); // => false
+print(Wide { ..wide, a: a } == Wide { ..wide, a: a }); // => true

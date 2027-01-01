@@ -40,7 +40,8 @@ typedef struct
   size_t constant_capacity;
   int top;
   int register_count;
-  jz_variable* locals[JZ_MAX_REGISTERS];
+  jz_variable** locals;
+  size_t local_capacity;
   int local_count;
   jz_loop* loop;
   jz_region region;
@@ -106,7 +107,7 @@ jz_emit_abx(jz_compiler* compiler,
     jz_compile_fail(compiler, "The program is too large");
   }
 
-  jz_emit(compiler, line, jz_encode_abx(op, (unsigned)a, (unsigned)bx));
+  jz_emit(compiler, line, jz_encode_abx(op, (unsigned)a, (uint32_t)bx));
 }
 
 static size_t
@@ -120,13 +121,13 @@ static void
 jz_patch_jump_to(jz_compiler* compiler, size_t jump, size_t target)
 {
   ptrdiff_t offset = (ptrdiff_t)target - (ptrdiff_t)jump - 1;
-  if (offset < INT16_MIN || offset > INT16_MAX) {
+  if (offset < INT32_MIN || offset > INT32_MAX) {
     jz_compile_fail(compiler, "The function is too large");
   }
 
   jz_instruction code = compiler->code[jump];
   compiler->code[jump] = jz_encode_abx(jz_decode_op(code), jz_decode_a(code),
-                                       (uint16_t)(int16_t)offset);
+                                       (uint32_t)(int32_t)offset);
 }
 
 static void
@@ -147,10 +148,6 @@ jz_emit_jump_into(jz_compiler* compiler,
                   size_t* jumps)
 {
   size_t distance = *jumps ? compiler->code_count + 1 - *jumps : 0;
-  if (distance > UINT16_MAX) {
-    jz_compile_fail(compiler, "The function is too large");
-  }
-
   jz_emit_abx(compiler, line, op, a, distance);
   *jumps = compiler->code_count;
 }
@@ -232,22 +229,11 @@ jz_emit_constant(jz_compiler* compiler,
   jz_emit_abx(compiler, line, JZ_OP_LOAD_CONST, dest, index);
 }
 
-static void
-jz_emit_int(jz_compiler* compiler, uint32_t line, int dest, int32_t value)
-{
-  if (value >= INT16_MIN && value <= INT16_MAX) {
-    jz_emit_abx(compiler, line, JZ_OP_LOAD_INT, dest,
-                (uint16_t)(int16_t)value);
-  } else {
-    jz_emit_constant(compiler, line, dest, jz_int(value));
-  }
-}
-
 static int
 jz_alloc_register(jz_compiler* compiler)
 {
-  if (compiler->top == JZ_MAX_REGISTERS) {
-    jz_compile_fail(compiler, "It needs more than 256 registers");
+  if (compiler->top == (int)JZ_MAX_REGISTERS) {
+    jz_compile_fail(compiler, "It needs more than 65536 registers");
   }
 
   int reg = compiler->top++;
@@ -256,6 +242,18 @@ jz_alloc_register(jz_compiler* compiler)
   }
 
   return reg;
+}
+
+/* Returns the first of as many registers as a value of this type takes */
+static int
+jz_alloc_registers(jz_compiler* compiler, const jz_type* type)
+{
+  int first = jz_alloc_register(compiler);
+  for (size_t i = 1; i < jz_type_width(type); ++i) {
+    jz_alloc_register(compiler);
+  }
+
+  return first;
 }
 
 static void
@@ -269,10 +267,64 @@ jz_emit_clear(jz_compiler* compiler,
   }
 }
 
+/* The same for a value that is in a single register, even an inline struct */
+static void
+jz_emit_clear_boxed(jz_compiler* compiler,
+                    uint32_t line,
+                    const jz_type* type,
+                    int reg)
+{
+  if (jz_type_is_flat(type) || jz_type_is_counted(type)) {
+    jz_emit_abc(compiler, line, JZ_OP_CLEAR, reg, 0, 0);
+  }
+}
+
+static void
+jz_emit_move(jz_compiler* compiler,
+             uint32_t line,
+             const jz_type* type,
+             int dest,
+             int source)
+{
+  int width = (int)jz_type_width(type);
+  jz_emit_abc(compiler, line, width > 1 ? JZ_OP_COPY_VALUES : JZ_OP_MOVE,
+              dest, source, width > 1 ? width : 0);
+}
+
+static void
+jz_emit_copy(jz_compiler* compiler,
+             uint32_t line,
+             const jz_type* type,
+             int dest,
+             int source)
+{
+  int width = (int)jz_type_width(type);
+  jz_emit_abc(compiler, line, width > 1 ? JZ_OP_COPY_VALUES : JZ_OP_COPY,
+              dest, source, width > 1 ? width : 0);
+}
+
+/* An inline struct has a global for each of its registers */
+static void
+jz_emit_global(jz_compiler* compiler,
+               uint32_t line,
+               jz_opcode op,
+               const jz_type* type,
+               int reg,
+               size_t global)
+{
+  for (size_t i = 0; i < jz_type_width(type); ++i) {
+    jz_emit_abx(compiler, line, op, reg + (int)i, global + i);
+  }
+}
+
 static void
 jz_add_local(jz_compiler* compiler, jz_variable* local, int reg)
 {
-  local->reg = (uint8_t)reg;
+  compiler->locals = jz_compile_require(
+    compiler, jz_grow(compiler->locals, &compiler->local_capacity,
+                      (size_t)compiler->local_count + 1,
+                      sizeof(*compiler->locals)));
+  local->reg = (uint16_t)reg;
   local->borrow_count = 0;
   local->moved_in = 0;
   compiler->locals[compiler->local_count++] = local;
@@ -328,19 +380,82 @@ jz_clear_frame(jz_compiler* compiler, uint32_t line, const jz_variable* result)
 
 /*
  * Puts the value into dest, which must be a register that is not in use. An
- * object in dest then belongs to it.
+ * object in dest then belongs to it. An inline struct also takes the registers
+ * after dest.
  */
 static void
 jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest);
 
+/* The same, but an inline struct becomes an object in dest */
+static void
+jz_compile_boxed(jz_compiler* compiler, const jz_expr* expr, int dest);
+
+/* Puts the value where something with the given type is expected */
+static void
+jz_compile_as(jz_compiler* compiler,
+              const jz_expr* expr,
+              const jz_type* type,
+              int dest)
+{
+  if (jz_type_is_flat(type)) {
+    jz_compile_expr(compiler, expr, dest);
+  } else {
+    jz_compile_boxed(compiler, expr, dest);
+  }
+}
+
+/* Whether this is an inline struct that comes from a place where it is boxed */
+static bool
+jz_comes_boxed(const jz_expr* expr)
+{
+  if (!jz_type_is_flat(expr->type)) {
+    return false;
+  }
+
+  switch (expr->kind) {
+    case JZ_EXPR_LOCAL:
+    case JZ_EXPR_GLOBAL: /* An optional one that can't be null here */
+      return !jz_type_is_flat(expr->variable->type);
+    case JZ_EXPR_FIELD:
+      return !jz_type_is_flat(expr->field.object->type)
+          || jz_comes_boxed(expr->field.object);
+    case JZ_EXPR_INDEX:
+      return true;
+    case JZ_EXPR_CALL:
+      return !expr->call.function || expr->call.function->external;
+    default:
+      return false;
+  }
+}
+
+/*
+ * Finds the inline struct in registers that a field belongs to, and where the
+ * field starts in it. Returns the expression itself if there is none.
+ */
+static const jz_expr*
+jz_flat_root(const jz_expr* expr, int* offset)
+{
+  *offset = 0;
+  while (expr->kind == JZ_EXPR_FIELD
+         && jz_type_is_flat(expr->field.object->type)
+         && !jz_comes_boxed(expr->field.object)) {
+    const jz_struct_info* info = expr->field.object->type->struct_info;
+    *offset += (int)jz_struct_offset(info, expr->field.field);
+    expr = expr->field.object;
+  }
+
+  return expr;
+}
+
 /*
  * A value to read from. Locals are read in place, and everything else goes to
- * a temporary register. The local is the one that keeps the value alive.
+ * temporary registers. The local is the one that keeps the value alive.
  */
 typedef struct
 {
   int reg;
   bool owned;
+  bool boxed; /* Only for inline structs, see jz_comes_boxed */
   jz_variable* local;
   const jz_type* type;
 } jz_operand;
@@ -384,16 +499,32 @@ jz_constant_key(jz_compiler* compiler, const jz_expr* expr, jz_value* out)
   }
 }
 
+/* An inline struct that comes boxed stays like that */
 static jz_operand
 jz_compile_operand(jz_compiler* compiler, const jz_expr* expr)
 {
-  if (expr->kind == JZ_EXPR_LOCAL) {
-    ++expr->variable->borrow_count;
-    return (jz_operand){expr->variable->reg, false, expr->variable, expr->type};
+  jz_operand operand = {
+    .boxed = jz_comes_boxed(expr),
+    .type = expr->type,
+  };
+
+  int offset;
+  const jz_expr* root = jz_flat_root(expr, &offset);
+  if (root->kind == JZ_EXPR_LOCAL) {
+    operand.local = root->variable;
+    operand.reg = operand.local->reg + offset;
+    ++operand.local->borrow_count;
+    return operand;
   }
 
-  jz_operand operand = {jz_alloc_register(compiler), true, NULL, expr->type};
-  jz_compile_expr(compiler, expr, operand.reg);
+  operand.owned = true;
+  if (operand.boxed) {
+    operand.reg = jz_alloc_register(compiler);
+    jz_compile_boxed(compiler, expr, operand.reg);
+  } else {
+    operand.reg = jz_alloc_registers(compiler, expr->type);
+    jz_compile_expr(compiler, expr, operand.reg);
+  }
   return operand;
 }
 
@@ -403,7 +534,9 @@ jz_finish_operand(jz_compiler* compiler, uint32_t line, jz_operand operand)
   if (operand.local) {
     --operand.local->borrow_count;
   }
-  if (operand.owned) {
+  if (operand.owned && operand.boxed) {
+    jz_emit_clear_boxed(compiler, line, operand.type, operand.reg);
+  } else if (operand.owned) {
     jz_emit_clear(compiler, line, operand.type, operand.reg);
   }
 }
@@ -417,22 +550,29 @@ jz_finish_operand(jz_compiler* compiler, uint32_t line, jz_operand operand)
 static jz_operand
 jz_compile_borrowed(jz_compiler* compiler, const jz_expr* expr)
 {
-  if (!jz_type_is_counted(expr->type)) {
+  jz_operand operand = {
+    .boxed = jz_comes_boxed(expr),
+    .type = expr->type,
+  };
+  bool is_flat = jz_type_is_flat(expr->type) && !operand.boxed;
+  bool is_counted = operand.boxed || jz_type_is_counted(expr->type);
+  if (is_flat || !is_counted) {
     return jz_compile_operand(compiler, expr);
   }
 
   if (expr->kind == JZ_EXPR_STRING) {
-    int reg = jz_alloc_register(compiler);
+    operand.reg = jz_alloc_register(compiler);
     size_t constant = jz_add_constant(compiler, jz_new_text(compiler, expr));
-    jz_emit_abx(compiler, expr->line, JZ_OP_BORROW_CONST, reg, constant);
-    return (jz_operand){reg, false, NULL, expr->type};
+    jz_emit_abx(compiler, expr->line, JZ_OP_BORROW_CONST, operand.reg,
+                constant);
+    return operand;
   }
 
   if (expr->kind == JZ_EXPR_GLOBAL) {
-    int reg = jz_alloc_register(compiler);
-    jz_emit_abx(compiler, expr->line, JZ_OP_BORROW_GLOBAL, reg,
+    operand.reg = jz_alloc_register(compiler);
+    jz_emit_abx(compiler, expr->line, JZ_OP_BORROW_GLOBAL, operand.reg,
                 expr->variable->index);
-    return (jz_operand){reg, false, NULL, expr->type};
+    return operand;
   }
 
   bool is_field = expr->kind == JZ_EXPR_FIELD;
@@ -442,7 +582,7 @@ jz_compile_borrowed(jz_compiler* compiler, const jz_expr* expr)
     return jz_compile_operand(compiler, expr);
   }
 
-  int reg = jz_alloc_register(compiler);
+  operand.reg = jz_alloc_register(compiler);
   int top = compiler->top;
   jz_operand object = jz_compile_borrowed(
     compiler, is_field ? expr->field.object : expr->index.object);
@@ -458,14 +598,43 @@ jz_compile_borrowed(jz_compiler* compiler, const jz_expr* expr)
     jz_finish_operand(compiler, expr->line, index);
   }
 
-  jz_emit_abc(compiler, expr->line, op, reg, object.reg, c);
+  jz_emit_abc(compiler, expr->line, op, operand.reg, object.reg, c);
   compiler->top = top;
+  operand.owned = object.owned;
   if (object.owned) {
     jz_finish_operand(compiler, expr->line, object);
-    return (jz_operand){reg, true, NULL, expr->type};
+  } else {
+    operand.local = object.local;
+  }
+  return operand;
+}
+
+/* The operand always gets the form of its type, so inline structs are flat */
+static jz_operand
+jz_compile_flat_operand(jz_compiler* compiler, const jz_expr* expr)
+{
+  if (!jz_comes_boxed(expr)) {
+    return jz_compile_operand(compiler, expr);
   }
 
-  return (jz_operand){reg, false, object.local, expr->type};
+  jz_operand operand = {.owned = true, .type = expr->type};
+  operand.reg = jz_alloc_registers(compiler, expr->type);
+  jz_compile_expr(compiler, expr, operand.reg);
+  return operand;
+}
+
+/* The operand is in a single register, so inline structs are boxed */
+static jz_operand
+jz_compile_boxed_operand(jz_compiler* compiler, const jz_expr* expr)
+{
+  if (!jz_type_is_flat(expr->type) || jz_comes_boxed(expr)) {
+    return jz_compile_operand(compiler, expr);
+  }
+
+  jz_operand operand = {.owned = true, .boxed = true, .type = expr->type};
+  operand.reg = jz_alloc_register(compiler);
+  jz_compile_boxed(compiler, expr, operand.reg);
+  return operand;
 }
 
 static void
@@ -477,12 +646,12 @@ jz_compile_local(jz_compiler* compiler, const jz_expr* expr, int dest)
    * object in place.
    */
   bool last = expr->is_last_use && local->borrow_count == 0;
-  jz_opcode op =
-    last && jz_type_is_counted(local->type) ? JZ_OP_MOVE : JZ_OP_COPY;
-  if (op == JZ_OP_MOVE) {
+  if (last && jz_type_is_counted(local->type)) {
     local->moved_in = compiler->region.id;
+    jz_emit_move(compiler, expr->line, local->type, dest, local->reg);
+  } else {
+    jz_emit_copy(compiler, expr->line, local->type, dest, local->reg);
   }
-  jz_emit_abc(compiler, expr->line, op, dest, local->reg, 0);
 }
 
 static void
@@ -536,8 +705,8 @@ jz_arithmetic_opcode(jz_binary_op op, const jz_type* type)
 static bool
 jz_small_int(const jz_expr* expr, int* out)
 {
-  if (expr->kind != JZ_EXPR_INT || expr->i32 < -INT8_MAX
-      || expr->i32 > INT8_MAX) {
+  if (expr->kind != JZ_EXPR_INT || expr->i32 < -INT16_MAX
+      || expr->i32 > INT16_MAX) {
     return false;
   }
 
@@ -608,7 +777,7 @@ jz_compile_int_immediate(jz_compiler* compiler, const jz_expr* expr, int dest)
   }
 
   jz_emit_with_operand(compiler, expr->line, op, dest,
-                       right ? lhs : expr->binary.rhs, (uint8_t)(int8_t)value);
+                       right ? lhs : expr->binary.rhs, value);
   return true;
 }
 
@@ -631,7 +800,7 @@ jz_compile_float_constant(jz_compiler* compiler,
   float value = right ? rhs->f32 : lhs->f32;
   size_t index = jz_add_constant(
     compiler, jz_float(kind == JZ_BINARY_SUB ? -value : value));
-  if (index > UINT8_MAX) {
+  if (index > UINT16_MAX) {
     return false;
   }
 
@@ -667,20 +836,69 @@ jz_compile_string_append(jz_compiler* compiler,
   return true;
 }
 
+/* For two values of the same type */
 static jz_opcode
-jz_equality_opcode(const jz_expr* expr)
+jz_equality_opcode(const jz_type* type)
 {
-  const jz_type* type = expr->binary.lhs->type;
-  if (type == expr->binary.rhs->type) {
-    if (type->kind == JZ_TYPE_STRING) {
+  switch (type->kind) {
+    case JZ_TYPE_INT:
+      return JZ_OP_EQ_I32;
+    case JZ_TYPE_FLOAT:
+      return JZ_OP_EQ_F32;
+    case JZ_TYPE_STRING:
       return JZ_OP_EQ_STRING;
-    }
-    if (type->kind == JZ_TYPE_ENUM && !type->enum_info->has_values) {
-      return JZ_OP_EQ_SAME;
+    case JZ_TYPE_ENUM:
+      return type->enum_info->has_values ? JZ_OP_EQ : JZ_OP_EQ_SAME;
+    default:
+      return JZ_OP_EQ;
+  }
+}
+
+/* Compares two inline structs, and jumps when it finds a difference */
+static void
+jz_compile_fields_equal(jz_compiler* compiler,
+                        uint32_t line,
+                        const jz_struct_info* info,
+                        int dest,
+                        int lhs,
+                        int rhs,
+                        size_t* jumps)
+{
+  for (size_t i = 0; i < info->fields.count; ++i) {
+    const jz_type* type = info->fields.items[i].type;
+    int offset = (int)jz_struct_offset(info, i);
+    if (jz_type_is_flat(type)) {
+      jz_compile_fields_equal(compiler, line, type->struct_info, dest,
+                              lhs + offset, rhs + offset, jumps);
+    } else {
+      jz_emit_abc(compiler, line, jz_equality_opcode(type), dest,
+                  lhs + offset, rhs + offset);
+      jz_emit_jump_into(compiler, line, JZ_OP_JUMP_FALSE, dest, jumps);
     }
   }
+}
 
-  return JZ_OP_EQ;
+static void
+jz_compile_struct_equality(jz_compiler* compiler,
+                           const jz_expr* expr,
+                           int dest)
+{
+  int top = compiler->top;
+  jz_operand lhs = jz_compile_flat_operand(compiler, expr->binary.lhs);
+  jz_operand rhs = jz_compile_flat_operand(compiler, expr->binary.rhs);
+
+  size_t different = 0;
+  jz_emit_abc(compiler, expr->line, JZ_OP_LOAD_BOOL, dest, 1, 0);
+  jz_compile_fields_equal(compiler, expr->line, lhs.type->struct_info, dest,
+                          lhs.reg, rhs.reg, &different);
+  jz_patch_jumps(compiler, different);
+  if (expr->binary.op == JZ_BINARY_NE) {
+    jz_emit_abc(compiler, expr->line, JZ_OP_NOT, dest, dest, 0);
+  }
+
+  jz_finish_operand(compiler, expr->line, rhs);
+  jz_finish_operand(compiler, expr->line, lhs);
+  compiler->top = top;
 }
 
 static void
@@ -689,9 +907,15 @@ jz_compile_binary(jz_compiler* compiler, const jz_expr* expr, int dest)
   jz_binary_op kind = expr->binary.op;
   const jz_type* type = expr->binary.lhs->type;
   bool is_equality = kind == JZ_BINARY_EQ || kind == JZ_BINARY_NE;
-  jz_opcode op = is_equality && !jz_is_number(expr)
-                 ? jz_equality_opcode(expr)
-                 : jz_arithmetic_opcode(kind, type);
+  bool is_same_type = type == expr->binary.rhs->type;
+  if (is_equality && is_same_type && jz_type_is_flat(type)) {
+    jz_compile_struct_equality(compiler, expr, dest);
+    return;
+  }
+
+  jz_opcode op = !is_equality ? jz_arithmetic_opcode(kind, type)
+               : is_same_type ? jz_equality_opcode(type)
+                              : JZ_OP_EQ;
 
   bool done = false;
   if (op == JZ_OP_ADD_STRING) {
@@ -709,9 +933,9 @@ jz_compile_binary(jz_compiler* compiler, const jz_expr* expr, int dest)
   bool typed = op == JZ_OP_ADD_STRING || op == JZ_OP_EQ_STRING;
   int top = compiler->top;
   jz_operand lhs = typed ? jz_compile_borrowed(compiler, expr->binary.lhs)
-                         : jz_compile_operand(compiler, expr->binary.lhs);
+                         : jz_compile_boxed_operand(compiler, expr->binary.lhs);
   jz_operand rhs = typed ? jz_compile_borrowed(compiler, expr->binary.rhs)
-                         : jz_compile_operand(compiler, expr->binary.rhs);
+                         : jz_compile_boxed_operand(compiler, expr->binary.rhs);
 
   /* a > b is b < a, the operands are still evaluated from left to right */
   bool swap = kind == JZ_BINARY_GT || kind == JZ_BINARY_GE;
@@ -726,6 +950,26 @@ jz_compile_binary(jz_compiler* compiler, const jz_expr* expr, int dest)
   compiler->top = top;
 }
 
+/* `a ?? b` for an inline struct in registers, where `a` is always boxed */
+static void
+jz_compile_flat_coalesce(jz_compiler* compiler, const jz_expr* expr, int dest)
+{
+  int top = compiler->top;
+  jz_operand lhs = jz_compile_operand(compiler, expr->binary.lhs);
+  size_t has_value =
+    jz_emit_jump(compiler, expr->line, JZ_OP_JUMP_VALUE, lhs.reg);
+  jz_region parent;
+  compiler->region = jz_enter_region(compiler, &parent);
+  jz_compile_expr(compiler, expr->binary.rhs, dest);
+  compiler->region = parent;
+  size_t end = jz_emit_jump(compiler, expr->line, JZ_OP_JUMP, 0);
+  jz_patch_jump(compiler, has_value);
+  jz_emit_abc(compiler, expr->line, JZ_OP_UNBOX, dest, lhs.reg, 0);
+  jz_finish_operand(compiler, expr->line, lhs);
+  jz_patch_jump(compiler, end);
+  compiler->top = top;
+}
+
 static void
 jz_compile_short_circuit(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
@@ -736,18 +980,55 @@ jz_compile_short_circuit(jz_compiler* compiler, const jz_expr* expr, int dest)
   size_t end = jz_emit_jump(compiler, expr->line, op, dest);
   jz_region parent;
   compiler->region = jz_enter_region(compiler, &parent);
-  jz_compile_expr(compiler, expr->binary.rhs, dest);
+  jz_compile_boxed(compiler, expr->binary.rhs, dest);
   compiler->region = parent;
   jz_patch_jump(compiler, end);
+}
+
+/* Reads a part of an inline struct that is in registers or globals */
+static void
+jz_compile_flat_field(jz_compiler* compiler,
+                      const jz_expr* expr,
+                      const jz_expr* root,
+                      int offset,
+                      int dest)
+{
+  if (root->kind == JZ_EXPR_GLOBAL) {
+    jz_emit_global(compiler, expr->line, JZ_OP_GET_GLOBAL, expr->type, dest,
+                   root->variable->index + (size_t)offset);
+    return;
+  }
+
+  if (root->kind == JZ_EXPR_LOCAL) {
+    jz_emit_copy(compiler, expr->line, expr->type, dest,
+                 root->variable->reg + offset);
+    return;
+  }
+
+  int top = compiler->top;
+  int object = jz_alloc_registers(compiler, root->type);
+  jz_compile_expr(compiler, root, object);
+  jz_emit_copy(compiler, expr->line, expr->type, dest, object + offset);
+  compiler->top = top;
 }
 
 static void
 jz_compile_access(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
+  int offset;
+  const jz_expr* root = jz_flat_root(expr, &offset);
+  if (root != expr) {
+    jz_compile_flat_field(compiler, expr, root, offset, dest);
+    return;
+  }
+
   int top = compiler->top;
   if (expr->kind == JZ_EXPR_FIELD) {
-    if (expr->field.can_take && jz_type_is_counted(expr->type)
-        && expr->field.object->variable->borrow_count == 0) {
+    /* An update copies all fields of a boxed inline struct, so none can go */
+    bool can_take = expr->field.can_take
+                 && !jz_type_is_flat(expr->field.object->type)
+                 && (jz_comes_boxed(expr) || jz_type_is_counted(expr->type));
+    if (can_take && expr->field.object->variable->borrow_count == 0) {
       jz_emit_abc(compiler, expr->line, JZ_OP_TAKE_FIELD, dest,
                   expr->field.object->variable->reg, (int)expr->field.field);
       return;
@@ -762,7 +1043,7 @@ jz_compile_access(jz_compiler* compiler, const jz_expr* expr, int dest)
     jz_value key;
     if (is_dict && jz_constant_key(compiler, expr->index.index, &key)) {
       size_t constant = jz_add_constant(compiler, key);
-      if (constant <= UINT8_MAX) {
+      if (constant <= UINT16_MAX) {
         jz_emit_abc(compiler, expr->line, JZ_OP_GET_CONST_KEY, dest,
                     object.reg, (int)constant);
         jz_finish_operand(compiler, expr->line, object);
@@ -790,31 +1071,69 @@ jz_alloc_until(jz_compiler* compiler, int end)
   }
 }
 
+/* Whether a call knows the function, so that inline structs stay flat */
+static bool
+jz_is_direct_call(const jz_expr* expr)
+{
+  return expr->kind == JZ_EXPR_CALL && expr->call.function
+      && !expr->call.function->external;
+}
+
+/* Where the arguments for the first parameters end, counted in registers */
+static int
+jz_args_width(const jz_expr* expr, size_t count)
+{
+  if (!jz_is_direct_call(expr)) {
+    return (int)count;
+  }
+
+  const jz_type_list params = expr->call.function->type->function.params;
+  size_t width = 0;
+  for (size_t i = 0; i < count; ++i) {
+    width += jz_type_width(params.items[i]);
+  }
+
+  return (int)width;
+}
+
 /* The arguments go into consecutive registers, which start at the top */
 static void
 jz_compile_args_at(jz_compiler* compiler, const jz_expr* expr, int first)
 {
-  int count = (int)expr->call.arg_count;
+  size_t count = expr->call.arg_count;
+  bool is_direct = jz_is_direct_call(expr);
   bool in_order = true;
-  for (int i = 0; i < count; ++i) {
-    in_order &= expr->call.args[i].slot == (size_t)i;
+  for (size_t i = 0; i < count; ++i) {
+    in_order &= expr->call.args[i].slot == i;
   }
 
-  for (int i = 0; i < count; ++i) {
+  for (size_t i = 0; i < count; ++i) {
     const jz_call_arg* arg = &expr->call.args[i];
-    jz_alloc_until(compiler, first + (in_order ? i + 1 : count));
-    jz_compile_expr(compiler, arg->value, first + (int)arg->slot);
+    int reg = first + jz_args_width(expr, arg->slot);
+    size_t end = in_order ? i + 1 : count;
+    jz_alloc_until(compiler, first + jz_args_width(expr, end));
+    if (is_direct) {
+      const jz_type* function = expr->call.function->type;
+      jz_compile_as(compiler, arg->value,
+                    function->function.params.items[arg->slot], reg);
+    } else {
+      jz_compile_boxed(compiler, arg->value, reg);
+    }
   }
 }
 
 /*
- * The arguments become the first registers of the called function. The result
- * replaces the first. Returns that register.
+ * The arguments become the first registers of the called function. The result,
+ * which takes `width` registers, replaces them. Returns the first register.
  */
 static int
-jz_compile_args(jz_compiler* compiler, const jz_expr* expr, int dest)
+jz_compile_args(jz_compiler* compiler,
+                const jz_expr* expr,
+                int dest,
+                int width)
 {
-  int window = dest == compiler->top - 1 ? dest : jz_alloc_register(compiler);
+  int window = dest + width == compiler->top ? dest : compiler->top;
+  jz_alloc_until(compiler, window + width);
   jz_compile_args_at(compiler, expr, window);
   return window;
 }
@@ -838,11 +1157,12 @@ static void
 jz_compile_call(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
   int top = compiler->top;
+  int width = jz_comes_boxed(expr) ? 1 : (int)jz_type_width(expr->type);
   jz_operand callee = {0};
   if (!expr->call.function) {
     callee = jz_compile_operand(compiler, expr->call.callee);
   }
-  int window = jz_compile_args(compiler, expr, dest);
+  int window = jz_compile_args(compiler, expr, dest, width);
 
   if (expr->call.function) {
     jz_emit_abx(compiler, expr->line,
@@ -854,12 +1174,15 @@ jz_compile_call(jz_compiler* compiler, const jz_expr* expr, int dest)
     jz_finish_operand(compiler, expr->line, callee);
   }
 
-  if (window != dest) {
+  if (window != dest && width > 1) {
+    jz_emit_move(compiler, expr->line, expr->type, dest, window);
+  } else if (window != dest) {
     jz_emit_abc(compiler, expr->line, JZ_OP_MOVE, dest, window, 0);
   }
   compiler->top = top;
 }
 
+/* The value is boxed, and so is every struct on the path */
 static void
 jz_compile_set_field(jz_compiler* compiler,
                      uint32_t line,
@@ -917,7 +1240,7 @@ jz_compile_new_struct(jz_compiler* compiler, const jz_expr* expr, int dest)
     if (in_order) {
       jz_alloc_register(compiler);
     }
-    jz_compile_expr(compiler, inits[i].value, window + 1 + inits[i].path[0]);
+    jz_compile_boxed(compiler, inits[i].value, window + 1 + inits[i].path[0]);
   }
 
   jz_emit_abx(compiler, expr->line, JZ_OP_MAKE_STRUCT, window,
@@ -929,9 +1252,78 @@ jz_compile_new_struct(jz_compiler* compiler, const jz_expr* expr, int dest)
   return true;
 }
 
+/* Where a field path leads to in an inline struct that starts at `reg` */
+static int
+jz_find_target(const jz_type* type,
+               const jz_field_init* init,
+               int reg,
+               const jz_type** field_type)
+{
+  for (size_t i = 0; i < init->path_length; ++i) {
+    const jz_struct_info* info = type->struct_info;
+    reg += (int)jz_struct_offset(info, init->path[i]);
+    type = info->fields.items[init->path[i]].type;
+  }
+
+  *field_type = type;
+  return reg;
+}
+
+/* The base is in dest already when `in_place` is set */
+static void
+jz_compile_flat_update(jz_compiler* compiler,
+                       const jz_expr* expr,
+                       int dest,
+                       bool in_place)
+{
+  const jz_field_init* inits = expr->structure.inits;
+  size_t count = expr->structure.init_count;
+  int values[JZ_DEFERRED_FIELDS_MAX];
+  int top = compiler->top;
+  const jz_type* type;
+  for (size_t i = 0; i < count; ++i) {
+    jz_find_target(expr->type, &inits[i], dest, &type);
+    values[i] = jz_alloc_registers(compiler, type);
+    jz_compile_as(compiler, inits[i].value, type, values[i]);
+  }
+  if (!in_place) {
+    jz_compile_expr(compiler, expr->structure.base, dest);
+  }
+  for (size_t i = 0; i < count; ++i) {
+    int target = jz_find_target(expr->type, &inits[i], dest, &type);
+    jz_emit_move(compiler, expr->line, type, target, values[i]);
+  }
+  compiler->top = top;
+}
+
+/* The fields go straight into their registers */
+static void
+jz_compile_flat_struct(jz_compiler* compiler, const jz_expr* expr, int dest)
+{
+  if (jz_is_deferred_update(expr)) {
+    jz_compile_flat_update(compiler, expr, dest, false);
+    return;
+  }
+
+  if (expr->structure.base) {
+    jz_compile_expr(compiler, expr->structure.base, dest);
+  }
+  for (size_t i = 0; i < expr->structure.init_count; ++i) {
+    const jz_field_init* init = &expr->structure.inits[i];
+    const jz_type* type;
+    int target = jz_find_target(expr->type, init, dest, &type);
+    jz_compile_as(compiler, init->value, type, target);
+  }
+}
+
 static void
 jz_compile_struct(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
+  if (jz_type_is_flat(expr->type)) {
+    jz_compile_flat_struct(compiler, expr, dest);
+    return;
+  }
+
   const jz_expr* base = expr->structure.base;
   const jz_field_init* inits = expr->structure.inits;
   size_t count = expr->structure.init_count;
@@ -939,7 +1331,7 @@ jz_compile_struct(jz_compiler* compiler, const jz_expr* expr, int dest)
 
   if (jz_is_deferred_update(expr)) {
     for (size_t i = 0; i < count; ++i) {
-      jz_compile_expr(compiler, inits[i].value, jz_alloc_register(compiler));
+      jz_compile_boxed(compiler, inits[i].value, jz_alloc_register(compiler));
     }
     jz_compile_expr(compiler, base, dest);
     for (size_t i = 0; i < count; ++i) {
@@ -961,7 +1353,7 @@ jz_compile_struct(jz_compiler* compiler, const jz_expr* expr, int dest)
 
   for (size_t i = 0; i < count; ++i) {
     int value = jz_alloc_register(compiler);
-    jz_compile_expr(compiler, inits[i].value, value);
+    jz_compile_boxed(compiler, inits[i].value, value);
     jz_compile_set_field(compiler, expr->line, &inits[i], dest, value);
     compiler->top = top;
   }
@@ -981,8 +1373,7 @@ jz_compile_collection(jz_compiler* compiler, const jz_expr* expr, int dest)
   } else if (is_dict) {
     jz_emit_abc(compiler, expr->line, JZ_OP_NEW_DICT, dest, 0, 0);
   } else {
-    size_t capacity = count < INT16_MAX ? count : INT16_MAX;
-    jz_emit_abx(compiler, expr->line, JZ_OP_NEW_ARRAY, dest, capacity);
+    jz_emit_abx(compiler, expr->line, JZ_OP_NEW_ARRAY, dest, count);
   }
 
   int top = compiler->top;
@@ -997,12 +1388,12 @@ jz_compile_collection(jz_compiler* compiler, const jz_expr* expr, int dest)
       int key = jz_alloc_register(compiler);
       jz_compile_expr(compiler, items[i].key, key);
       int value = jz_alloc_register(compiler);
-      jz_compile_expr(compiler, items[i].value, value);
+      jz_compile_boxed(compiler, items[i].value, value);
       jz_emit_abc(compiler, items[i].key->line, JZ_OP_SET_KEY,
                   dest, key, value);
     } else {
       int value = jz_alloc_register(compiler);
-      jz_compile_expr(compiler, items[i].value, value);
+      jz_compile_boxed(compiler, items[i].value, value);
       jz_emit_abc(compiler, items[i].value->line, JZ_OP_APPEND,
                   dest, value, 0);
     }
@@ -1017,8 +1408,9 @@ jz_compile_closure(jz_compiler* compiler, const jz_expr* expr, int dest)
   int window = dest == compiler->top - 1 ? dest : jz_alloc_register(compiler);
   const jz_hir_function* function = expr->closure.function;
   for (size_t i = 0; i < function->capture_count; ++i) {
-    jz_compile_expr(compiler, expr->closure.captures[i],
-                    jz_alloc_register(compiler));
+    const jz_type* type = function->captures[i]->type;
+    jz_compile_as(compiler, expr->closure.captures[i], type,
+                  jz_alloc_registers(compiler, type));
   }
 
   jz_emit_abx(compiler, expr->line, JZ_OP_CLOSURE, window, function->index);
@@ -1028,12 +1420,19 @@ jz_compile_closure(jz_compiler* compiler, const jz_expr* expr, int dest)
   compiler->top = top;
 }
 
-/* The arms that are blocks don't need the register */
+/*
+ * The arms that are blocks don't need the register. The type is NULL for them,
+ * and otherwise it is what the arms are compiled as.
+ */
 static void
-jz_compile_match(jz_compiler* compiler, const jz_match* match, int dest);
+jz_compile_match(jz_compiler* compiler,
+                 const jz_match* match,
+                 const jz_type* type,
+                 int dest);
 
+/* Leaves an inline struct boxed if it comes like that */
 static void
-jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
+jz_compile_raw(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
   switch (expr->kind) {
     case JZ_EXPR_ERROR:
@@ -1045,7 +1444,8 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
                   expr->boolean, 0);
       break;
     case JZ_EXPR_INT:
-      jz_emit_int(compiler, expr->line, dest, expr->i32);
+      jz_emit_abx(compiler, expr->line, JZ_OP_LOAD_INT, dest,
+                  (uint32_t)expr->i32);
       break;
     case JZ_EXPR_FLOAT:
       jz_emit_constant(compiler, expr->line, dest, jz_float(expr->f32));
@@ -1074,8 +1474,11 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
       jz_compile_local(compiler, expr, dest);
       break;
     case JZ_EXPR_GLOBAL:
-      jz_emit_abx(compiler, expr->line, JZ_OP_GET_GLOBAL, dest,
-                  expr->variable->index);
+      jz_emit_global(compiler, expr->line, JZ_OP_GET_GLOBAL,
+                     expr->variable->type, dest, expr->variable->index);
+      break;
+    case JZ_EXPR_WIDEN:
+      jz_compile_boxed(compiler, expr->operand, dest);
       break;
     case JZ_EXPR_NOT:
     case JZ_EXPR_NEGATE:
@@ -1088,7 +1491,11 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
     case JZ_EXPR_AND:
     case JZ_EXPR_OR:
     case JZ_EXPR_COALESCE:
-      jz_compile_short_circuit(compiler, expr, dest);
+      if (jz_type_is_flat(expr->type)) {
+        jz_compile_flat_coalesce(compiler, expr, dest);
+      } else {
+        jz_compile_short_circuit(compiler, expr, dest);
+      }
       break;
     case JZ_EXPR_FIELD:
     case JZ_EXPR_INDEX:
@@ -1098,7 +1505,7 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
       jz_compile_call(compiler, expr, dest);
       break;
     case JZ_EXPR_MATCH:
-      jz_compile_match(compiler, expr->match, dest);
+      jz_compile_match(compiler, expr->match, expr->type, dest);
       break;
     case JZ_EXPR_STRUCT:
       jz_compile_struct(compiler, expr, dest);
@@ -1108,6 +1515,42 @@ jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
       jz_compile_collection(compiler, expr, dest);
       break;
   }
+}
+
+static void
+jz_compile_expr(jz_compiler* compiler, const jz_expr* expr, int dest)
+{
+  if (!jz_comes_boxed(expr)) {
+    jz_compile_raw(compiler, expr, dest);
+    return;
+  }
+
+  int top = compiler->top;
+  jz_operand object = jz_compile_borrowed(compiler, expr);
+  jz_emit_abc(compiler, expr->line, JZ_OP_UNBOX, dest, object.reg, 0);
+  jz_finish_operand(compiler, expr->line, object);
+  compiler->top = top;
+}
+
+static void
+jz_compile_boxed(jz_compiler* compiler, const jz_expr* expr, int dest)
+{
+  if (!jz_type_is_flat(expr->type) || jz_comes_boxed(expr)) {
+    jz_compile_raw(compiler, expr, dest);
+    return;
+  }
+
+  /* The object replaces the first of the registers */
+  int top = compiler->top;
+  int window = dest == compiler->top - 1 ? dest : compiler->top;
+  jz_alloc_until(compiler, window + (int)jz_type_width(expr->type));
+  jz_compile_raw(compiler, expr, window);
+  jz_emit_abx(compiler, expr->line, JZ_OP_BOX, window,
+              expr->type->struct_info->index);
+  if (window != dest) {
+    jz_emit_abc(compiler, expr->line, JZ_OP_MOVE, dest, window, 0);
+  }
+  compiler->top = top;
 }
 
 static void
@@ -1127,11 +1570,20 @@ jz_compile_block(jz_compiler* compiler, uint32_t line, const jz_stmt* body)
   compiler->top = top;
 }
 
+/* Moves an inline struct out of an object */
+static void
+jz_emit_unbox(jz_compiler* compiler, uint32_t line, int dest, int object)
+{
+  jz_emit_abc(compiler, line, JZ_OP_UNBOX, dest, object, 0);
+  jz_emit_abc(compiler, line, JZ_OP_CLEAR, object, 0, 0);
+}
+
 /* The subject is in the last register, and the arm removes it */
 static void
 jz_compile_arm(jz_compiler* compiler,
                const jz_match* match,
                const jz_match_arm* arm,
+               const jz_type* type,
                int dest)
 {
   int top = compiler->top;
@@ -1142,20 +1594,26 @@ jz_compile_arm(jz_compiler* compiler,
   if (arm->kind == JZ_PATTERN_WILDCARD) {
     jz_emit_clear(compiler, arm->line, match->subject->type, top - 1);
   } else if (arm->member && arm->member->values.count > 0) {
+    const jz_field_list values = arm->member->values;
     jz_emit_abc(compiler, arm->line, JZ_OP_UNPACK, top - 1, 0, 0);
-    for (size_t i = 0; i < arm->member->values.count; ++i) {
-      int reg = jz_alloc_register(compiler);
-      if (arm->locals[i]) {
+    jz_alloc_until(compiler, top + (int)values.count);
+    for (size_t i = 0; i < values.count; ++i) {
+      const jz_type* value_type = values.items[i].type;
+      int reg = top + (int)i;
+      if (!arm->locals[i]) {
+        jz_emit_clear_boxed(compiler, arm->line, value_type, reg);
+      } else if (!jz_type_is_flat(value_type)) {
         jz_add_local(compiler, arm->locals[i], reg);
       } else {
-        const jz_type* type = arm->member->values.items[i].type;
-        jz_emit_clear(compiler, arm->line, type, reg);
+        int flat = jz_alloc_registers(compiler, value_type);
+        jz_emit_unbox(compiler, arm->line, flat, reg);
+        jz_add_local(compiler, arm->locals[i], flat);
       }
     }
   }
 
   if (arm->value) {
-    jz_compile_expr(compiler, arm->value, dest);
+    jz_compile_as(compiler, arm->value, type, dest);
   } else {
     jz_compile_block(compiler, arm->line, arm->body);
   }
@@ -1189,13 +1647,16 @@ jz_needs_wildcard(const jz_match* match, const jz_enum_info* info, size_t index)
 }
 
 static void
-jz_compile_match(jz_compiler* compiler, const jz_match* match, int dest)
+jz_compile_match(jz_compiler* compiler,
+                 const jz_match* match,
+                 const jz_type* type,
+                 int dest)
 {
   uint32_t line = match->subject->line;
-  const jz_type* type = match->subject->type;
-  bool is_optional = type->kind == JZ_TYPE_OPTIONAL;
+  const jz_type* subject_type = match->subject->type;
+  bool is_optional = subject_type->kind == JZ_TYPE_OPTIONAL;
   const jz_enum_info* info =
-    is_optional ? type->element->enum_info : type->enum_info;
+    is_optional ? subject_type->element->enum_info : subject_type->enum_info;
 
   int top = compiler->top;
   int subject = jz_alloc_register(compiler);
@@ -1220,7 +1681,7 @@ jz_compile_match(jz_compiler* compiler, const jz_match* match, int dest)
         }
       }
     }
-    jz_compile_arm(compiler, match, arm, dest);
+    jz_compile_arm(compiler, match, arm, type, dest);
     if (i + 1 < match->arm_count) {
       jz_emit_jump_into(compiler, arm->line, JZ_OP_JUMP, 0, &end);
     }
@@ -1269,7 +1730,7 @@ jz_compile_test(jz_compiler* compiler,
                  : is_less     ? JZ_OP_TEST_LT_INT
                                : JZ_OP_TEST_LE_INT;
     jz_emit_with_operand(compiler, expr->line, op, when, right ? lhs : rhs,
-                         (uint8_t)(int8_t)value);
+                         value);
   } else {
     jz_opcode op = is_equality ? JZ_OP_TEST_EQ_I32
                  : is_less     ? JZ_OP_TEST_LT_I32
@@ -1406,6 +1867,11 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
   size_t start = compiler->code_count;
   jz_region parent;
   compiler->region = jz_enter_region(compiler, &parent);
+  if (jz_type_is_flat(stmt->local->type)) {
+    int flat = jz_alloc_registers(compiler, stmt->local->type);
+    jz_emit_unbox(compiler, stmt->line, flat, item);
+    item = flat;
+  }
   jz_add_local(compiler, stmt->local, item);
   jz_compile_block(compiler, stmt->line, stmt->body);
   jz_clear_locals(compiler, stmt->line, loop.local_count);
@@ -1454,17 +1920,66 @@ jz_compile_tail_call(jz_compiler* compiler, const jz_stmt* stmt)
     callee = jz_alloc_register(compiler);
     jz_compile_expr(compiler, expr->call.callee, callee);
   }
-  int window = jz_compile_args(compiler, expr, jz_alloc_register(compiler));
+  int window = jz_compile_args(compiler, expr, jz_alloc_register(compiler), 1);
   jz_clear_frame(compiler, stmt->line, NULL);
+
+  /* The caller expects what this function would have returned */
+  const jz_type* result = compiler->source->type->function.result;
+  if (jz_type_is_flat(expr->type) && !jz_type_is_flat(result)) {
+    jz_emit_abc(compiler, expr->line, JZ_OP_BOX_RESULT, 0, 0, 0);
+  }
   if (expr->call.function) {
     jz_emit_abx(compiler, expr->line, JZ_OP_TAIL_CALL, window,
                 expr->call.function->index);
   } else {
     jz_emit_abc(compiler, expr->line, JZ_OP_TAIL_CALL_VALUE, window, callee, 0);
-    jz_emit_abc(compiler, stmt->line, JZ_OP_RETURN, window, 0, 0);
+    if (jz_type_is_flat(result)) {
+      int flat = jz_alloc_registers(compiler, result);
+      jz_emit_unbox(compiler, stmt->line, flat, window);
+      jz_emit_abx(compiler, stmt->line, JZ_OP_RETURN_STRUCT, flat,
+                  result->struct_info->index);
+    } else {
+      jz_emit_abc(compiler, stmt->line, JZ_OP_RETURN, window, 0, 0);
+    }
   }
 
   return true;
+}
+
+static void
+jz_compile_return(jz_compiler* compiler, const jz_stmt* stmt)
+{
+  const jz_expr* value = stmt->value;
+  if (!value) {
+    jz_clear_frame(compiler, stmt->line, NULL);
+    jz_emit_abc(compiler, stmt->line, JZ_OP_RETURN_VOID, 0, 0, 0);
+    return;
+  }
+  if (jz_compile_tail_call(compiler, stmt)) {
+    return;
+  }
+
+  /* A local stays where it is if it has the right form */
+  const jz_type* result = compiler->source->type->function.result;
+  bool is_flat = jz_type_is_flat(result);
+  const jz_variable* local = NULL;
+  int reg;
+  if (value->kind == JZ_EXPR_LOCAL
+      && jz_type_is_flat(value->variable->type) == is_flat) {
+    local = value->variable;
+    reg = local->reg;
+  } else {
+    reg = jz_alloc_registers(compiler, result);
+    jz_compile_as(compiler, value, result, reg);
+  }
+
+  jz_clear_frame(compiler, stmt->line, local);
+  if (is_flat) {
+    jz_emit_abx(compiler, stmt->line, JZ_OP_RETURN_STRUCT, reg,
+                result->struct_info->index);
+  } else {
+    jz_emit_abc(compiler, stmt->line, JZ_OP_RETURN, reg, 0, 0);
+  }
 }
 
 static void
@@ -1477,18 +1992,26 @@ jz_compile_assign_local(jz_compiler* compiler, const jz_stmt* stmt)
   bool is_early = value->kind == JZ_EXPR_AND || value->kind == JZ_EXPR_OR
                || value->kind == JZ_EXPR_COALESCE
                || value->kind == JZ_EXPR_CALL || value->kind == JZ_EXPR_MATCH;
-  if (!is_early && !jz_type_is_counted(local->type)) {
+  bool is_flat = jz_type_is_flat(local->type);
+  if (!is_early && !is_flat && !jz_type_is_counted(local->type)) {
     jz_compile_expr(compiler, value, local->reg);
     return;
   }
 
-  int reg = jz_alloc_register(compiler);
+  /* `a = T { ..a, x: 1 }` only has to change the registers of `x` */
+  if (is_flat && value->kind == JZ_EXPR_STRUCT && jz_is_deferred_update(value)
+      && value->structure.base->variable == local) {
+    jz_compile_flat_update(compiler, value, local->reg, true);
+    return;
+  }
+
+  int reg = jz_alloc_registers(compiler, local->type);
   local->moved_in = 0;
-  jz_compile_expr(compiler, value, reg);
+  jz_compile_as(compiler, value, local->type, reg);
   if (local->moved_in != compiler->region.id) {
     jz_emit_clear(compiler, stmt->line, local->type, local->reg);
   }
-  jz_emit_abc(compiler, stmt->line, JZ_OP_MOVE, local->reg, reg, 0);
+  jz_emit_move(compiler, stmt->line, local->type, local->reg, reg);
 }
 
 static void
@@ -1496,17 +2019,18 @@ jz_compile_assign_global(jz_compiler* compiler, const jz_stmt* stmt)
 {
   int local_count = compiler->local_count;
   if (stmt->local) {
-    int old = jz_alloc_register(compiler);
-    jz_emit_abx(compiler, stmt->line, JZ_OP_TAKE_GLOBAL, old,
-                stmt->global->index);
+    int old = jz_alloc_registers(compiler, stmt->local->type);
+    jz_emit_global(compiler, stmt->line, JZ_OP_TAKE_GLOBAL, stmt->local->type,
+                   old, stmt->global->index);
     jz_add_local(compiler, stmt->local, old);
   }
 
-  int value = jz_alloc_register(compiler);
-  jz_compile_expr(compiler, stmt->value, value);
+  const jz_type* type = stmt->global->type;
+  int value = jz_alloc_registers(compiler, type);
+  jz_compile_as(compiler, stmt->value, type, value);
   jz_clear_locals(compiler, stmt->line, local_count);
-  jz_emit_abx(compiler, stmt->line, JZ_OP_ASSIGN_GLOBAL, value,
-              stmt->global->index);
+  jz_emit_global(compiler, stmt->line, JZ_OP_ASSIGN_GLOBAL, type, value,
+                 stmt->global->index);
   compiler->local_count = local_count;
 }
 
@@ -1517,22 +2041,23 @@ jz_compile_statement(jz_compiler* compiler, const jz_stmt* stmt)
 
   switch (stmt->kind) {
     case JZ_STMT_EXPRESSION: {
-      int value = jz_alloc_register(compiler);
-      jz_compile_expr(compiler, stmt->value, value);
-      jz_emit_clear(compiler, stmt->line, stmt->value->type, value);
+      jz_operand value = jz_compile_operand(compiler, stmt->value);
+      jz_finish_operand(compiler, stmt->line, value);
       break;
     }
     case JZ_STMT_LET_LOCAL: {
-      int reg = jz_alloc_register(compiler);
-      jz_compile_expr(compiler, stmt->value, reg);
+      const jz_type* type = stmt->local->type;
+      int reg = jz_alloc_registers(compiler, type);
+      jz_compile_as(compiler, stmt->value, type, reg);
       jz_add_local(compiler, stmt->local, reg);
       return;
     }
     case JZ_STMT_LET_GLOBAL: {
-      int value = jz_alloc_register(compiler);
-      jz_compile_expr(compiler, stmt->value, value);
-      jz_emit_abx(compiler, stmt->line, JZ_OP_SET_GLOBAL, value,
-                  stmt->global->index);
+      const jz_type* type = stmt->global->type;
+      int value = jz_alloc_registers(compiler, type);
+      jz_compile_as(compiler, stmt->value, type, value);
+      jz_emit_global(compiler, stmt->line, JZ_OP_SET_GLOBAL, type, value,
+                     stmt->global->index);
       break;
     }
     case JZ_STMT_ASSIGN_LOCAL:
@@ -1542,26 +2067,13 @@ jz_compile_statement(jz_compiler* compiler, const jz_stmt* stmt)
       jz_compile_assign_global(compiler, stmt);
       break;
     case JZ_STMT_RETURN:
-      if (stmt->value && jz_compile_tail_call(compiler, stmt)) {
-        break;
-      }
-      if (stmt->value) {
-        jz_operand value = jz_compile_operand(compiler, stmt->value);
-        jz_clear_frame(compiler, stmt->line, value.local);
-        jz_emit_abc(compiler, stmt->line, JZ_OP_RETURN, value.reg, 0, 0);
-        if (value.local) {
-          --value.local->borrow_count;
-        }
-      } else {
-        jz_clear_frame(compiler, stmt->line, NULL);
-        jz_emit_abc(compiler, stmt->line, JZ_OP_RETURN_VOID, 0, 0, 0);
-      }
+      jz_compile_return(compiler, stmt);
       break;
     case JZ_STMT_IF:
       jz_compile_if(compiler, stmt);
       break;
     case JZ_STMT_MATCH:
-      jz_compile_match(compiler, stmt->match, top);
+      jz_compile_match(compiler, stmt->match, NULL, top);
       break;
     case JZ_STMT_WHILE:
       jz_compile_while(compiler, stmt);
@@ -1613,12 +2125,12 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   function->file = source->file;
   function->type = source->type;
   function->external = source->external;
-  function->param_count = source->type->function.params.count;
-  function->capture_count = source->capture_count;
+  const jz_type_list params = source->type->function.params;
+  function->param_count = params.count;
 
   compiler->source = source;
   if (function->param_count > JZ_MAX_REGISTERS) {
-    jz_compile_fail(compiler, "It has more than 256 parameters");
+    jz_compile_fail(compiler, "It has more than 65536 parameters");
   }
 
   if (source->external) {
@@ -1639,13 +2151,18 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   compiler->region = (jz_region){.id = 1};
   compiler->region_count = 1;
 
-  for (size_t i = 0; i < function->param_count; ++i) {
-    jz_variable* param = &source->params[i];
-    jz_add_local(compiler, param, jz_alloc_register(compiler));
+  for (size_t i = 0; i < params.count; ++i) {
+    jz_add_local(compiler, &source->params[i],
+                 jz_alloc_registers(compiler, params.items[i]));
+    function->has_flat_params |= jz_type_is_flat(params.items[i]);
   }
+  function->param_registers = (size_t)compiler->top;
   for (size_t i = 0; i < source->capture_count; ++i) {
-    jz_add_local(compiler, source->captures[i], jz_alloc_register(compiler));
+    jz_variable* capture = source->captures[i];
+    jz_add_local(compiler, capture,
+                 jz_alloc_registers(compiler, capture->type));
   }
+  function->capture_count = (size_t)compiler->top - function->param_registers;
 
   jz_compile_statements(compiler, source->body);
   jz_clear_frame(compiler, source->line, NULL);
@@ -1709,6 +2226,7 @@ jz_compile(const jz_hir_program* source, jz_program* program)
   }
 
   jz_free(compiler.constants);
+  jz_free(compiler.locals);
   jz_free(compiler.code);
   jz_free(compiler.lines);
   return ok;

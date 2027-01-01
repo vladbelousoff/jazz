@@ -394,6 +394,19 @@ jz_struct_make(const jz_struct_info* info, jz_value* fields, jz_value* out);
 bool
 jz_struct_make_unique(jz_value* value);
 
+/*
+ * Makes an object of an inline struct that is spread over `values`, which can
+ * include `out`. Inline structs inside of it become objects too.
+ */
+bool
+jz_struct_box(const jz_struct_info* info,
+              const jz_value* values,
+              jz_value* out);
+
+/* The opposite, but the object stays as it is */
+void
+jz_struct_unbox(jz_value value, jz_value* values);
+
 bool
 jz_external_new(const jz_struct_info* info,
                 void* pointer,

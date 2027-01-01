@@ -165,7 +165,7 @@ jz_object_destroy(jz_object* object)
       case JZ_TAG_STRUCT: {
         const jz_instance* instance = (jz_instance*)object;
         jz_structs_remove(&jz_structs, instance->index);
-        if (instance->info->external) {
+        if (instance->info->kind == JZ_STRUCT_EXTERNAL) {
           const jz_external_object* external = (jz_external_object*)object;
           if (external->release) {
             external->release(external->owner ? external->owner
@@ -813,6 +813,57 @@ jz_struct_make_unique(jz_value* value)
   return true;
 }
 
+/* Moves `values` to the end of what it reads */
+static bool
+jz_struct_box_from(const jz_struct_info* info,
+                   const jz_value** values,
+                   jz_value* out)
+{
+  jz_value value;
+  if (!jz_struct_new(info, &value)) {
+    return false;
+  }
+
+  jz_struct_object* object = jz_value_struct(value);
+  for (size_t i = 0; i < info->fields.count; ++i) {
+    const jz_type* type = info->fields.items[i].type;
+    if (!jz_type_is_flat(type)) {
+      object->fields[i] = *(*values)++;
+    } else if (!jz_struct_box_from(type->struct_info, values,
+                                   &object->fields[i])) {
+      jz_value_clear(&value);
+      return false;
+    }
+  }
+
+  *out = value;
+  return true;
+}
+
+bool
+jz_struct_box(const jz_struct_info* info,
+              const jz_value* values,
+              jz_value* out)
+{
+  return jz_struct_box_from(info, &values, out);
+}
+
+void
+jz_struct_unbox(jz_value value, jz_value* values)
+{
+  const jz_struct_object* object = jz_value_struct(value);
+  const jz_field_list fields = object->base.info->fields;
+  for (size_t i = 0; i < fields.count; ++i) {
+    const jz_type* type = fields.items[i].type;
+    if (jz_type_is_flat(type)) {
+      jz_struct_unbox(object->fields[i], values);
+    } else {
+      *values = object->fields[i];
+    }
+    values += jz_type_width(type);
+  }
+}
+
 bool
 jz_external_new(const jz_struct_info* info,
                 void* pointer,
@@ -864,7 +915,9 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
     return true;
   }
 
-  if (jz_value_is_object(a) && jz_value_same(a, b)) {
+  /* NaN differs from itself, which inline structs in registers always notice */
+  bool is_plain = a.tag == JZ_TAG_STRUCT && jz_value_instance(a)->info->is_plain;
+  if (jz_value_is_object(a) && !is_plain && jz_value_same(a, b)) {
     *equal = true;
     return true;
   }
@@ -930,7 +983,7 @@ jz_value_equal_at(jz_value a, jz_value b, bool* equal, int depth)
       if (info != jz_value_instance(b)->info) {
         return true;
       }
-      if (info->external) {
+      if (info->kind == JZ_STRUCT_EXTERNAL) {
         *equal =
           jz_value_external(a)->pointer == jz_value_external(b)->pointer;
         return true;
@@ -1092,7 +1145,7 @@ jz_value_to_string(jz_value value, jz_value* out)
       return true;
     case JZ_TAG_STRUCT: {
       const jz_struct_info* info = jz_value_instance(value)->info;
-      if (info->external) {
+      if (info->kind == JZ_STRUCT_EXTERNAL) {
         return jz_string_format(out, "<%s>", info->name.text);
       }
       return jz_value_json_string(value, JZ_JSON_COMPACT, out);

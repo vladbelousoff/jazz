@@ -494,6 +494,33 @@ TEST_CASE_FIXTURE(machine, "structs are converted")
   )"));
 }
 
+TEST_CASE_FIXTURE(machine, "small structs are converted like other structs")
+{
+  vm.bind("Vec2.scaled", [](vec2 self, float factor) {
+    return vec2{self.x * factor, self.y * factor};
+  });
+  vm.bind("Player.moved", [](player self, const vec2& by) {
+    self.position.x += by.x;
+    self.position.y += by.y;
+    return self;
+  });
+
+  CHECK(exec(R"(
+    struct Vec2 { x: float, y: float }
+    struct Player { name: string, position: Vec2, scores: [int], target: ?string }
+    struct Vec2 impl { external scaled(factor: float) -> Vec2; }
+    struct Player impl { external moved(by: Vec2) -> Player; }
+    twice(by: Vec2) -> Vec2 { return by.scaled(2.0); }
+    let by = Vec2 { x: 1.0, y: 2.0 };
+    expect(twice(by) == Vec2 { x: 2.0, y: 4.0 });
+    expect(by.scaled(3.0).y == 6.0);
+    let ada = Player { name: "Ada", position: by, scores: [7], target: null };
+    expect(ada.moved(by).position == twice(by));
+    expect(ada.moved(by).moved(by).name == "Ada");
+    expect(ada.position == by);
+  )"));
+}
+
 TEST_CASE_FIXTURE(machine, "structs can be behind a shared_ptr")
 {
   auto origin = std::make_shared<vec2>(vec2{1, 2});

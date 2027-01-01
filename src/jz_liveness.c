@@ -193,6 +193,7 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
     case JZ_EXPR_NOT:
     case JZ_EXPR_NEGATE:
     case JZ_EXPR_CONVERT:
+    case JZ_EXPR_WIDEN:
       jz_live_expr(liveness, expr->operand);
       break;
     case JZ_EXPR_BINARY:
