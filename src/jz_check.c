@@ -266,10 +266,9 @@ typedef struct
   jz_generic* generics;
   jz_generic** last_generic;
   jz_symbol* builtins;
-  const jz_hir_function* to_string;
-  const jz_hir_function* format;
-  const jz_hir_function* array_length;
-  const jz_hir_function* string_length;
+  jz_symbol* any_methods;
+  jz_symbol* array_methods;
+  jz_symbol* string_methods;
   jz_pending_body* bodies;
   jz_pending_body** last_body;
   jz_struct_decl** last_struct;
@@ -623,9 +622,8 @@ jz_check_ambiguous(jz_checker* checker,
 }
 
 static const jz_symbol*
-jz_find_builtin(const jz_checker* checker, const jz_token* name)
+jz_find_builtin(const jz_symbol* symbol, const jz_token* name)
 {
-  const jz_symbol* symbol = checker->builtins;
   while (symbol && symbol->name != name->ident.id) {
     symbol = symbol->next;
   }
@@ -636,7 +634,7 @@ jz_find_builtin(const jz_checker* checker, const jz_token* name)
 static void
 jz_check_not_builtin(jz_checker* checker, const jz_token* name)
 {
-  if (jz_find_builtin(checker, name) || jz_ident_is(name, "cast")) {
+  if (jz_find_builtin(checker->builtins, name) || jz_ident_is(name, "cast")) {
     jz_check_error(checker, name, "`%.*s` is a builtin, use another name",
                    jz_ident_args(name));
   }
@@ -668,7 +666,7 @@ jz_find_symbol(jz_checker* checker, jz_space space, jz_path path)
 
   return found || space != JZ_SPACE_VALUES
          ? found
-         : jz_find_builtin(checker, path.name);
+         : jz_find_builtin(checker->builtins, path.name);
 }
 
 static jz_symbol*
@@ -1842,6 +1840,31 @@ jz_check_maybe_null(jz_checker* checker,
   }
 }
 
+/* The methods that Jazz itself has. The fields of a struct come first */
+static const jz_hir_function*
+jz_find_builtin_method(const jz_checker* checker,
+                       const jz_type* type,
+                       const jz_token* name)
+{
+  size_t field;
+  if (type->kind == JZ_TYPE_ERROR || type->kind == JZ_TYPE_VOID
+      || type->kind == JZ_TYPE_OPTIONAL
+      || (type->kind == JZ_TYPE_STRUCT
+          && jz_find_field(type->struct_info, name, &field))) {
+    return NULL;
+  }
+
+  const jz_symbol* found = NULL;
+  if (type->kind == JZ_TYPE_ARRAY || type->kind == JZ_TYPE_EMPTY_ARRAY) {
+    found = jz_find_builtin(checker->array_methods, name);
+  } else if (type->kind == JZ_TYPE_STRING) {
+    found = jz_find_builtin(checker->string_methods, name);
+  }
+
+  found = found ? found : jz_find_builtin(checker->any_methods, name);
+  return found ? found->function : NULL;
+}
+
 static jz_expr*
 jz_check_field_of(jz_checker* checker, jz_expr* object, const jz_token* name)
 {
@@ -1865,7 +1888,8 @@ jz_check_field_of(jz_checker* checker, jz_expr* object, const jz_token* name)
 
   if (type->kind == JZ_TYPE_OPTIONAL) {
     jz_check_maybe_null(checker, object, name);
-  } else if (is_struct && jz_find_method(jz_struct_of(checker, type), name)) {
+  } else if ((is_struct && jz_find_method(jz_struct_of(checker, type), name))
+             || jz_find_builtin_method(checker, type, name)) {
     jz_check_error(checker, name, "The method `%.*s` can only be called",
                    jz_ident_args(name));
   } else {
@@ -2478,23 +2502,6 @@ jz_find_bound_method(const jz_checker* checker,
   return NULL;
 }
 
-/* The methods that every value has. The members of a struct come first */
-static const jz_hir_function*
-jz_find_any_method(const jz_checker* checker,
-                   const jz_type* type,
-                   const jz_token* name)
-{
-  size_t field;
-  if (type->kind == JZ_TYPE_ERROR || type->kind == JZ_TYPE_VOID
-      || type->kind == JZ_TYPE_OPTIONAL
-      || (type->kind == JZ_TYPE_STRUCT
-          && jz_find_field(type->struct_info, name, &field))) {
-    return NULL;
-  }
-
-  return jz_ident_is(name, "toString") ? checker->to_string : NULL;
-}
-
 static jz_expr*
 jz_expr_new_call(jz_checker* checker,
                  const jz_token* token,
@@ -2568,6 +2575,7 @@ static jz_expr*
 jz_check_format(jz_checker* checker,
                 const jz_ast_node* node,
                 const jz_token* token,
+                const jz_hir_function* function,
                 jz_expr* text)
 {
   if (node->call.type_args) {
@@ -2600,7 +2608,7 @@ jz_check_format(jz_checker* checker,
     jz_check_has_value(checker, jz_node_token(arg), items[i++].value);
   }
 
-  const jz_type* type = checker->format->type;
+  const jz_type* type = function->type;
   jz_expr* values =
     jz_expr_new(checker, JZ_EXPR_ARRAY, token, type->function.params.items[1]);
   values->collection.items = items;
@@ -2610,7 +2618,7 @@ jz_check_format(jz_checker* checker,
   args[0] = (jz_call_arg){.value = text, .slot = 0};
   args[1] = (jz_call_arg){.value = values, .slot = 1};
   jz_expr* expr =
-    jz_expr_new_call(checker, token, checker->format, type->function.result);
+    jz_expr_new_call(checker, token, function, type->function.result);
   expr->call.args = args;
   expr->call.arg_count = 2;
   return expr;
@@ -2645,10 +2653,6 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
 
     /* A copy keeps the methods of `T`, even if the real type has others */
     jz_expr* object = jz_check_expr(checker, callee_node->member.object);
-    if (object->type->kind == JZ_TYPE_STRING
-        && jz_ident_is(token, "format")) {
-      return jz_check_format(checker, node, token, object);
-    }
     const jz_generic_call* known = jz_find_generic_call(checker, token);
     if (known) {
       function = known->generic->pattern;
@@ -2665,17 +2669,18 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
       }
     }
     if (!function) {
-      function = jz_find_any_method(checker, object->type, token);
+      function = jz_find_builtin_method(checker, object->type, token);
       self = function ? object : NULL;
+      if (function && strcmp(function->host_name, ".format") == 0) {
+        return jz_check_format(checker, node, token, function, object);
+      }
     }
     if (!function) {
       size_t field;
-      if (object->type->kind == JZ_TYPE_STRUCT
-          && !jz_find_field(object->type->struct_info, token, &field)) {
-        jz_check_error(checker, token, "%s has no method `%.*s`",
-                       object->type->struct_info->name.text,
-                       jz_ident_args(token));
-        callee = jz_expr_error(checker, token);
+      if (jz_expr_failed(object) || object->type->kind == JZ_TYPE_OPTIONAL
+          || (object->type->kind == JZ_TYPE_STRUCT
+              && jz_find_field(object->type->struct_info, token, &field))) {
+        callee = jz_check_field_of(checker, object, token);
       } else if (object->type->kind == JZ_TYPE_PARAM) {
         jz_check_error(checker, token,
                        "%s has no method `%.*s`, it needs a trait like in "
@@ -2684,7 +2689,11 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
                        object->type->param.text);
         callee = jz_expr_error(checker, token);
       } else {
-        callee = jz_check_field_of(checker, object, token);
+        char text[JZ_TYPE_TEXT_MAX];
+        jz_check_error(checker, token, "%s has no method `%.*s`",
+                       jz_type_format(object->type, text, sizeof(text)),
+                       jz_ident_args(token));
+        callee = jz_expr_error(checker, token);
       }
     }
   }
@@ -2718,13 +2727,6 @@ jz_check_call(jz_checker* checker, const jz_ast_node* node)
 
   bool ok = jz_check_args(checker, node, token, function, count, args,
                           self ? 1 : 0);
-  if (ok && function && function == checker->array_length
-      && !node->call.type_args
-      && args[0].value->type->kind == JZ_TYPE_STRING) {
-    function = checker->string_length;
-    type = function->type;
-    generic = NULL;
-  }
   if (generic) {
     function = ok ? jz_check_generic_call(checker, node, token, generic, args)
                   : NULL;
@@ -4346,6 +4348,7 @@ jz_check_add_function(jz_checker* checker,
   function->name = name;
   function->file = token->file;
   function->line = (uint32_t)token->line;
+  function->column = (uint32_t)token->column;
   function->index = checker->function_count++;
   function->next = checker->functions;
   checker->functions = function;
@@ -4772,6 +4775,7 @@ jz_check_declare_function(jz_checker* checker,
   function->type = type;
   function->params = params;
   function->external = external;
+  function->can_find = !external;
   function->host_name = name;
   if (generic) {
     generic->self = self;
@@ -4981,6 +4985,26 @@ jz_check_callback_type(jz_checker* checker,
     checker, jz_type_function(checker->types_table, params, result));
 }
 
+static jz_symbol*
+jz_check_new_builtins(jz_checker* checker,
+                      const jz_token* token,
+                      const jz_builtin* builtins,
+                      size_t count,
+                      const jz_type** type_params)
+{
+  jz_symbol* symbols = jz_check_new(checker, jz_symbol, count);
+  for (size_t i = 0; i < count; ++i) {
+    jz_hir_function* function =
+      jz_check_declare_builtin(checker, token, &builtins[i], type_params);
+    symbols[i].kind = JZ_SYMBOL_FUNCTION;
+    symbols[i].function = function;
+    symbols[i].name = jz_check_new_name(checker, token, function->name).id;
+    symbols[i].next = i + 1 < count ? &symbols[i + 1] : NULL;
+  }
+
+  return symbols;
+}
+
 static void
 jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
 {
@@ -5000,69 +5024,52 @@ jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
   const jz_type* test =
     jz_check_callback_type(checker, t, NULL, &jz_type_bool);
 
-  const jz_builtin builtins[] = {
+  const jz_builtin functions[] = {
     {"print", 1, {{"value", t}}, &jz_type_void},
     {"input", 0, {{NULL, NULL}}, line},
     {"prompt", 0, {{"text", &jz_type_string}}, line},
-    {".length", 1, {{"items", items}}, &jz_type_int},
-    {".contains", 1, {{"items", items}, {"wanted", t}}, &jz_type_bool},
-    {".reverse", 1, {{"items", items}}, items},
     {".range", 0, {{"start", &jz_type_int}, {"end", &jz_type_int}}, ints},
-    {".find", 1, {{"items", items}, {"matches", test}}, found},
-    {".any", 1, {{"items", items}, {"matches", test}}, &jz_type_bool},
-    {".all", 1, {{"items", items}, {"matches", test}}, &jz_type_bool},
-    {".filter", 1, {{"items", items}, {"keep", test}}, items},
+  };
+  checker->builtins = jz_check_new_builtins(checker, token, functions,
+                                            jz_countof(functions), params);
+
+  const jz_builtin any[] = {
+    {".toString", 1, {{"self", t}}, &jz_type_string},
+  };
+  checker->any_methods =
+    jz_check_new_builtins(checker, token, any, jz_countof(any), params);
+
+  const jz_builtin string[] = {
+    {".length", 0, {{"self", &jz_type_string}}, &jz_type_int},
+    {".format",
+     0,
+     {{"self", &jz_type_string}, {"values", items}},
+     &jz_type_string},
+  };
+  checker->string_methods =
+    jz_check_new_builtins(checker, token, string, jz_countof(string), params);
+
+  const jz_builtin array[] = {
+    {".length", 1, {{"self", items}}, &jz_type_int},
+    {".contains", 1, {{"self", items}, {"wanted", t}}, &jz_type_bool},
+    {".reverse", 1, {{"self", items}}, items},
+    {".find", 1, {{"self", items}, {"matches", test}}, found},
+    {".any", 1, {{"self", items}, {"matches", test}}, &jz_type_bool},
+    {".all", 1, {{"self", items}, {"matches", test}}, &jz_type_bool},
+    {".filter", 1, {{"self", items}, {"keep", test}}, items},
     {".map",
      2,
-     {{"items", items}, {"f", jz_check_callback_type(checker, t, NULL, u)}},
+     {{"self", items}, {"f", jz_check_callback_type(checker, t, NULL, u)}},
      mapped},
     {".reduce",
      2,
-     {{"items", items},
+     {{"self", items},
       {"start", u},
       {"f", jz_check_callback_type(checker, u, t, u)}},
      u},
   };
-
-  size_t count = jz_countof(builtins);
-  jz_symbol* symbols = jz_check_new(checker, jz_symbol, count);
-  for (size_t i = 0; i < count; ++i) {
-    symbols[i].kind = JZ_SYMBOL_FUNCTION;
-    symbols[i].function =
-      jz_check_declare_builtin(checker, token, &builtins[i], params);
-    symbols[i].name =
-      jz_check_new_name(checker, token, symbols[i].function->name).id;
-    symbols[i].next = i + 1 < count ? &symbols[i + 1] : NULL;
-    if (symbols[i].name == jz_id_of("length")) {
-      checker->array_length = symbols[i].function;
-    }
-  }
-  checker->builtins = symbols;
-
-  /* `length` takes strings too, which no type parameter can express */
-  const jz_builtin string_length = {
-    .host_name = ".length",
-    .params = {{"items", &jz_type_string}},
-    .result = &jz_type_int,
-  };
-  checker->string_length =
-    jz_check_declare_builtin(checker, token, &string_length, params);
-
-  const jz_builtin to_string = {
-    .host_name = ".toString",
-    .type_count = 1,
-    .params = {{"self", t}},
-    .result = &jz_type_string,
-  };
-  checker->to_string =
-    jz_check_declare_builtin(checker, token, &to_string, params);
-
-  const jz_builtin format = {
-    .host_name = ".format",
-    .params = {{"self", &jz_type_string}, {"values", items}},
-    .result = &jz_type_string,
-  };
-  checker->format = jz_check_declare_builtin(checker, token, &format, params);
+  checker->array_methods =
+    jz_check_new_builtins(checker, token, array, jz_countof(array), params);
 }
 
 static void

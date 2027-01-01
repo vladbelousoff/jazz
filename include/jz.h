@@ -23,6 +23,13 @@ extern "C" {
  */
 typedef uint64_t jz_id;
 
+/* The text is valid as long as the script */
+typedef struct
+{
+  const char* text;
+  jz_id id;
+} jz_name;
+
 static inline JZ_CONSTEXPR jz_id
 jz_id_of_text(const char* text, size_t length)
 {
@@ -43,23 +50,6 @@ jz_id_of(const char* name)
   }
   return jz_id_of_text(name, length);
 }
-
-/* Call it once, before any other function. Returns false on failure */
-bool
-jz_init(void);
-
-/*
- * Call it last, when all machines are freed and all values are released.
- * Debug builds report leaked memory here.
- */
-void
-jz_shutdown(void);
-
-bool
-jz_exec(const char* input);
-
-bool
-jz_dump_ast(const char* input);
 
 /*
  * Takes 64 bits. A struct is an index into the instances of the thread, and
@@ -82,13 +72,16 @@ typedef struct
 /* Every thread needs its own machine, and can't share values with others */
 typedef struct jz_vm jz_vm;
 
+/* A file with its imports, and with types and functions of its own */
+typedef struct jz_script jz_script;
+
 /*
  * Implements an `external` function. The arguments are borrowed, and for a
  * method the first one is `self`. Their types come from the declaration in
  * the script, so check what the jz_get functions return. The result starts
- * as null and must match the declared type. Return false to stop the program.
+ * as null and must match the declared type. Return false to stop the script.
  */
-typedef bool (*jz_external_fn)(jz_vm* vm,
+typedef bool (*jz_external_fn)(jz_script* script,
                                const jz_value* args,
                                size_t arg_count,
                                jz_value* result,
@@ -97,33 +90,43 @@ typedef bool (*jz_external_fn)(jz_vm* vm,
 jz_vm*
 jz_vm_new(void);
 
+/* The scripts can't run anymore, but their values can still be read */
 void
 jz_vm_free(jz_vm* vm);
 
 /*
  * Methods are named after their struct, for example "Texture.width". In a file
- * with `package game;`, all names start with it, like "game.Texture".
+ * with `package game;`, all names start with it, like "game.Texture". A name
+ * can be registered again, but scripts that are loaded keep the old function.
+ *
+ * `release` can be NULL. It gets `user` when nothing needs the function
+ * anymore, at the latest when the machine is freed, but not when this fails.
  */
 bool
-jz_vm_register(jz_vm* vm, const char* name, jz_external_fn fn, void* user);
-
-bool
-jz_vm_exec(jz_vm* vm, const char* input);
-
-bool
-jz_vm_dump_bytecode(jz_vm* vm, const char* input);
+jz_vm_register(jz_vm* vm,
+               const char* name,
+               jz_external_fn fn,
+               void* user,
+               void (*release)(void* user));
 
 typedef struct jz_source jz_source;
 
 /*
- * Gives the text of an imported file to the source, or returns false when there
- * is none. The path of `import game.math;` is "game/math.jz".
+ * Gives the text of a file to the source, or returns false when there is none.
+ * The path of `import game.math;` is "game/math.jz".
  */
 typedef bool (*jz_loader_fn)(jz_source* source, const char* path, void* user);
 
-/* Without a loader, or with NULL, imports come from the working directory */
+/*
+ * Without a loader, or with NULL, files come from the working directory.
+ * `release` can be NULL. It gets `user` when the loader is replaced or the
+ * machine is freed.
+ */
 void
-jz_vm_set_loader(jz_vm* vm, jz_loader_fn loader, void* user);
+jz_vm_set_loader(jz_vm* vm,
+                 jz_loader_fn loader,
+                 void* user,
+                 void (*release)(void* user));
 
 /* Copies the text */
 bool
@@ -132,20 +135,61 @@ jz_source_set(jz_source* source, const char* text, size_t length);
 bool
 jz_source_read(jz_source* source, const char* path);
 
+/*
+ * Gets the file from the loader, and checks and compiles it. Returns NULL
+ * after printing what is wrong, also when the host lacks a function. The
+ * caller owns the script, and has to release its values before it.
+ */
+jz_script*
+jz_script_load(jz_vm* vm, const char* path);
+
+/* The same with a text. The file is only for messages, and can be NULL */
+jz_script*
+jz_script_load_text(jz_vm* vm,
+                    const char* file,
+                    const char* text,
+                    size_t length);
+
+jz_script*
+jz_script_retain(jz_script* script);
+
 void
-jz_vm_error(jz_vm* vm, const char* fmt, ...);
+jz_script_release(jz_script* script);
+
+/* Runs what is outside of functions. Calls don't need it */
+bool
+jz_script_run(jz_script* script);
 
 /*
- * What a type parameter of the running `external` function stands for. The id
- * is the one of the name, which is spelled like in a script, for example
- * "[int]". Returns zero or NULL when there is none. Generic functions are
- * registered once for all types.
+ * Finds a function by its full name, like "game.update" or "Player.heal".
+ * Generic and external functions can't be found. The caller owns the result.
  */
-jz_id
-jz_type_arg(const jz_vm* vm, size_t index);
+bool
+jz_script_find(const jz_script* script, const char* name, jz_value* out);
 
-const char*
-jz_type_arg_name(const jz_vm* vm, size_t index);
+/*
+ * Calls a function of a script, also while one runs, but not while an object
+ * is released. Takes over the arguments, even when it fails, so that values
+ * which nobody else has can change without a copy. The caller owns the result,
+ * and `out` can be NULL.
+ */
+bool
+jz_call(jz_value function, jz_value* args, size_t arg_count, jz_value* out);
+
+/*
+ * Explains why the running `external` function returns false. Outside of one,
+ * it prints the message.
+ */
+void
+jz_script_error(jz_script* script, const char* fmt, ...);
+
+/*
+ * What a type parameter of the running `external` function stands for, spelled
+ * like in a script, for example "[int]". Returns false when there is none.
+ * Generic functions are registered once for all types.
+ */
+bool
+jz_script_type_arg(const jz_script* script, size_t index, jz_name* out);
 
 /* These need no memory, so they can't fail and don't have to be released */
 jz_value
@@ -162,8 +206,8 @@ jz_float(float value);
 
 /*
  * These need memory, and the caller owns the new value. Each function returns
- * false when it runs out of memory, or when the running program has no such
- * struct, enum or member.
+ * false when it runs out of memory, or when the script has no such struct, enum
+ * or member.
  */
 
 /* The text should be UTF-8, and the length is in bytes */
@@ -178,14 +222,14 @@ jz_new_dict(jz_value* out);
 
 /* The host must set every field, defaults do not apply */
 bool
-jz_new_struct(jz_vm* vm, jz_id name, jz_value* out);
+jz_new_struct(jz_script* script, jz_id name, jz_value* out);
 
 /* The host must set every value that the member has */
 bool
-jz_new_enum(jz_vm* vm, jz_id name, jz_id member, jz_value* out);
+jz_new_enum(jz_script* script, jz_id name, jz_id member, jz_value* out);
 
 bool
-jz_new_handle(jz_vm* vm,
+jz_new_handle(jz_script* script,
               jz_id name,
               void* pointer,
               void (*release)(void* pointer),
@@ -197,7 +241,7 @@ jz_new_handle(jz_vm* vm,
  * pointer. It can't be NULL.
  */
 bool
-jz_new_shared_handle(jz_vm* vm,
+jz_new_shared_handle(jz_script* script,
                      jz_id name,
                      void* pointer,
                      void* owner,
@@ -218,6 +262,25 @@ jz_dict_put(jz_value* dict, jz_value key, jz_value value);
 /* For the fields of a struct, and the values of a member of an enum */
 bool
 jz_set_field(jz_value* target, jz_id field, jz_value value);
+
+typedef enum
+{
+  JZ_KIND_NONE, /* A struct that was released already */
+  JZ_KIND_NULL,
+  JZ_KIND_BOOL,
+  JZ_KIND_INT,
+  JZ_KIND_FLOAT,
+  JZ_KIND_STRING,
+  JZ_KIND_ARRAY,
+  JZ_KIND_DICT,
+  JZ_KIND_STRUCT,
+  JZ_KIND_ENUM,
+  JZ_KIND_HANDLE,
+  JZ_KIND_FUNCTION,
+} jz_kind;
+
+jz_kind
+jz_get_kind(jz_value value);
 
 bool
 jz_is_null(jz_value value);
@@ -245,7 +308,7 @@ jz_get_handle_owner(jz_value value, jz_id name, void** out);
 bool
 jz_get_enum(jz_value value, jz_id name, jz_id* member);
 
-/* For a value of any enum. The text is valid until the script ends */
+/* For a value of any enum. The text is valid as long as the script */
 bool
 jz_get_member_name(jz_value value, const char** out);
 
@@ -271,6 +334,10 @@ jz_retain(jz_value value);
 
 void
 jz_release(jz_value value);
+
+/* Debug builds print memory that was never released, so call it at the end */
+void
+jz_print_leaks(void);
 
 #ifdef __cplusplus
 }

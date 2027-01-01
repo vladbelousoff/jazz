@@ -20,7 +20,7 @@ is the **[playground](https://vladbelousoff.github.io/jazz/)**, where you can ch
 | | **Working with data** | |
 | 8 | [collections.jz](collections.jz) | Arrays and dictionaries |
 | 9 | [structs.jz](structs.jz) | Fields, methods, and copies with a few changes |
-| 10 | [builtins.jz](builtins.jz) | `map`, `filter`, `range` and friends, instead of loops |
+| 10 | [builtins.jz](builtins.jz) | `map`, `filter` and other methods of arrays, instead of loops |
 | 11 | [enums.jz](enums.jz) | `match`, and members that carry values |
 | 12 | [optionals.jz](optionals.jz) | `?T`, `null`, `??`, and what a null check does to a type |
 | 13 | [errors.jz](errors.jz) | Failing without exceptions |
@@ -72,7 +72,7 @@ Good to know:
 - **Variables stay in their file.** You can't export them, and functions can't see the global
   ones. Only closures can, and they get a copy. Pass an argument instead, or export a function
   like `maxHp() -> int { return 100; }`.
-- **Builtins are taken.** `map` needs no import, but you can't reuse its name.
+- **Builtins are taken.** `print` needs no import, but you can't reuse its name.
 - **Names are ASCII letters, digits and `_`**, including the files and directories you import.
 
 Ready to use Jazz in your own program? Continue with the

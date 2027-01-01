@@ -71,7 +71,7 @@ if true {
 
 // The value can be the only one that uses the old list
 let words = ["a" + "b"];
-words = map([1, 2], (n: int) => words[0] + n.toString());
+words = [1, 2].map((n: int) => words[0] + n.toString());
 print(words); // => ["ab1","ab2"]
 let last = () => words[1];
 words = [last(), ..words];

@@ -14,19 +14,18 @@
 #include <string.h>
 
 /*
- * The checker declares the builtin functions, so their arguments are right. The
- * ones that need an import don't trust them, because the host can load another
- * file.
+ * The checker declares the builtins, so their arguments are right. The ones that
+ * need an import don't trust them, because the host can load another file.
  */
 
 static bool
-jz_library_print(jz_vm* vm,
+jz_library_print(jz_script* script,
                  const jz_value* args,
                  size_t arg_count,
                  jz_value* result,
                  void* user)
 {
-  (void)vm;
+  (void)script;
   (void)result;
   (void)arg_count;
   (void)user;
@@ -35,7 +34,7 @@ jz_library_print(jz_vm* vm,
 
 /* What was printed so far has to be visible while the program waits */
 static bool
-jz_library_read_line(jz_vm* vm, jz_value* result)
+jz_library_read_line(jz_script* script, jz_value* result)
 {
   if (fflush(stdout) != 0) {
     return false;
@@ -46,11 +45,11 @@ jz_library_read_line(jz_vm* vm, jz_value* result)
   int error = jz_system_read_line(&line, &length);
   bool ok = false;
   if (error) {
-    jz_vm_error(vm, "Can't read the input: %s", strerror(error));
+    jz_script_error(script, "Can't read the input: %s", strerror(error));
   } else if (!line) {
     ok = true; /* The result stays null */
   } else if (!jz_utf8_is_text(line, length)) {
-    jz_vm_error(vm, "The input isn't UTF-8 text");
+    jz_script_error(script, "The input isn't UTF-8 text");
   } else {
     ok = jz_new_string(line, length, result);
   }
@@ -60,7 +59,7 @@ jz_library_read_line(jz_vm* vm, jz_value* result)
 }
 
 static bool
-jz_library_input(jz_vm* vm,
+jz_library_input(jz_script* script,
                  const jz_value* args,
                  size_t arg_count,
                  jz_value* result,
@@ -69,11 +68,11 @@ jz_library_input(jz_vm* vm,
   (void)args;
   (void)arg_count;
   (void)user;
-  return jz_library_read_line(vm, result);
+  return jz_library_read_line(script, result);
 }
 
 static bool
-jz_library_prompt(jz_vm* vm,
+jz_library_prompt(jz_script* script,
                   const jz_value* args,
                   size_t arg_count,
                   jz_value* result,
@@ -81,30 +80,30 @@ jz_library_prompt(jz_vm* vm,
 {
   (void)arg_count;
   (void)user;
-  return jz_value_print(stdout, args[0], "") && jz_library_read_line(vm, result);
+  return jz_value_print(stdout, args[0], "") && jz_library_read_line(script, result);
 }
 
 static bool
-jz_library_write(jz_vm* vm,
+jz_library_write(jz_script* script,
                  const jz_value* args,
                  size_t arg_count,
                  jz_value* result,
                  void* user)
 {
-  (void)vm;
+  (void)script;
   (void)result;
   (void)user;
   return arg_count == 1 && jz_value_print(stdout, args[0], "");
 }
 
 static bool
-jz_library_error(jz_vm* vm,
+jz_library_error(jz_script* script,
                  const jz_value* args,
                  size_t arg_count,
                  jz_value* result,
                  void* user)
 {
-  (void)vm;
+  (void)script;
   (void)result;
   (void)user;
   return arg_count == 1 && jz_value_print(stderr, args[0], "\n");
@@ -112,13 +111,13 @@ jz_library_error(jz_vm* vm,
 
 /* Only the host knows the arguments, so it replaces this if it has some */
 static bool
-jz_library_args(jz_vm* vm,
+jz_library_args(jz_script* script,
                 const jz_value* args,
                 size_t arg_count,
                 jz_value* result,
                 void* user)
 {
-  (void)vm;
+  (void)script;
   (void)args;
   (void)arg_count;
   (void)user;
@@ -126,20 +125,20 @@ jz_library_args(jz_vm* vm,
 }
 
 static bool
-jz_library_to_string(jz_vm* vm,
+jz_library_to_string(jz_script* script,
                      const jz_value* args,
                      size_t arg_count,
                      jz_value* result,
                      void* user)
 {
-  (void)vm;
+  (void)script;
   (void)arg_count;
   (void)user;
   return jz_value_to_string(args[0], result);
 }
 
 static bool
-jz_library_format(jz_vm* vm,
+jz_library_format(jz_script* script,
                   const jz_value* args,
                   size_t arg_count,
                   jz_value* result,
@@ -152,7 +151,7 @@ jz_library_format(jz_vm* vm,
   char error[128];
   if (!jz_format_check(text->data, text->length, values->count, error,
                        sizeof(error))) {
-    jz_vm_error(vm, "%s", error);
+    jz_script_error(script, "%s", error);
     return false;
   }
 
@@ -161,7 +160,7 @@ jz_library_format(jz_vm* vm,
 
 /* For arrays and strings */
 static bool
-jz_library_length(jz_vm* vm,
+jz_library_length(jz_script* script,
                   const jz_value* args,
                   size_t arg_count,
                   jz_value* result,
@@ -173,7 +172,7 @@ jz_library_length(jz_vm* vm,
                   ? jz_string_count(args[0])
                   : jz_value_array(args[0])->count;
   if (length > INT32_MAX) {
-    jz_vm_error(vm, "The string is too long to count its characters");
+    jz_script_error(script, "The string is too long to count its characters");
     return false;
   }
 
@@ -182,7 +181,7 @@ jz_library_length(jz_vm* vm,
 }
 
 static bool
-jz_library_contains(jz_vm* vm,
+jz_library_contains(jz_script* script,
                     const jz_value* args,
                     size_t arg_count,
                     jz_value* result,
@@ -194,7 +193,7 @@ jz_library_contains(jz_vm* vm,
   const jz_array_object* array = jz_value_array(args[0]);
   for (size_t i = 0; i < array->count && !found; ++i) {
     if (!jz_value_equal(array->items[i], args[1], &found)) {
-      jz_vm_error(vm, "The values are nested too deeply to compare");
+      jz_script_error(script, "The values are nested too deeply to compare");
       return false;
     }
   }
@@ -204,13 +203,13 @@ jz_library_contains(jz_vm* vm,
 }
 
 static bool
-jz_library_reverse(jz_vm* vm,
+jz_library_reverse(jz_script* script,
                    const jz_value* args,
                    size_t arg_count,
                    jz_value* result,
                    void* user)
 {
-  (void)vm;
+  (void)script;
   (void)arg_count;
   (void)user;
   const jz_array_object* array = jz_value_array(args[0]);
@@ -226,7 +225,7 @@ jz_library_reverse(jz_vm* vm,
 }
 
 static bool
-jz_library_range(jz_vm* vm,
+jz_library_range(jz_script* script,
                  const jz_value* args,
                  size_t arg_count,
                  jz_value* result,
@@ -238,7 +237,7 @@ jz_library_range(jz_vm* vm,
   int32_t end = args[1].i32;
   size_t count = end > start ? (size_t)((int64_t)end - start) : 0;
   if (!jz_array_new(count, result)) {
-    jz_vm_error(vm, "Out of memory");
+    jz_script_error(script, "Out of memory");
     return false;
   }
 
@@ -261,10 +260,10 @@ jz_library_test(jz_callback* callback, jz_value item, bool* out)
 
 /* Returns the index of the first item with this result, or the count */
 static bool
-jz_library_search(jz_vm* vm, const jz_value* args, bool wanted, size_t* out)
+jz_library_search(jz_script* script, const jz_value* args, bool wanted, size_t* out)
 {
   jz_callback callback;
-  if (!jz_callback_init(&callback, vm, args[1])) {
+  if (!jz_callback_init(&callback, script, args[1])) {
     return false;
   }
 
@@ -285,7 +284,7 @@ jz_library_search(jz_vm* vm, const jz_value* args, bool wanted, size_t* out)
 }
 
 static bool
-jz_library_find(jz_vm* vm,
+jz_library_find(jz_script* script,
                 const jz_value* args,
                 size_t arg_count,
                 jz_value* result,
@@ -294,7 +293,7 @@ jz_library_find(jz_vm* vm,
   (void)arg_count;
   (void)user;
   size_t index;
-  if (!jz_library_search(vm, args, true, &index)) {
+  if (!jz_library_search(script, args, true, &index)) {
     return false;
   }
 
@@ -306,7 +305,7 @@ jz_library_find(jz_vm* vm,
 }
 
 static bool
-jz_library_any(jz_vm* vm,
+jz_library_any(jz_script* script,
                const jz_value* args,
                size_t arg_count,
                jz_value* result,
@@ -315,7 +314,7 @@ jz_library_any(jz_vm* vm,
   (void)arg_count;
   (void)user;
   size_t index;
-  if (!jz_library_search(vm, args, true, &index)) {
+  if (!jz_library_search(script, args, true, &index)) {
     return false;
   }
 
@@ -324,7 +323,7 @@ jz_library_any(jz_vm* vm,
 }
 
 static bool
-jz_library_all(jz_vm* vm,
+jz_library_all(jz_script* script,
                const jz_value* args,
                size_t arg_count,
                jz_value* result,
@@ -333,7 +332,7 @@ jz_library_all(jz_vm* vm,
   (void)arg_count;
   (void)user;
   size_t index;
-  if (!jz_library_search(vm, args, false, &index)) {
+  if (!jz_library_search(script, args, false, &index)) {
     return false;
   }
 
@@ -342,7 +341,7 @@ jz_library_all(jz_vm* vm,
 }
 
 static bool
-jz_library_filter(jz_vm* vm,
+jz_library_filter(jz_script* script,
                   const jz_value* args,
                   size_t arg_count,
                   jz_value* result,
@@ -351,7 +350,7 @@ jz_library_filter(jz_vm* vm,
   (void)arg_count;
   (void)user;
   jz_callback callback;
-  if (!jz_callback_init(&callback, vm, args[1]) || !jz_array_new(0, result)) {
+  if (!jz_callback_init(&callback, script, args[1]) || !jz_array_new(0, result)) {
     return false;
   }
 
@@ -369,7 +368,7 @@ jz_library_filter(jz_vm* vm,
 }
 
 static bool
-jz_library_map(jz_vm* vm,
+jz_library_map(jz_script* script,
                const jz_value* args,
                size_t arg_count,
                jz_value* result,
@@ -379,7 +378,7 @@ jz_library_map(jz_vm* vm,
   (void)user;
   const jz_array_object* array = jz_value_array(args[0]);
   jz_callback callback;
-  if (!jz_callback_init(&callback, vm, args[1])
+  if (!jz_callback_init(&callback, script, args[1])
       || !jz_array_new(array->count, result)) {
     return false;
   }
@@ -396,7 +395,7 @@ jz_library_map(jz_vm* vm,
 }
 
 static bool
-jz_library_reduce(jz_vm* vm,
+jz_library_reduce(jz_script* script,
                   const jz_value* args,
                   size_t arg_count,
                   jz_value* result,
@@ -405,7 +404,7 @@ jz_library_reduce(jz_vm* vm,
   (void)arg_count;
   (void)user;
   jz_callback callback;
-  if (!jz_callback_init(&callback, vm, args[2])) {
+  if (!jz_callback_init(&callback, script, args[2])) {
     return false;
   }
 
@@ -422,26 +421,26 @@ jz_library_reduce(jz_vm* vm,
 }
 
 static bool
-jz_library_encode(jz_vm* vm,
+jz_library_encode(jz_script* script,
                   const jz_value* args,
                   size_t arg_count,
                   jz_value* result,
                   void* user)
 {
-  (void)vm;
+  (void)script;
   (void)user;
   return arg_count == 1
       && jz_value_json_string(args[0], JZ_JSON_COMPACT, result);
 }
 
 static bool
-jz_library_pretty(jz_vm* vm,
+jz_library_pretty(jz_script* script,
                   const jz_value* args,
                   size_t arg_count,
                   jz_value* result,
                   void* user)
 {
-  (void)vm;
+  (void)script;
   (void)user;
   jz_id indent;
   if (arg_count != 2
@@ -497,7 +496,8 @@ jz_library_register(jz_vm* vm)
   };
 
   for (size_t i = 0; i < jz_countof(functions); ++i) {
-    if (!jz_vm_register(vm, functions[i].name, functions[i].fn, NULL)) {
+    if (!jz_vm_register(vm, functions[i].name, functions[i].fn, NULL,
+                        NULL)) {
       return false;
     }
   }

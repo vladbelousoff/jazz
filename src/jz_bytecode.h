@@ -205,17 +205,25 @@ jz_decode_sbx(jz_instruction instruction)
   return (int32_t)(uint32_t)(instruction >> 32);
 }
 
+struct jz_script;
+struct jz_external;
+
 typedef struct jz_function
 {
+  struct jz_script* script;
   const char* name;
   const char* host_name;    /* Without the types, only for external functions */
   const jz_name* type_args; /* The same */
   size_t type_arg_count;
-  const char* file; /* NULL for the script itself */
+  const char* file; /* NULL when the script has none */
+  uint32_t line;
+  uint32_t column;
   const jz_type* type;
   bool external;
-  size_t param_count;     /* The same as in the type, but closer for calls */
-  size_t param_registers; /* More than parameters with wide inline structs */
+  bool can_find;
+  struct jz_external* host; /* What the host registered, if it is external */
+  size_t param_count;       /* The same as in the type, but closer for calls */
+  size_t param_registers;   /* More than parameters with wide inline structs */
   bool has_flat_params;
   size_t capture_count; /* Registers that follow the parameters */
   size_t register_count;

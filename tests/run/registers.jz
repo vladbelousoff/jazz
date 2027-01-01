@@ -1537,7 +1537,7 @@ deeper(at: Vec2, n: int) -> Vec2 {
   let e299 = at.x;
   if n == 0 { return at; }
   if n % 3 == 0 { return through(deeper, Vec2 { ..at, y: at.y + 1.0 }, n - 1); }
-  let next = reduce([n], at, (from: Vec2, m: int) => Vec2 { ..from, x: from.x + 1.0 });
+  let next = [n].reduce(at, (from: Vec2, m: int) => Vec2 { ..from, x: from.x + 1.0 });
   let last = deeper(next, n - 1);
   return Vec2 { ..last, x: last.x + e299 - e0 };
 }

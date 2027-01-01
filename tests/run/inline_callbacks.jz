@@ -13,10 +13,10 @@ captures(mark: string, k: int) {
   let more = [k, 1];
   let hero = Player { name: mark + "p" };
   let add = (n: int) => mark + n.toString() + mark;
-  print(map([1, 2], (n: int) => mark + n.toString() + mark) == map([1, 2], add));
-  print(map([1, 2], (n: int) => [..more, n]));
-  print(map([1, 2], (n: int) => Player { ..hero, hp: n }.hp + hero.hp));
-  print(map(["a", "b"], (a: string) => map(["c", mark], (b: string) => a + b + mark)));
+  print([1, 2].map((n: int) => mark + n.toString() + mark) == [1, 2].map(add));
+  print([1, 2].map((n: int) => [..more, n]));
+  print([1, 2].map((n: int) => Player { ..hero, hp: n }.hp + hero.hp));
+  print(["a", "b"].map((a: string) => ["c", mark].map((b: string) => a + b + mark)));
   print([mark, hero.name, more.toString()]);
 }
 captures("-" + "", 7);
@@ -28,13 +28,13 @@ captures("-" + "", 7);
 
 // Strings, arrays and structs grow in the total
 totals(words: [string]) {
-  print(reduce(words, "", (text: string, word: string) => text + word));
-  print(reduce(words, "", (text: string, word: string) => word + text));
-  print(reduce(words, "x", (text: string, word: string) => word));
-  print(reduce(words, "x", (text: string, word: string) => text));
-  print(reduce(words, cast<[string]>([]), (list: [string], word: string) => [..list, word]));
-  print(reduce([1, 2], Vec2 { x: 1, y: 0 }, (at: Vec2, n: int) => Vec2 { x: at.y, y: at.x + n }));
-  print(reduce(words, Player { name: "" }, (p: Player, word: string) => Player { ..p, name: p.name + word }).name);
+  print(words.reduce("", (text: string, word: string) => text + word));
+  print(words.reduce("", (text: string, word: string) => word + text));
+  print(words.reduce("x", (text: string, word: string) => word));
+  print(words.reduce("x", (text: string, word: string) => text));
+  print(words.reduce(cast<[string]>([]), (list: [string], word: string) => [..list, word]));
+  print([1, 2].reduce(Vec2 { x: 1, y: 0 }, (at: Vec2, n: int) => Vec2 { x: at.y, y: at.x + n }));
+  print(words.reduce(Player { name: "" }, (p: Player, word: string) => Player { ..p, name: p.name + word }).name);
   print(words);
 }
 totals(["a" + "b", "c", "é" + "d"]);
@@ -50,41 +50,41 @@ totals(["a" + "b", "c", "é" + "d"]);
 // The items stay for the result, even when the test uses them up
 let team = [Player { name: "a" + "b" }, Player { name: "c", hp: 5 }];
 let points = [Vec2 { x: 1, y: 2 }, Vec2 { x: 3, y: 4 }];
-print(map(filter(team, (p: Player) => p.name + "" == "ab"), (p: Player) => p.name)); // => ["ab"]
-print(find(team, (p: Player) => p.hp > 1 && p.name != "") == team[1]); // => true
-print(filter(points, (p: Vec2) => p == Vec2 { x: 3, y: 4 })); // => [{"x":3,"y":4}]
-print(find(points, (p: Vec2) => p.x == 9)); // => null
-print(any(["a", "b" + ""], (text: string) => text + "!" == "b!")); // => true
-print(all(["a", "b"], (text: string) => text == "a" || length(text) > 1)); // => false
-print(all(points, (p: Vec2) => p.x < p.y)); // => true
+print(team.filter((p: Player) => p.name + "" == "ab").map((p: Player) => p.name)); // => ["ab"]
+print(team.find((p: Player) => p.hp > 1 && p.name != "") == team[1]); // => true
+print(points.filter((p: Vec2) => p == Vec2 { x: 3, y: 4 })); // => [{"x":3,"y":4}]
+print(points.find((p: Vec2) => p.x == 9)); // => null
+print(["a", "b" + ""].any((text: string) => text + "!" == "b!")); // => true
+print(["a", "b"].all((text: string) => text == "a" || text.length() > 1)); // => false
+print(points.all((p: Vec2) => p.x < p.y)); // => true
 
 // These stop early too
-print(find([1, 2, 3], (n: int) => say(n) == 2));
+print([1, 2, 3].find((n: int) => say(n) == 2));
 // => say 1
 // => say 2
 // => 2
-print(all([1, 2, 3], (n: int) => say(n) < 1));
+print([1, 2, 3].all((n: int) => say(n) < 1));
 // => say 1
 // => false
 
 // A range is only a counter here
-print(map(range(-1, 2), (n: int) => n * n)); // => [1,0,1]
-print(map(range(2, -2), (n: int) => n)); // => []
-print(filter(range(0, 9), (n: int) => n % 3 == 0)); // => [0,3,6]
-print(find(range(2147483645, 2147483647), (n: int) => n % 2 == 0)); // => 2147483646
-print(any(range(-2147483647 - 1, 2147483647), (n: int) => n > -2147483647)); // => true
+print(range(-1, 2).map((n: int) => n * n)); // => [1,0,1]
+print(range(2, -2).map((n: int) => n)); // => []
+print(range(0, 9).filter((n: int) => n % 3 == 0)); // => [0,3,6]
+print(range(2147483645, 2147483647).find((n: int) => n % 2 == 0)); // => 2147483646
+print(range(-2147483647 - 1, 2147483647).any((n: int) => n > -2147483647)); // => true
 
 // The arguments are evaluated in the order they are written
-print(reduce(f: (sum: int, n: int) => sum + n, start: say(5), items: range(end: say(4), start: say(2))));
-// => say 5
+print(range(end: say(4), start: say(2)).reduce(f: (sum: int, n: int) => sum + n, start: say(5)));
 // => say 4
 // => say 2
+// => say 5
 // => 10
 
 // The result can replace what the callback reads
 let words = ["a" + "b", "c"];
-words = map(words, (word: string) => word + length(words).toString());
+words = words.map((word: string) => word + words.length().toString());
 print(words); // => ["ab2","c2"]
 let count = 3;
-count = reduce(range(0, count), count, (sum: int, n: int) => sum * count + n);
+count = range(0, count).reduce(count, (sum: int, n: int) => sum * count + n);
 print(count); // => 86

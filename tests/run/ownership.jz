@@ -16,7 +16,7 @@ let start = State { items: [1] };
 grow(start);
 print(start.items); // => [1]
 print(start == grow(start)); // => false
-print(map([start, grow(start), start], (state: State) => state.items)); // => [[1],[1,9],[1]]
+print([start, grow(start), start].map((state: State) => state.items)); // => [[1],[1,9],[1]]
 
 // Each round changes a value that only this function has
 step(state: State, n: int) -> State {
@@ -40,7 +40,7 @@ swap(state: State) -> State {
   return State {
     ..state,
     items: [..state.items, 100],
-    inner: Inner { tags: ["new"], level: length(state.items) },
+    inner: Inner { tags: ["new"], level: state.items.length() },
   };
 }
 print(swap(start)); // => {"items":[1,100],"inner":{"tags":["new"],"level":1},"text":""}
@@ -54,7 +54,7 @@ print(pick([1, 7])); // => 14
 
 // Only looks at the rows, without taking them
 corners(rows: [[int]]) -> int {
-  return rows[0][0] + rows[length(rows) - 1][0];
+  return rows[0][0] + rows[rows.length() - 1][0];
 }
 print(corners([[1, 2], [3, 4]])); // => 4
 

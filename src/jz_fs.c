@@ -14,7 +14,7 @@
 /* The host can load another fs.jz, so nothing here trusts its declarations */
 
 static bool
-jz_fs_fail(jz_vm* vm,
+jz_fs_fail(jz_script* script,
            const char* type,
            const char* action,
            const char* path,
@@ -25,20 +25,20 @@ jz_fs_fail(jz_vm* vm,
   size_t length = jz_utf8_format(message, sizeof(message), "Can't %s %s: %s",
                                  action, path, reason);
   jz_value text;
-  return jz_new_enum(vm, jz_id_of(type), jz_id_of("Failed"), result)
+  return jz_new_enum(script, jz_id_of(type), jz_id_of("Failed"), result)
       && jz_new_string(message, length, &text)
       && jz_set_field(result, jz_id_of("message"), text);
 }
 
 /* Takes over the value */
 static bool
-jz_fs_succeed(jz_vm* vm,
+jz_fs_succeed(jz_script* script,
               const char* type,
               const char* field,
               jz_value value,
               jz_value* result)
 {
-  if (!jz_new_enum(vm, jz_id_of(type), jz_id_of("Ok"), result)) {
+  if (!jz_new_enum(script, jz_id_of(type), jz_id_of("Ok"), result)) {
     jz_release(value);
     return false;
   }
@@ -81,7 +81,7 @@ jz_fs_load(const char* path, char** text, size_t* length)
 }
 
 bool
-jz_fs_read(jz_vm* vm,
+jz_fs_read(jz_script* script,
            const jz_value* args,
            size_t arg_count,
            jz_value* result,
@@ -99,13 +99,13 @@ jz_fs_read(jz_vm* vm,
   int error = jz_fs_load(path, &text, &length);
   bool ok;
   if (error) {
-    ok = jz_fs_fail(vm, type, "read", path, strerror(error), result);
+    ok = jz_fs_fail(script, type, "read", path, strerror(error), result);
   } else if (!jz_utf8_is_text(text, length)) {
-    ok = jz_fs_fail(vm, type, "read", path, "It isn't UTF-8 text", result);
+    ok = jz_fs_fail(script, type, "read", path, "It isn't UTF-8 text", result);
   } else {
     jz_value string;
     ok = jz_new_string(text, length, &string)
-      && jz_fs_succeed(vm, type, "text", string, result);
+      && jz_fs_succeed(script, type, "text", string, result);
   }
 
   jz_free(text);
@@ -113,19 +113,19 @@ jz_fs_read(jz_vm* vm,
 }
 
 static bool
-jz_fs_finish(jz_vm* vm,
+jz_fs_finish(jz_script* script,
              const char* action,
              const char* path,
              int error,
              jz_value* result)
 {
   static const char type[] = "fs.Result";
-  return error ? jz_fs_fail(vm, type, action, path, strerror(error), result)
-               : jz_new_enum(vm, jz_id_of(type), jz_id_of("Ok"), result);
+  return error ? jz_fs_fail(script, type, action, path, strerror(error), result)
+               : jz_new_enum(script, jz_id_of(type), jz_id_of("Ok"), result);
 }
 
 static bool
-jz_fs_store(jz_vm* vm,
+jz_fs_store(jz_script* script,
             const jz_value* args,
             size_t arg_count,
             const char* mode,
@@ -151,39 +151,39 @@ jz_fs_store(jz_vm* vm,
     }
   }
 
-  return jz_fs_finish(vm, "write", path, error, result);
+  return jz_fs_finish(script, "write", path, error, result);
 }
 
 bool
-jz_fs_write(jz_vm* vm,
+jz_fs_write(jz_script* script,
             const jz_value* args,
             size_t arg_count,
             jz_value* result,
             void* user)
 {
   (void)user;
-  return jz_fs_store(vm, args, arg_count, "wb", result);
+  return jz_fs_store(script, args, arg_count, "wb", result);
 }
 
 bool
-jz_fs_append(jz_vm* vm,
+jz_fs_append(jz_script* script,
              const jz_value* args,
              size_t arg_count,
              jz_value* result,
              void* user)
 {
   (void)user;
-  return jz_fs_store(vm, args, arg_count, "ab", result);
+  return jz_fs_store(script, args, arg_count, "ab", result);
 }
 
 bool
-jz_fs_exists(jz_vm* vm,
+jz_fs_exists(jz_script* script,
              const jz_value* args,
              size_t arg_count,
              jz_value* result,
              void* user)
 {
-  (void)vm;
+  (void)script;
   (void)user;
   const char* path;
   if (arg_count != 1 || !jz_get_string(args[0], &path, NULL)) {
@@ -202,7 +202,7 @@ jz_fs_exists(jz_vm* vm,
 }
 
 bool
-jz_fs_remove(jz_vm* vm,
+jz_fs_remove(jz_script* script,
              const jz_value* args,
              size_t arg_count,
              jz_value* result,
@@ -215,12 +215,12 @@ jz_fs_remove(jz_vm* vm,
   }
 
   int error = jz_system_remove(path) ? 0 : errno;
-  return jz_fs_finish(vm, "remove", path, error, result);
+  return jz_fs_finish(script, "remove", path, error, result);
 }
 
 typedef struct
 {
-  jz_vm* vm;
+  jz_script* script;
   jz_value entries;
 } jz_fs_listing;
 
@@ -237,10 +237,10 @@ jz_fs_add_entry(const char* name, bool is_directory, void* user)
   jz_value entry = jz_null();
   jz_value text;
   jz_value kind;
-  bool ok = jz_new_struct(listing->vm, jz_id_of("fs.Entry"), &entry)
+  bool ok = jz_new_struct(listing->script, jz_id_of("fs.Entry"), &entry)
          && jz_new_string(name, length, &text)
          && jz_set_field(&entry, jz_id_of("name"), text)
-         && jz_new_enum(listing->vm, jz_id_of("fs.EntryKind"),
+         && jz_new_enum(listing->script, jz_id_of("fs.EntryKind"),
                         jz_id_of(is_directory ? "Directory" : "File"), &kind)
          && jz_set_field(&entry, jz_id_of("kind"), kind);
   ok = jz_array_push(&listing->entries, entry) && ok;
@@ -268,7 +268,7 @@ jz_fs_compare(const void* a, const void* b)
 }
 
 bool
-jz_fs_list(jz_vm* vm,
+jz_fs_list(jz_script* script,
            const jz_value* args,
            size_t arg_count,
            jz_value* result,
@@ -277,7 +277,7 @@ jz_fs_list(jz_vm* vm,
   (void)user;
   static const char type[] = "fs.ListResult";
   const char* path;
-  jz_fs_listing listing = {.vm = vm};
+  jz_fs_listing listing = {.script = script};
   if (arg_count != 1 || !jz_get_string(args[0], &path, NULL)
       || !jz_new_array(&listing.entries)) {
     return false;
@@ -286,7 +286,7 @@ jz_fs_list(jz_vm* vm,
   if (!jz_system_list(path, jz_fs_add_entry, &listing)) {
     const char* reason = strerror(errno);
     jz_release(listing.entries);
-    return jz_fs_fail(vm, type, "list", path, reason, result);
+    return jz_fs_fail(script, type, "list", path, reason, result);
   }
 
   /* Every system has its own order */
@@ -294,11 +294,11 @@ jz_fs_list(jz_vm* vm,
   if (array->count > 1) {
     qsort(array->items, array->count, sizeof(*array->items), jz_fs_compare);
   }
-  return jz_fs_succeed(vm, type, "entries", listing.entries, result);
+  return jz_fs_succeed(script, type, "entries", listing.entries, result);
 }
 
 bool
-jz_fs_create_directory(jz_vm* vm,
+jz_fs_create_directory(jz_script* script,
                        const jz_value* args,
                        size_t arg_count,
                        jz_value* result,
@@ -311,5 +311,5 @@ jz_fs_create_directory(jz_vm* vm,
   }
 
   int error = jz_system_create_directory(path) ? 0 : errno;
-  return jz_fs_finish(vm, "create", path, error, result);
+  return jz_fs_finish(script, "create", path, error, result);
 }

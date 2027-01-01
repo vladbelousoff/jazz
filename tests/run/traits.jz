@@ -36,7 +36,7 @@ print(hit(ada).hp); // => 90
 print(hit(Crate { parts: ["lid"] }).parts); // => []
 
 survivors<T: Damageable>(targets: [T]) -> [T] {
-  return filter(map(targets, (target: T) => hit(target)), (target: T) => target.isAlive());
+  return targets.map((target: T) => hit(target)).filter((target: T) => target.isAlive());
 }
 print(survivors([ada, Player { label: "Bob", hp: 5 }])); // => [{"label":"Ada","hp":90}]
 print(survivors<Crate>([])); // => []
@@ -89,7 +89,7 @@ print(custom(Label { text: "a" })); // => <a>
 // Types of the host can have traits, and a trait can be empty
 external struct Texture;
 struct Texture impl Named {
-  external name() -> string;
+  name() -> string { return "texture"; }
 }
 useTexture(texture: Texture) -> string { return Score { value: 1 }.versus(texture); }
 

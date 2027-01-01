@@ -47,7 +47,7 @@ show(node: Node) -> string {
 }
 
 showAll(nodes: [Node]) -> string {
-  return "(" + reduce(map(nodes, show), "", (text: string, one: string) => text + " " + one) + " )";
+  return "(" + nodes.map(show).reduce("", (text: string, one: string) => text + " " + one) + " )";
 }
 
 showResult(result: ParseResult) {

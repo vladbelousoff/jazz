@@ -65,7 +65,7 @@ With Visual Studio, look for the program in `build/Debug`. If you move `jazz`, *
 
 ## The library
 
-Basics like `print`, `input` and `map` are always there. Import the rest:
+Basics like `print`, `input` and `range` are always there. Import the rest:
 
 | Package | What it's for |
 | --- | --- |
@@ -95,22 +95,26 @@ Then give your scripts something to call:
 int
 main()
 {
-  jz::library library;
   jz::vm vm;
   vm.bind("playSound", [](const std::string& name) {
     std::printf("Playing %s\n", name.c_str());
   });
 
-  return !vm.exec(R"(
+  jz::script script = vm.load("game.jz", R"(
     external playSound(name: string);
-    playSound("jump");
+    jump(height: int) -> int {
+      playSound("jump");
+      return height + 1;
+    }
   )");
+  auto jump = script.find<int(int)>("jump");
+  return jump(2) != 3;
 }
 ```
 
 This is the C++20 API, and there is [one for C](docs/embedding.md#the-c-api) too. The
-[embedding guide](docs/embedding.md) shows how to share structs, enums and objects, and
-[what to ship](docs/embedding.md#imports) with your program.
+[embedding guide](docs/embedding.md) shows how to keep the state of a script, share structs, enums
+and objects, and [what to ship](docs/embedding.md#imports) with your program.
 
 ## The playground
 

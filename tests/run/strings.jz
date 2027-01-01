@@ -24,10 +24,10 @@ print("a\r\n" == "a" + "\r" + "\n"); // => true
 
 // The length and the index count characters, not bytes
 let mixed = "aé日🎮z";
-print(length(mixed)); // => 5
-print(length("")); // => 0
-print(map(range(0, 5), (i: int) => mixed[i])); // => ["a","é","日","🎮","z"]
-print(map(reverse(range(0, 5)), (i: int) => mixed[i])); // => ["z","🎮","日","é","a"]
+print(mixed.length()); // => 5
+print("".length()); // => 0
+print(range(0, 5).map((i: int) => mixed[i])); // => ["a","é","日","🎮","z"]
+print(range(0, 5).reverse().map((i: int) => mixed[i])); // => ["z","🎮","日","é","a"]
 print(mixed[4] + mixed[0] + mixed[3]); // => za🎮
 print(("a" + "bc")[2]); // => c
 print(["one", "two"][1][2]); // => o
@@ -36,7 +36,7 @@ print(["a": 1, "b": 2]["cab"[2]]); // => 2
 let grown = "x";
 for i in range(0, 3) {
   grown += "é";
-  print(length(grown).toString() + grown[length(grown) - 1]);
+  print(grown.length().toString() + grown[grown.length() - 1]);
 }
 // => 2é
 // => 3é

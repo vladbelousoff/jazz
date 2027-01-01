@@ -354,6 +354,7 @@ jz_modules_load(jz_module** modules,
                 jz_arena* arena,
                 jz_arena* names,
                 jz_names* known,
+                const char* file,
                 const char* input)
 {
   *modules = NULL;
@@ -375,7 +376,7 @@ jz_modules_load(jz_module** modules,
     }
   }
 
-  return jz_module_load(&loader, (jz_name){0}, NULL, input) != NULL;
+  return jz_module_load(&loader, (jz_name){0}, file, input) != NULL;
 }
 
 void

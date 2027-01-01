@@ -134,6 +134,7 @@ typedef struct
   uint32_t count;
   uint32_t first_free;
   uint32_t live_count;
+  uint32_t releasing; /* Functions of the host that release an object */
 } jz_struct_table;
 
 /* Threads don't share values, so this needs no lock */

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "jz_arena.h"
-#include "jz_name.h"
+#include "jz.h"
 
 #include <stdbool.h>
 #include <stddef.h>

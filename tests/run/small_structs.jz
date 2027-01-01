@@ -96,9 +96,9 @@ sum(points: [Vec2]) -> Vec2 {
   return total;
 }
 print(sum([..points, sum(points)])); // => {"x":6.0,"y":6.0}
-print(map(points, (point: Vec2) => point.scaled(2.0))[2]); // => {"x":2.0,"y":4.0}
-print(reduce(points, a, (total: Vec2, one: Vec2) => total.plus(one))); // => {"x":5.0,"y":4.5}
-print(filter(points, (point: Vec2) => point != a)); // => [{"x":0.0,"y":0.5},{"x":1.0,"y":2.0}]
+print(points.map((point: Vec2) => point.scaled(2.0))[2]); // => {"x":2.0,"y":4.0}
+print(points.reduce(a, (total: Vec2, one: Vec2) => total.plus(one))); // => {"x":5.0,"y":4.5}
+print(points.filter((point: Vec2) => point != a)); // => [{"x":0.0,"y":0.5},{"x":1.0,"y":2.0}]
 let widened: [?Vec2] = points;
 print(widened[1] ?? a); // => {"x":0.0,"y":0.5}
 
@@ -274,7 +274,7 @@ passOn(points: [Vec2], skip: Vec2) -> [Vec2] {
       continue;
     }
     result = [..result, point];
-    if length(result) == 3 {
+    if result.length() == 3 {
       break;
     }
   }
@@ -282,7 +282,7 @@ passOn(points: [Vec2], skip: Vec2) -> [Vec2] {
 }
 let many = [a, Vec2 { x: 1.0 }, Vec2 { x: 2.0 }, a, Vec2 { x: 3.0 }, Vec2 { x: 4.0 }];
 print(passOn(many, a)); // => [{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":3.0,"y":0.5}]
-print(length(many)); // => 6
+print(many.length()); // => 6
 
 storeTwice(points: [Vec2]) -> [Vec2] {
   let first = points[1];

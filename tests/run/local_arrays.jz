@@ -6,8 +6,8 @@ struct Vec2 { x: int, y: int }
 reads(n: int) -> int {
   let items = [n, n * 2, n * 3];
   let sum = items[0] + items[2] * 10;
-  for i in range(0, length(items)) {
-    sum += items[i] * items[length(items) - 1 - i];
+  for i in range(0, items.length()) {
+    sum += items[i] * items[items.length() - 1 - i];
   }
   return sum;
 }
@@ -85,21 +85,21 @@ returned(n: int) -> [int] {
   if items[0] > 1 {
     return items;
   }
-  return [..items, length(items)];
+  return [..items, items.length()];
 }
 print(returned(1)); // => [1,2,2]
 print(returned(2)); // => [2,3]
 
 captured(n: int) -> () -> int {
   let items = [n, n + 1];
-  return () => items[0] * 10 + items[1] + length(items);
+  return () => items[0] * 10 + items[1] + items.length();
 }
 print(captured(3)()); // => 36
 
 assigned(n: int) -> int {
   let items = [n];
-  while length(items) < 20 {
-    items = [..items, items[length(items) - 1] + 1];
+  while items.length() < 20 {
+    items = [..items, items[items.length() - 1] + 1];
   }
   let sum = 0;
   for item in items {
@@ -121,6 +121,6 @@ print(compared(3)); // => false[[3,2],[3]][3,2]
 // Too many for the registers
 many(n: int) -> int {
   let items = [n, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-  return items[n] + length(items) + items[0];
+  return items[n] + items.length() + items[0];
 }
 print(many(16)); // => 49

@@ -1,2 +1,0 @@
-external isLoud(name: string) -> bool;
-filter(["jump"], isLoud); // runtime error in `<main>`: The external function `isLoud` is not registered

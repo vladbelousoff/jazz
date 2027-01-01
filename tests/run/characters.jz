@@ -6,7 +6,7 @@ print(first + word[0] + word[3] + "a"[0]); // => a!aaa
 
 letters(text: string) -> [string] {
   let found: [string] = [];
-  for i in range(0, length(text)) {
+  for i in range(0, text.length()) {
     let letter = text[i];
     letter += i.toString();
     found = [..found, letter, text[i]];
@@ -19,7 +19,7 @@ print(letters("")); // => []
 
 count(text: string, wanted: string) -> int {
   let count = 0;
-  for i in range(0, length(text)) {
+  for i in range(0, text.length()) {
     if text[i] == wanted {
       count += 1;
     }
@@ -35,11 +35,11 @@ print(["a": 1]["cab"[1]]); // => 1
 struct Row { cells: [string], name: string }
 lengths(row: Row, rows: [[int]], name: ?string) -> [int] {
   return [
-    length(row.cells), length(row.name), length(rows[1]), length(row.cells[0]),
-    length(row.name + "é"), length([..row.cells, "x"]), length(range(0, 7)),
-    length(name ?? "none"), length([1, 2]),
+    row.cells.length(), row.name.length(), rows[1].length(), row.cells[0].length(),
+    (row.name + "é").length(), [..row.cells, "x"].length(), range(0, 7).length(),
+    (name ?? "none").length(), [1, 2].length(),
   ];
 }
 print(lengths(Row { cells: ["ab" + "c", "d"], name: "né" }, [[], [1, 2, 3]], null));
 // => [2,2,3,3,3,3,7,4,2]
-print(map(["a", "bcd"], (text: string) => length(text))); // => [1,3]
+print(["a", "bcd"].map((text: string) => text.length())); // => [1,3]

@@ -2706,6 +2706,9 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   function->type_args = source->type_args;
   function->type_arg_count = source->type_arg_count;
   function->file = source->file;
+  function->line = source->line;
+  function->column = source->column;
+  function->can_find = source->can_find;
   function->type = source->type;
   function->external = source->external;
   const jz_type_list params = source->type->function.params;

@@ -22,11 +22,14 @@
 /* Nested calls from C into the script, which use the C stack */
 #define JZ_VM_NESTED_MAX 200
 
-typedef struct
+typedef struct jz_external
 {
-  char* name;
+  char* name; /* NULL when it was replaced */
   jz_external_fn fn;
   void* user;
+  void (*release)(void* user);
+  size_t use_count; /* By functions of loaded scripts */
+  struct jz_external* next;
 } jz_external;
 
 typedef struct
@@ -63,8 +66,7 @@ typedef struct jz_block
 struct jz_vm
 {
   jz_external* externals;
-  size_t external_count;
-  size_t external_capacity;
+  jz_script* scripts;
 
   jz_block* blocks;
   jz_block* block; /* The current one */
@@ -73,14 +75,15 @@ struct jz_vm
   size_t nested_count;
 
   jz_loader loader;
+  void (*release_loader)(void* user);
 
-  const jz_program* program;
+  jz_script* script; /* The running one */
   jz_value* globals;
-  const jz_external** bindings;
   jz_native_call native;
   jz_value chars[128]; /* ASCII, each one is made when a script reads it */
 
   char error[512];
+  bool was_reported; /* A call from the host failed, and printed the reason */
 };
 
 /* Registers that were never used must not look like objects */
@@ -131,6 +134,22 @@ jz_vm_new(void)
   return vm;
 }
 
+static void
+jz_external_free(jz_vm* vm, jz_external* external)
+{
+  jz_external** link = &vm->externals;
+  while (*link != external) {
+    link = &(*link)->next;
+  }
+  *link = external->next;
+
+  if (external->release) {
+    external->release(external->user);
+  }
+  jz_free(external->name);
+  jz_free(external);
+}
+
 void
 jz_vm_free(jz_vm* vm)
 {
@@ -138,57 +157,68 @@ jz_vm_free(jz_vm* vm)
     return;
   }
 
-  for (size_t i = 0; i < vm->external_count; ++i) {
-    jz_free(vm->externals[i].name);
+  for (jz_script* script = vm->scripts; script; script = script->next) {
+    script->vm = NULL;
   }
-  jz_free(vm->externals);
+  while (vm->externals) {
+    jz_external_free(vm, vm->externals);
+  }
+  if (vm->release_loader) {
+    vm->release_loader(vm->loader.user);
+  }
+  for (size_t i = 0; i < jz_countof(vm->chars); ++i) {
+    jz_value_clear(&vm->chars[i]);
+  }
   jz_blocks_free(vm->blocks);
   jz_free(vm->frames);
   jz_free(vm);
 }
 
 static jz_external*
-jz_vm_find_external(jz_vm* vm, const char* name)
+jz_vm_find_external(const jz_vm* vm, const char* name)
 {
-  for (size_t i = 0; i < vm->external_count; ++i) {
-    if (strcmp(vm->externals[i].name, name) == 0) {
-      return &vm->externals[i];
-    }
+  jz_external* external = vm->externals;
+  while (external && !(external->name && strcmp(external->name, name) == 0)) {
+    external = external->next;
   }
 
-  return NULL;
+  return external;
 }
 
 bool
-jz_vm_register(jz_vm* vm, const char* name, jz_external_fn fn, void* user)
+jz_vm_register(jz_vm* vm,
+               const char* name,
+               jz_external_fn fn,
+               void* user,
+               void (*release)(void* user))
 {
-  /* The running program points to the current ones */
-  if (vm->program) {
-    return false;
-  }
-
-  jz_external* external = jz_vm_find_external(vm, name);
-  if (external) {
-    external->fn = fn;
-    external->user = user;
-    return true;
-  }
-
-  jz_external* externals = jz_grow(vm->externals, &vm->external_capacity,
-                                   vm->external_count + 1, sizeof(*externals));
-  if (!externals) {
-    return false;
-  }
-
-  vm->externals = externals;
   size_t size = strlen(name) + 1;
+  jz_external* external = jz_malloc(sizeof(*external));
   char* copy = jz_malloc(size);
-  if (!copy) {
+  if (!external || !copy) {
+    jz_free(external);
+    jz_free(copy);
     return false;
   }
-
   memcpy(copy, name, size);
-  vm->externals[vm->external_count++] = (jz_external){copy, fn, user};
+
+  /* Scripts that are loaded still point to the old one */
+  jz_external* old = jz_vm_find_external(vm, name);
+  if (old && old->use_count > 0) {
+    jz_free(old->name);
+    old->name = NULL;
+  } else if (old) {
+    jz_external_free(vm, old);
+  }
+
+  *external = (jz_external){
+    .name = copy,
+    .fn = fn,
+    .user = user,
+    .release = release,
+    .next = vm->externals,
+  };
+  vm->externals = external;
   return true;
 }
 
@@ -201,37 +231,50 @@ jz_vm_error(jz_vm* vm, const char* fmt, ...)
   va_end(ap);
 }
 
-static jz_name
-jz_vm_type_arg(const jz_vm* vm, size_t index)
+void
+jz_script_error(jz_script* script, const char* fmt, ...)
 {
-  const jz_function* function = vm->native.function;
-  return function && index < function->type_arg_count
-         ? function->type_args[index]
-         : (jz_name){0};
+  /* The message can contain the last one */
+  char message[sizeof(script->vm->error)];
+  va_list ap;
+  va_start(ap, fmt);
+  jz_utf8_format_args(message, sizeof(message), fmt, ap);
+  va_end(ap);
+
+  jz_vm* vm = script ? script->vm : NULL;
+  if (vm && vm->native.function) {
+    memcpy(vm->error, message, sizeof(message));
+  } else {
+    jz_log(JZ_LOG_ERR, "Runtime error: %s", message);
+  }
 }
 
-jz_id
-jz_type_arg(const jz_vm* vm, size_t index)
+bool
+jz_script_type_arg(const jz_script* script, size_t index, jz_name* out)
 {
-  return jz_vm_type_arg(vm, index).id;
-}
+  const jz_vm* vm = script->vm;
+  const jz_function* function = vm ? vm->native.function : NULL;
+  if (!function || index >= function->type_arg_count) {
+    return false;
+  }
 
-const char*
-jz_type_arg_name(const jz_vm* vm, size_t index)
-{
-  return jz_vm_type_arg(vm, index).text;
-}
-
-const jz_program*
-jz_vm_program(const jz_vm* vm)
-{
-  return vm->program;
+  *out = function->type_args[index];
+  return true;
 }
 
 void
-jz_vm_set_loader(jz_vm* vm, jz_loader_fn loader, void* user)
+jz_vm_set_loader(jz_vm* vm,
+                 jz_loader_fn loader,
+                 void* user,
+                 void (*release)(void* user))
 {
+  jz_loader old = vm->loader;
+  void (*release_old)(void* user) = vm->release_loader;
   vm->loader = (jz_loader){loader, user};
+  vm->release_loader = release;
+  if (release_old) {
+    release_old(old.user);
+  }
 }
 
 jz_loader
@@ -298,37 +341,32 @@ jz_vm_call_external(jz_vm* vm,
                     const jz_function* function,
                     jz_value* base)
 {
-  const jz_external* external =
-    vm->bindings[function - vm->program->functions];
-  if (!external) {
-    jz_vm_error(vm, "The external function `%s` is not registered",
-                function->host_name);
-    return false;
-  }
-
+  const jz_external* external = function->host;
   jz_value result = {.tag = JZ_TAG_NULL};
   vm->error[0] = 0;
   jz_native_call outer = vm->native;
   vm->native = (jz_native_call){function, frame, base + function->param_count};
   bool ok =
-    external->fn(vm, base, function->param_count, &result, external->user);
+    external->fn(vm->script, base, function->param_count, &result, external->user);
   vm->native = outer;
   if (!ok) {
-    if (!vm->error[0]) {
+    vm->was_reported = vm->was_reported && !vm->error[0];
+    if (!vm->error[0] && !vm->was_reported) {
       jz_vm_error(vm, "The external function `%s` failed", function->name);
     }
-    /* Only builtins start with a dot. The host can't replace those */
-  } else if (function->host_name[0] != '.'
-             && !jz_value_fits(result, function->type->function.result)) {
+    jz_value_clear(&result);
+    return false;
+  }
+
+  vm->was_reported = false;
+  /* Only builtins start with a dot. The host can't replace those */
+  if (function->host_name[0] != '.'
+      && !jz_value_fits(result, function->type->function.result)) {
     char expected[128];
     jz_type_format(function->type->function.result, expected,
                    sizeof(expected));
     jz_vm_error(vm, "The external function `%s` didn't return %s",
                 function->name, expected);
-    ok = false;
-  }
-
-  if (!ok) {
     jz_value_clear(&result);
     return false;
   }
@@ -550,7 +588,7 @@ jz_vm_loop(jz_vm* vm, jz_frame* first)
     NEXT;                                   \
   } while (0)
 
-  const jz_function* functions = vm->program->functions;
+  const jz_function* functions = vm->script->program.functions;
   jz_frame* frame = first;
   const jz_instruction* pc = frame->pc;
   jz_value* regs = frame->base;
@@ -945,12 +983,12 @@ next:
   }
 
   OP(NEW_STRUCT)
-    if (!jz_struct_new(vm->program->structs[jz_decode_bx(code)], &A)) {
+    if (!jz_struct_new(vm->script->program.structs[jz_decode_bx(code)], &A)) {
       OUT_OF_MEMORY;
     }
     NEXT;
   OP(MAKE_STRUCT) {
-    const jz_struct_info* info = vm->program->structs[jz_decode_bx(code)];
+    const jz_struct_info* info = vm->script->program.structs[jz_decode_bx(code)];
     jz_value* fields = &A + 1;
     if (!jz_struct_make(info, fields, &A)) {
       OUT_OF_MEMORY;
@@ -959,7 +997,7 @@ next:
   }
   OP(BOX) {
     jz_value* values = &A;
-    if (!jz_struct_box(vm->program->structs[jz_decode_bx(code)], values,
+    if (!jz_struct_box(vm->script->program.structs[jz_decode_bx(code)], values,
                        values)) {
       OUT_OF_MEMORY;
     }
@@ -1134,7 +1172,7 @@ next:
     regs[0] = jz_value_take(&A);
     goto leave;
   OP(RETURN_STRUCT) {
-    const jz_struct_info* info = vm->program->structs[jz_decode_bx(code)];
+    const jz_struct_info* info = vm->script->program.structs[jz_decode_bx(code)];
     const jz_value* values = &A;
     if (!frame->boxes_result) {
       for (size_t i = 0; i < info->width; ++i) {
@@ -1198,8 +1236,9 @@ fail:
 }
 
 bool
-jz_callback_init(jz_callback* callback, jz_vm* vm, jz_value callee)
+jz_callback_init(jz_callback* callback, jz_script* script, jz_value callee)
 {
+  jz_vm* vm = script->vm;
   const jz_function* function = jz_value_function(callee);
   const jz_frame* frame = vm->native.frame + 1;
   jz_block* block = vm->block;
@@ -1256,21 +1295,24 @@ jz_callback_call(jz_callback* callback, jz_value* out)
   return ok;
 }
 
-/* After an error, the registers of every frame can still own objects */
+/*
+ * After an error, the registers of every frame can still own objects. Clears
+ * them from the first register of the call on.
+ */
 static void
-jz_vm_clear_registers(jz_vm* vm)
+jz_vm_clear_registers(jz_vm* vm, jz_value* base)
 {
   const jz_frame* last = &vm->frames[vm->frame_count - 1];
   const jz_value* end = last->base + last->function->register_count;
-  for (jz_block* block = vm->blocks; block; block = block->next) {
+  for (jz_block* block = vm->block; block; block = block->next) {
     bool is_last = last->base >= block->registers && last->base < block->end;
-    for (jz_value* value = block->registers;
-         value < (is_last ? end : block->end); ++value) {
-      jz_value_clear(value);
+    for (; base < (is_last ? end : block->end); ++base) {
+      jz_value_clear(base);
     }
     if (is_last) {
       break;
     }
+    base = block->next ? block->next->registers : NULL;
   }
 }
 
@@ -1279,61 +1321,272 @@ jz_vm_report(const jz_vm* vm)
 {
   const jz_frame* frame = &vm->frames[vm->frame_count - 1];
   const jz_function* function = frame->function;
+  uint32_t line = function->external
+                  ? function->line
+                  : function->lines[frame->pc - function->code - 1];
   fflush(stdout);
-  jz_log(JZ_LOG_ERR, "Runtime error at line %u%s%s in `%s`: %s",
-         function->lines[frame->pc - function->code - 1],
+  jz_log(JZ_LOG_ERR, "Runtime error at line %u%s%s in `%s`: %s", line,
          function->file ? " of " : "", function->file ? function->file : "",
          function->name, vm->error);
 }
 
-bool
-jz_vm_run(jz_vm* vm, const jz_program* program)
+/*
+ * Starts after the running `external` function, or from the beginning when
+ * there is none. Takes over the arguments, which have to fit.
+ */
+static bool
+jz_vm_call(jz_vm* vm, jz_value callee, jz_value* args, jz_value* out)
 {
-  if (vm->program) {
-    jz_log(JZ_LOG_ERR, "The virtual machine is already running a program");
+  const jz_function* function = jz_value_function(callee);
+  const jz_native_call outer = vm->native;
+  jz_block* outer_block = vm->block;
+  jz_script* outer_script = vm->script;
+  bool is_nested = outer.function != NULL;
+
+  jz_frame* frame = is_nested ? outer.frame + 1 : vm->frames;
+  jz_value* base = is_nested ? outer.top : vm->blocks->registers;
+  vm->block = is_nested ? outer_block : vm->blocks;
+  vm->was_reported = false;
+  bool has_room = vm->nested_count <= JZ_VM_NESTED_MAX
+               && frame < vm->frames + JZ_VM_FRAMES_MAX;
+  if (has_room && !jz_vm_has_room(vm, frame, function, base)) {
+    base = jz_vm_next_block(vm, function, NULL, 0);
+    has_room = base != NULL;
+  }
+  if (!has_room) {
+    for (size_t i = 0; i < function->param_count; ++i) {
+      jz_value_clear(&args[i]);
+    }
+    vm->block = outer_block;
+    jz_log(JZ_LOG_ERR, "Runtime error: Stack overflow");
+    vm->was_reported = is_nested;
     return false;
   }
 
-  vm->globals = jz_calloc(program->global_count + 1, sizeof(*vm->globals));
-  vm->bindings = jz_calloc(program->function_count, sizeof(*vm->bindings));
-  vm->block = vm->blocks;
-  const jz_function* main = &program->functions[program->main];
-  jz_value* base = vm->block->registers;
-  if (!jz_vm_has_room(vm, vm->frames, main, base)) {
-    base = jz_vm_next_block(vm, main, NULL, 0);
+  for (size_t i = 0; i < function->param_count; ++i) {
+    base[i] = args[i];
   }
-  bool ok = vm->globals && vm->bindings && base;
-  if (!ok) {
-    jz_log(JZ_LOG_ERR, "Out of memory");
+  jz_block* block = vm->block;
+  vm->script = jz_script_retain(function->script);
+  *frame = (jz_frame){function, function->code, base, true};
+  bool ok;
+  if (function->external) {
+    ok = jz_vm_call_external(vm, frame, function, base);
   } else {
-    for (size_t i = 0; i < program->function_count; ++i) {
-      if (program->functions[i].external) {
-        vm->bindings[i] =
-          jz_vm_find_external(vm, program->functions[i].host_name);
-      }
+    jz_vm_unbox_args(function, base);
+    if (callee.tag == JZ_TAG_CLOSURE) {
+      jz_vm_load_captures(jz_value_closure(callee), base);
     }
-
-    vm->program = program;
-    vm->frame_count = 0;
-    vm->frames[0] = (jz_frame){main, main->code, base, false};
-    ok = jz_vm_loop(vm, vm->frames);
-    if (!ok) {
-      jz_vm_report(vm);
-      jz_vm_clear_registers(vm);
-    }
-    for (size_t i = 0; i < program->global_count; ++i) {
-      jz_value_clear(&vm->globals[i]);
-    }
-    for (size_t i = 0; i < jz_countof(vm->chars); ++i) {
-      jz_value_clear(&vm->chars[i]);
-    }
-    jz_structs_trim();
-    vm->program = NULL;
+    vm->nested_count += is_nested;
+    ok = jz_vm_loop(vm, frame);
+    vm->nested_count -= is_nested;
   }
 
-  jz_free(vm->globals);
-  vm->globals = NULL;
-  jz_free(vm->bindings);
-  vm->bindings = NULL;
+  jz_value result = {.tag = JZ_TAG_NULL};
+  if (ok) {
+    result = jz_value_take(&base[0]);
+  } else {
+    if (vm->frame_count == 0) {
+      vm->frame_count = (size_t)(frame - vm->frames) + 1;
+    }
+    if (!vm->was_reported) {
+      jz_vm_report(vm);
+    }
+    vm->block = block;
+    jz_vm_clear_registers(vm, base);
+    vm->frame_count = 0;
+    vm->error[0] = 0;
+  }
+
+  vm->was_reported = !ok && is_nested;
+  vm->native = outer;
+  vm->block = outer_block;
+  vm->script = outer_script;
+  if (out && ok) {
+    *out = result;
+  } else {
+    jz_value_clear(&result);
+  }
+  jz_script_release(function->script);
   return ok;
+}
+
+/* Otherwise it prints why no function of the script can be called now */
+static bool
+jz_script_can_call(jz_script* script)
+{
+  if (!script->vm) {
+    jz_script_error(script, "The machine of the script is gone");
+    return false;
+  }
+  /* The registers of the running function aren't known then */
+  if (jz_structs.releasing > 0) {
+    jz_script_error(script, "A script can't be called to release an object");
+    return false;
+  }
+
+  return true;
+}
+
+bool
+jz_script_run(jz_script* script)
+{
+  if (!script || !jz_script_can_call(script)) {
+    return false;
+  }
+
+  jz_vm* vm = script->vm;
+  const jz_program* program = &script->program;
+  jz_value* globals = jz_calloc(program->global_count + 1, sizeof(*globals));
+  if (!globals) {
+    jz_script_error(script, "Out of memory");
+    return false;
+  }
+
+  jz_script_retain(script);
+  jz_value* outer = vm->globals;
+  vm->globals = globals;
+  const jz_function* main = &program->functions[program->main];
+  bool ok =
+    jz_vm_call(vm, jz_value_from_pointer(JZ_TAG_FUNCTION, main), NULL, NULL);
+  vm->globals = outer;
+  for (size_t i = 0; i < program->global_count; ++i) {
+    jz_value_clear(&globals[i]);
+  }
+  jz_free(globals);
+  jz_script_release(script);
+  return ok;
+}
+
+static bool
+jz_call_fits(const jz_function* function, const jz_value* args, size_t count)
+{
+  const jz_type_list params = function->type->function.params;
+  if (count != params.count) {
+    jz_script_error(function->script, "`%s` takes %zu argument%s, not %zu",
+                    function->name, params.count, params.count == 1 ? "" : "s",
+                    count);
+    return false;
+  }
+
+  for (size_t i = 0; i < count; ++i) {
+    if (!jz_value_fits(args[i], params.items[i])) {
+      char expected[128];
+      jz_type_format(params.items[i], expected, sizeof(expected));
+      jz_script_error(function->script, "Argument %zu of `%s` must be %s",
+                      i + 1, function->name, expected);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool
+jz_call(jz_value callee, jz_value* args, size_t arg_count, jz_value* out)
+{
+  const jz_function* function =
+    jz_get_kind(callee) == JZ_KIND_FUNCTION ? jz_value_function(callee) : NULL;
+  if (!function || !jz_script_can_call(function->script)
+      || !jz_call_fits(function, args, arg_count)) {
+    for (size_t i = 0; i < arg_count; ++i) {
+      jz_value_clear(&args[i]);
+    }
+    return false;
+  }
+
+  return jz_vm_call(function->script->vm, callee, args, out);
+}
+
+jz_script*
+jz_script_retain(jz_script* script)
+{
+  if (script) {
+    ++script->count;
+  }
+  return script;
+}
+
+static void
+jz_script_unbind(jz_script* script)
+{
+  jz_vm* vm = script->vm;
+  jz_script** link = &vm->scripts;
+  while (*link && *link != script) {
+    link = &(*link)->next;
+  }
+  if (!*link) {
+    return;
+  }
+
+  *link = script->next;
+  for (size_t i = 0; i < script->program.function_count; ++i) {
+    jz_external* external = script->program.functions[i].host;
+    if (external && --external->use_count == 0 && !external->name) {
+      jz_external_free(vm, external);
+    }
+  }
+}
+
+void
+jz_script_release(jz_script* script)
+{
+  if (!script || --script->count > 0) {
+    return;
+  }
+
+  if (script->vm) {
+    jz_script_unbind(script);
+  }
+  jz_program_free(&script->program);
+  jz_free(script);
+  jz_structs_trim();
+}
+
+bool
+jz_script_bind(jz_script* script)
+{
+  const jz_program* program = &script->program;
+  bool ok = true;
+  for (size_t i = 0; i < program->function_count; ++i) {
+    jz_function* function = &program->functions[i];
+    function->script = script;
+    if (!function->external) {
+      continue;
+    }
+
+    function->host = jz_vm_find_external(script->vm, function->host_name);
+    if (!function->host) {
+      jz_log(JZ_LOG_ERR, "Error at %s%s%u:%u: The host has no function `%s`",
+             function->file ? function->file : "", function->file ? ":" : "",
+             function->line, function->column, function->host_name);
+      ok = false;
+    }
+  }
+  if (!ok) {
+    return false;
+  }
+
+  for (size_t i = 0; i < program->function_count; ++i) {
+    if (program->functions[i].host) {
+      ++program->functions[i].host->use_count;
+    }
+  }
+  script->next = script->vm->scripts;
+  script->vm->scripts = script;
+  return true;
+}
+
+bool
+jz_script_find(const jz_script* script, const char* name, jz_value* out)
+{
+  for (size_t i = 0; script && i < script->program.function_count; ++i) {
+    const jz_function* function = &script->program.functions[i];
+    if (function->can_find && strcmp(function->name, name) == 0) {
+      *out = jz_value_from_pointer(JZ_TAG_FUNCTION, function);
+      return true;
+    }
+  }
+
+  return false;
 }

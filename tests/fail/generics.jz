@@ -43,12 +43,12 @@ nothing<int>();
 // error 1: `nothing` is not generic
 let b = one;
 // error 9: `one` is generic, so it can only be called
-map([1], (text: string) => text);
-// error 10: The argument `f` must be (int) -> string, not (string) -> string
-map([1], (n: int) => nothing());
-// error 1: The type `U` of `map` can't be nothing
-map([1], () => 1);
-// error 1: The type `U` of `map` is not known here, add it like in `map<...>(...)`
+[1].map((text: string) => text);
+// error 9: The argument `f` must be (int) -> string, not (string) -> string
+[1].map((n: int) => nothing());
+// error 5: The type `U` of `map` can't be nothing
+[1].map(() => 1);
+// error 5: The type `U` of `map` is not known here, add it like in `map<...>(...)`
 Player {}.heal<int, int>(1);
 // error 11: `Player.heal` has 1 type parameter, not 2
 

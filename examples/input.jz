@@ -21,7 +21,7 @@ while line != null {
   others = [..others, line];
   line = input();
 }
-print("{} others: {}".format(length(others), others));
+print("{} others: {}".format(others.length(), others));
 // => 2 others: ["Bob","Eve"]
 
 // Input is always text, and there is no function to parse numbers yet

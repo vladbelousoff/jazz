@@ -1,7 +1,7 @@
 # Embedding Jazz
 
-A script declares what it needs from your program with `external`. Your program implements it
-under the same name, then runs the script. That's the whole idea.
+Your program loads a script and calls its functions. The script declares what it needs from your
+program with `external`, and your program implements it under the same name. That's the whole idea.
 
 **Use the [C++20 API](#the-c20-api) if you can**, because it converts types for you. The
 [C API](#the-c-api) works everywhere, but you convert values and count references yourself.
@@ -9,24 +9,54 @@ under the same name, then runs the script. That's the whole idea.
 | I want to | Go to |
 | --- | --- |
 | Call my functions from a script | [C++](#the-c20-api), [C](#the-c-api) |
+| Call functions of a script | [C++](#calling-a-script), [C](#calling-a-script-in-c) |
+| Keep the state of a script | [State](#state) |
 | Stop a script with an error | [C++](#errors), [C](#external-functions) |
 | Share structs and enums | [C++](#structs), [C](#values) |
 | Let scripts hold my objects | [C++](#handles), [C](#handles-in-c) |
 | Load scripts from an archive | [Imports](#imports) |
 | Run scripts I don't trust | [Untrusted scripts](#untrusted-scripts) |
 
-## Machines
+## Machines and scripts
 
 Scripts run on a machine: `jz::vm` in C++, `jz_vm` in C.
 
-- **Reuse it.** Each one reserves over 9 MB. Your functions stay registered between scripts,
-  the script's variables don't. A machine still works after a script fails.
-- **One per thread.** Threads can't share values either.
-- **One script at a time.** While it runs, you can't start another or register functions.
-- **Let go of values before the script ends**, if they are structs, handles, enums, functions,
-  or contain one of these.
+- **Reuse it.** Each one reserves over 9 MB, and can have many scripts. It still works after a
+  script fails.
+- **One per thread.** Threads can't share scripts or values either.
+- **Register your functions first.** A script only loads if your program has everything that it
+  declares as `external`. You can replace a function later, but loaded scripts keep the old one.
 
-You pass the source code, not a path. It has to be UTF-8. Errors go to `stderr`.
+A loaded script is a `jz::script` in C++, and a `jz_script` in C. **Load it once**, then call its
+functions as often as you like.
+
+- **It has types of its own.** A struct of one script doesn't fit into another, even if both come
+  from the same file.
+- **Running it is optional.** That runs what is outside of functions, and calls don't need it.
+- **Values can stay** after the script ran. In C++, they keep their script loaded. In C, release them
+  [before the script](#ownership).
+- **Without its machine**, a script can't run anymore, but you can still read its values.
+
+Scripts have to be UTF-8. Errors go to `stderr`.
+
+### State
+
+Functions can't use the variables of the file, so a script remembers nothing between calls. **Keep
+its state in your program**, pass it in and take the new one back:
+
+```
+struct World { time: float = 0.0 }
+
+start() -> World { return World {}; }
+
+update(world: World, dt: float) -> World {
+  return World { ..world, time: world.time + dt };
+}
+```
+
+- **Give the state away**, and it changes in place, no matter how big it is.
+- **Keep a copy**, and the old state stays as it was. Only what changes is copied.
+- **After a failure, a state that you gave away is gone.**
 
 ## Names
 
@@ -45,7 +75,7 @@ name. It never changes, so keep it for as long as you like.
 | --- | --- | --- |
 | Get an id | `jz::id("Hit")`, or just `"Hit"` where one is expected | `jz_id_of("Hit")` |
 | Compare | `id == "Hit"`, or a `switch` | `id == jz_id_of("Hit")` |
-| Get the text back | `value.member_name()`<br>`vm.type_arg_name(index)` | `jz_get_member_name(value, &name)`<br>`jz_type_arg_name(vm, index)` |
+| Get the text back | `value.member_name()`<br>`script.type_arg(index)->text` | `jz_get_member_name(value, &name)`<br>`jz_script_type_arg(script, index, &name)` |
 
 Two names with the same id are extremely unlikely. If a script has them, Jazz reports both and
 doesn't run it. It can't notice when your program's id clashes with another name in the script.
@@ -74,11 +104,11 @@ load(jz_source* source, const char* path, void* user)
   return jz_source_read(source, file); // Or jz_source_set with a text
 }
 
-jz_vm_set_loader(vm, load, NULL);
+jz_vm_set_loader(vm, load, NULL, NULL);
 ```
 
-The loader gets every import, including library files like `json.jz`. Each file is loaded only
-once per script.
+The loader gets every import, including library files like `json.jz`, and the path of a script that
+you load without its text. Each file is loaded only once per script.
 
 ## Input and output
 
@@ -119,25 +149,69 @@ Everything is in [jz.hpp](../include/jz.hpp). It needs no exceptions or RTTI.
 int
 main()
 {
-  jz::library library; // Create it first, so that it is destroyed last
   jz::vm vm;
-  if (!library || !vm) {
-    return 1;
-  }
-
   int32_t score = 0;
   vm.bind("addScore", [&score](int32_t points) { return score += points; });
 
-  return !vm.exec(R"(
+  return !vm.load("score.jz", R"(
     external addScore(points: int) -> int;
     print(addScore(10)); // 10
-  )");
+  )").run();
 }
 ```
 
 `vm.bind` takes lambdas, function pointers, and members of [handle types](#handles). Take
 parameters by value or `const&`, not as `auto`. What a lambda captures by reference has to
-outlive the scripts that call it.
+outlive the machine.
+
+### Calling a script
+
+`load` gets a file from your loader, or takes the text. `find` returns a function, which you call like
+any other:
+
+```cpp
+jz::script script = vm.load("game.jz");
+auto start = script.find<jz::value()>("start");
+auto update = script.find<jz::value(jz::value, float)>("update");
+
+std::optional<jz::value> world = start();
+while (world && is_running) {
+  world = update(std::move(*world), 0.016f);
+}
+```
+
+- **Names are [full names](#names)**, like `"game.update"` or `"Player.heal"`. Generic functions can't
+  be found.
+- **Check if it's there** with `if (update)`. An empty function does nothing when you call it, and so
+  does an empty script, which you get if loading fails.
+- **A call returns a `std::optional`**, or a `bool` for `void`. It is empty after a failure, and the
+  reason is on `stderr`. Wrong types fail too.
+- **`std::move` a `jz::value`** to [give it away](#state).
+
+Your functions can call scripts as well, even the one that runs. Only the destructor of a
+[handle](#handles) can't.
+
+Scripts can also give you functions, which you can keep:
+
+```cpp
+std::vector<jz::function<bool(int32_t)>> handlers;
+vm.bind("onHit", [&](jz::function<bool(int32_t)> handler) {
+  handlers.push_back(std::move(handler));
+});
+```
+
+```
+external onHit(handler: (int) -> bool);
+onHit((amount: int) => amount > 10);
+```
+
+**To load a changed file**, move the state through a C++ type:
+
+```cpp
+auto saved = world->as<world_state>();
+script = vm.load("game.jz");
+world = script.make(*saved);
+```
 
 ### Errors
 
@@ -169,6 +243,7 @@ vm.bind("spend", [&score](int32_t points) -> jz::result<int32_t> {
 | `struct` | Your type, or a `std::shared_ptr` to it, with [`jz::as_struct`](#structs) |
 | `enum` | A C++ `enum` or a `std::variant`, with [`jz::as_enum`](#enums) |
 | `external struct` | Your type, with [`jz::as_handle`](#handles) |
+| `(A) -> R` | [`jz::function<R(A)>`](#calling-a-script) |
 | Anything | [`jz::value`](#values-of-any-type) |
 
 A `std::string_view` parameter is only valid until your function returns. To return something
@@ -180,9 +255,11 @@ the direction you don't need:
 ```cpp
 template <>
 struct jz::converter<celsius> {
-  static bool load(jz_value from, celsius& out) { return jz_get_float(from, &out.degrees); }
+  static bool load(jz_script*, jz_value from, celsius& out) {
+    return jz_get_float(from, &out.degrees);
+  }
 
-  static bool save(jz_vm*, const celsius& from, jz_value* out) {
+  static bool save(jz_script*, const celsius& from, jz_value* out) {
     *out = jz_float(from.degrees);
     return true;
   }
@@ -308,15 +385,15 @@ What you take depends on what you need:
 
 ### Values of any type
 
-A `jz::value` holds anything. Use it where a generic function has a `T`, and ask the machine
-what `T` is:
+A `jz::value` holds anything. Use it where a generic function has a `T`. To ask what `T` is, take the
+script that calls you as a `const jz::script&` before everything else:
 
 ```cpp
-vm.bind("log", [&vm](const jz::value& value) {
+vm.bind("log", [](const jz::script& script, const jz::value& value) {
   if (auto number = value.as<int32_t>()) {
     std::printf("%d\n", static_cast<int>(*number));
   } else {
-    std::printf("A %s\n", std::string(*vm.type_arg_name(0)).c_str());
+    std::printf("A %s\n", script.type_arg(0)->text);
   }
 });
 ```
@@ -349,16 +426,16 @@ if (auto member = value.member("Event")) {
 }
 ```
 
-References are counted for you, but you still have to let go of values
-[before the script ends](#machines).
+References are counted for you, and a value keeps its script loaded, so you can store it anywhere.
+`script.make(x)` turns a C++ value into a `jz::value`.
 
 ### Mixing in the C API
 
 | Function | What it does |
 | --- | --- |
-| `vm.get()`, `value.get()` | Borrows the C type |
-| `jz::value::adopt(raw)` | Takes over your reference |
-| `jz::value::retain(raw)` | Adds a reference |
+| `vm.get()`, `script.get()`, `value.get()` | Borrows the C type |
+| `jz::script::adopt(raw)`, `jz::value::adopt(script, raw)` | Takes over your reference |
+| `jz::script::retain(raw)`, `jz::value::retain(script, raw)` | Adds a reference |
 | `value.release()` | Gives the reference to you |
 
 ## The C API
@@ -369,13 +446,15 @@ as callbacks. Exceptions must not leave them.
 ```c
 #include "jz.h"
 
+#include <string.h>
+
 static bool
-add_score(jz_vm* vm, const jz_value* args, size_t arg_count,
+add_score(jz_script* script, const jz_value* args, size_t arg_count,
           jz_value* result, void* user)
 {
   int32_t points;
   if (arg_count != 1 || !jz_get_int(args[0], &points) || points < 0) {
-    jz_vm_error(vm, "The points can't be negative");
+    jz_script_error(script, "The points can't be negative");
     return false; // Stops the script
   }
 
@@ -388,18 +467,20 @@ add_score(jz_vm* vm, const jz_value* args, size_t arg_count,
 int
 main(void)
 {
-  if (!jz_init()) {
+  int32_t score = 0;
+  jz_vm* vm = jz_vm_new();
+  if (!vm) {
     return 1;
   }
 
-  int32_t score = 0;
-  jz_vm* vm = jz_vm_new();
-  bool ok = vm
-         && jz_vm_register(vm, "addScore", add_score, &score)
-         && jz_vm_exec(vm, "external addScore(points: int) -> int;\n"
-                           "print(addScore(10)); // 10\n");
+  const char text[] = "external addScore(points: int) -> int;\n"
+                      "print(addScore(10)); // 10\n";
+  jz_vm_register(vm, "addScore", add_score, &score, NULL);
+  jz_script* script = jz_script_load_text(vm, "score.jz", text, strlen(text));
+  bool ok = jz_script_run(script);
+  jz_script_release(script);
   jz_vm_free(vm);
-  jz_shutdown();
+  jz_print_leaks();
   return !ok;
 }
 ```
@@ -410,42 +491,62 @@ Functions that can fail return `false`, and only write to `out` when they succee
 
 | Function | What it does |
 | --- | --- |
-| `jz_init()` | Starts the library. Call it first |
-| `jz_shutdown()` | Stops the library. Call it last, after freeing everything. Debug builds report leaks here |
 | `jz_vm_new()` | Creates a machine, or returns `NULL` when out of memory |
 | `jz_vm_free(vm)` | Frees a machine. `NULL` is fine |
-| `jz_vm_register(vm, name, fn, user)` | Implements an `external` function, or replaces it |
-| `jz_vm_exec(vm, input)` | Checks, compiles and runs a script |
-| `jz_vm_dump_bytecode(vm, input)` | Prints the compiled instructions |
-| `jz_vm_set_loader(vm, loader, user)` | Changes how [imports](#imports) are found. `NULL` goes back to the default |
-| `jz_source_set(source, text, length)` | Gives the text of an import to Jazz, which copies it |
-| `jz_source_read(source, path)` | Reads the text of an import from a file |
-| `jz_vm_error(vm, fmt, ...)` | Explains why your function fails |
-| `jz_type_arg(vm, index)`<br>`jz_type_arg_name(vm, index)` | Tells what a [type parameter](#generic-functions) is |
+| `jz_vm_register(vm, name, fn, user, release)` | Implements an `external` function, or replaces it |
+| `jz_vm_set_loader(vm, loader, user, release)` | Changes how [files](#imports) are found. `NULL` goes back to the default |
+| `jz_source_set(source, text, length)` | Gives the text of a file to Jazz, which copies it |
+| `jz_source_read(source, path)` | Reads the text of a file |
+| `jz_script_load(vm, path)` | Gets a script from the loader, and checks and compiles it |
+| `jz_script_load_text(vm, file, text, length)` | The same with a text. The file is only for messages, and can be `NULL` |
+| `jz_script_retain(script)`<br>`jz_script_release(script)` | Adds or drops a reference. `NULL` is fine |
+| `jz_script_run(script)` | Runs what is outside of functions. `NULL` just fails, so you can check once |
+| `jz_script_find(script, name, &out)` | Finds a function |
+| `jz_call(function, args, count, &out)` | [Calls](#calling-a-script-in-c) a function |
+| `jz_script_error(script, fmt, ...)` | Explains why your function fails |
+| `jz_script_type_arg(script, index, &name)` | Tells what a [type parameter](#generic-functions) is |
 | `jz_id_of(name)`<br>`jz_id_of_text(text, length)` | Returns the [id](#names-are-ids) of a name |
-| `jz_exec(input)` | Runs a script on a temporary machine |
-| `jz_dump_ast(input)` | Prints the syntax tree as JSON, without checking types or loading imports |
+| `jz_print_leaks()` | Prints memory that was never released, in debug builds. Call it at the end |
+
+[jz_tools.h](../include/jz_tools.h) has two more, which print to `stdout`: `jz_print_ast` and
+`jz_print_bytecode`.
 
 ### External functions
 
 - **`args`** are in the order of the declaration, and you only borrow them. Methods are
   registered as `"Struct.method"` and get `self` first.
 - **`result`** starts as `null`. What you put there must match the declared type.
-- **`user`** is the pointer you registered. Keep it valid while scripts can call the function.
+- **`user`** is the pointer you registered. `release` gets it when nothing needs the function
+  anymore. Pass `NULL` if you free it yourself, after the machine.
 - **Return `false`** to stop the script. If you already set `result`, it is released for you.
 
-Calling a function that nobody registered stops the script too.
+### Calling a script in C
+
+`jz_call` takes over the arguments, even when it fails. So [the state](#state) changes in place, if you
+don't retain it:
+
+```c
+jz_value update;
+if (jz_script_find(script, "update", &update)) {
+  jz_value args[] = {world, jz_float(0.016f)};
+  world = jz_null(); // It's gone, even if the call fails
+  ok = jz_call(update, args, 2, &world);
+}
+```
+
+The result is yours. Pass `NULL` if you don't need it.
 
 ### Generic functions
 
-Register `external get<T>(entity: int) -> ?T;` once for all types. `jz_type_arg` returns the
-[id](#names-are-ids) of what `T` is in this call, or zero if there is no such parameter:
+Register `external get<T>(entity: int) -> ?T;` once for all types. `jz_script_type_arg` tells what `T`
+is in this call, with its text and its [id](#names-are-ids):
 
 ```c
-if (jz_type_arg(vm, 0) == jz_id_of("Health")) {
+jz_name type;
+if (jz_script_type_arg(script, 0, &type) && type.id == jz_id_of("Health")) {
 ```
 
-`jz_type_arg_name` returns the text instead, or `NULL`. Copy it if you want to keep it.
+The text is valid as long as the script.
 
 ### Values
 
@@ -460,19 +561,20 @@ Every `name`, `member` and `field` here is an [id](#names-are-ids), like `jz_id_
 | `string` | `jz_new_string(text, length, &out)` | `jz_get_string(value, &text, &length)` |
 | `[T]` | `jz_new_array(&out)`<br>`jz_array_push(&array, value)` | `jz_get_length(array, &out)`<br>`jz_get_item(array, index, &out)` |
 | `[K: V]` | `jz_new_dict(&out)`<br>`jz_dict_put(&dict, key, value)` | `jz_get_entry_count(dict, &out)`<br>`jz_get_entry(dict, index, &key, &value)` |
-| `struct` | `jz_new_struct(vm, name, &out)`<br>`jz_set_field(&target, field, value)` | `jz_get_field(value, field, &out)` |
-| `enum` | `jz_new_enum(vm, name, member, &out)`<br>`jz_set_field(&target, value_name, value)` | `jz_get_enum(value, name, &member)`<br>`jz_get_field(value, value_name, &out)` |
-| `external struct` | `jz_new_handle(vm, name, pointer, release, &out)`<br>`jz_new_shared_handle(vm, name, pointer, owner, release, &out)` | `jz_get_handle(value, name, &out)`<br>`jz_get_handle_owner(value, name, &out)` |
+| `struct` | `jz_new_struct(script, name, &out)`<br>`jz_set_field(&target, field, value)` | `jz_get_field(value, field, &out)` |
+| `enum` | `jz_new_enum(script, name, member, &out)`<br>`jz_set_field(&target, value_name, value)` | `jz_get_enum(value, name, &member)`<br>`jz_get_field(value, value_name, &out)` |
+| `external struct` | `jz_new_handle(script, name, pointer, release, &out)`<br>`jz_new_shared_handle(script, name, pointer, owner, release, &out)` | `jz_get_handle(value, name, &out)`<br>`jz_get_handle_owner(value, name, &out)` |
 
 - **Nothing is converted.** `jz_get_float` fails for an `int`, for example.
 - **Set every field** of a struct and every value of an enum member. The script's defaults
   don't apply.
 - **Strings** are UTF-8 with the length in bytes. The text you read ends with a null character,
-  so pass `NULL` if you don't need the length. Text from `jz_get_member_name` is valid until the
-  script ends.
+  so pass `NULL` if you don't need the length. Text from `jz_get_member_name` is valid as
+  long as the script.
 - **Dictionary keys** are all `int`, all `bool`, all `string`, or all an enum without values.
   Entries stay in the order they were added.
-- **Functions** of a script can only be retained, stored and returned.
+- **Functions** of a script can be called with [`jz_call`](#calling-a-script-in-c).
+- **For a value of any type**, `jz_get_kind(value)` returns `JZ_KIND_INT`, `JZ_KIND_STRUCT` and so on.
 
 ### Handles in C
 
@@ -485,7 +587,7 @@ typedef struct
 } texture;
 
 static bool
-load_texture(jz_vm* vm, const jz_value* args, size_t arg_count,
+load_texture(jz_script* script, const jz_value* args, size_t arg_count,
              jz_value* result, void* user)
 {
   texture* image = malloc(sizeof(*image));
@@ -494,7 +596,7 @@ load_texture(jz_vm* vm, const jz_value* args, size_t arg_count,
   }
 
   image->width = 64;
-  if (!jz_new_handle(vm, jz_id_of("Texture"), image, free, result)) {
+  if (!jz_new_handle(script, jz_id_of("Texture"), image, free, result)) {
     free(image); // The script didn't take it
     return false;
   }
@@ -502,7 +604,7 @@ load_texture(jz_vm* vm, const jz_value* args, size_t arg_count,
 }
 
 static bool
-texture_width(jz_vm* vm, const jz_value* args, size_t arg_count,
+texture_width(jz_script* script, const jz_value* args, size_t arg_count,
               jz_value* result, void* user)
 {
   void* image;
@@ -524,8 +626,9 @@ struct Texture impl { external width() -> int; }
 external loadTexture() -> Texture;
 ```
 
-The release function runs once, when nothing uses the handle anymore. Pass `NULL` if your
-program keeps the object. It doesn't run when `jz_new_handle` fails, so free the object yourself.
+The release function runs once, when nothing uses the handle anymore, and it can't call scripts.
+Pass `NULL` if your program keeps the object. It doesn't run when `jz_new_handle` fails, so free
+the object yourself.
 
 If your object counts its own references, use `jz_new_shared_handle`. It also takes an owner,
 which stands for the script's reference. The release function gets the owner instead of the
@@ -539,8 +642,12 @@ drops one. For numbers and other simple values, both do nothing.
 | Value | What to do |
 | --- | --- |
 | From `jz_new_...` | It's yours. Release it, store it or return it |
-| Passed to `jz_array_push`, `jz_dict_put` or `jz_set_field` | It's gone, even if the call fails. The same goes for the key |
+| From `jz_script_find` or `jz_call` | The same |
+| Passed to `jz_call`, `jz_array_push`, `jz_dict_put` or `jz_set_field` | It's gone, even if the call fails. The same goes for the key |
 | From `args` or `jz_get_...` | It's borrowed. Retain it before you store or return it |
+
+**Release the values of a script before the script**, if they are structs, handles, enums, functions, or
+contain one of these.
 
 Changing an array, dictionary, struct or enum that has other references copies it first, so
 nobody else sees the change.

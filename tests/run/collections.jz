@@ -40,8 +40,8 @@ let table = squares([:], 500);
 print(table[7 * 321]); // => 103041
 print(table[1]); // => null
 
-let long = reduce(range(0, 1000), cast<[int]>([]), (rest: [int], n: int) => [..rest, n]);
-print(length(long)); // => 1000
+let long = range(0, 1000).reduce(cast<[int]>([]), (rest: [int], n: int) => [..rest, n]);
+print(long.length()); // => 1000
 print(long[999]); // => 999
 
 // Growing one of them leaves the others alone

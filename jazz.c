@@ -2,7 +2,7 @@
 #define _POSIX_C_SOURCE 200809L /* For readlink */
 #endif
 
-#include "jz.h"
+#include "jz_tools.h"
 #include "src/jz_system.h"
 #include "src/jz_util.h"
 
@@ -120,13 +120,13 @@ typedef struct
 } jazz_args;
 
 static bool
-jazz_get_args(jz_vm* vm,
+jazz_get_args(jz_script* script,
               const jz_value* args,
               size_t arg_count,
               jz_value* result,
               void* user)
 {
-  (void)vm;
+  (void)script;
   (void)args;
   (void)arg_count;
   const jazz_args* script_args = user;
@@ -144,7 +144,7 @@ static bool
 jazz_run(const char* input,
          char* directory,
          jazz_args* args,
-         bool (*run)(jz_vm* vm, const char* input))
+         bool prints_bytecode)
 {
   jz_vm* vm = jz_vm_new();
   if (!vm) {
@@ -152,9 +152,15 @@ jazz_run(const char* input,
     return false;
   }
 
-  jz_vm_set_loader(vm, jazz_load, directory);
-  bool ok = jz_vm_register(vm, "process.args", jazz_get_args, args)
-         && run(vm, input);
+  jz_vm_set_loader(vm, jazz_load, directory, NULL);
+  bool ok = jz_vm_register(vm, "process.args", jazz_get_args, args, NULL);
+  if (ok && prints_bytecode) {
+    ok = jz_print_bytecode(vm, input);
+  } else if (ok) {
+    jz_script* script = jz_script_load_text(vm, NULL, input, strlen(input));
+    ok = jz_script_run(script);
+    jz_script_release(script);
+  }
   jz_vm_free(vm);
   return ok;
 }
@@ -196,8 +202,8 @@ jazz_read_args(int* count)
 static bool
 jazz_main(int argc, char* argv[])
 {
-  bool (*run)(jz_vm*, const char*) = jz_vm_exec;
-  bool dump_ast = false;
+  bool prints_bytecode = false;
+  bool prints_ast = false;
   const char* path = NULL;
   bool valid = true;
   jazz_args args = {0};
@@ -205,9 +211,9 @@ jazz_main(int argc, char* argv[])
   /* The script gets everything after its path, also options */
   for (int i = 1; i < argc && !path; ++i) {
     if (strcmp(argv[i], "--ast") == 0) {
-      dump_ast = true;
+      prints_ast = true;
     } else if (strcmp(argv[i], "--bytecode") == 0) {
-      run = jz_vm_dump_bytecode;
+      prints_bytecode = true;
     } else if (argv[i][0] == '-') {
       valid = false;
     } else {
@@ -233,11 +239,9 @@ jazz_main(int argc, char* argv[])
     return false;
   }
 
-  bool ok = jz_init();
-  if (ok) {
-    ok = dump_ast ? jz_dump_ast(input) : jazz_run(input, directory, &args, run);
-    jz_shutdown();
-  }
+  bool ok = prints_ast ? jz_print_ast(input)
+                       : jazz_run(input, directory, &args, prints_bytecode);
+  jz_print_leaks();
 
   free(input);
 

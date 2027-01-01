@@ -3,54 +3,54 @@ print(numbers); // => [1,2,3,4,5]
 print(range(3, 3)); // => []
 print(range(5, 1)); // => []
 print(range(2147483645, 2147483647)); // => [2147483645,2147483646]
-print(length(numbers)); // => 5
+print(numbers.length()); // => 5
 
-print(filter(numbers, (n: int) => n % 2 == 1)); // => [1,3,5]
-print(map(numbers, (n: int) => n * n)); // => [1,4,9,16,25]
-print(reduce(numbers, "", (text: string, n: int) => text + n.toString())); // => 12345
-print(reverse(["a", "b" + "c"])); // => ["bc","a"]
-print(reverse<int>([])); // => []
+print(numbers.filter((n: int) => n % 2 == 1)); // => [1,3,5]
+print(numbers.map((n: int) => n * n)); // => [1,4,9,16,25]
+print(numbers.reduce("", (text: string, n: int) => text + n.toString())); // => 12345
+print(["a", "b" + "c"].reverse()); // => ["bc","a"]
+print([].reverse<int>()); // => []
 
-print(find(numbers, (n: int) => n > 3)); // => 4
-print(find(numbers, (n: int) => n > 5)); // => null
-print(any(numbers, (n: int) => n == 5)); // => true
-print(any<int>([], (n: int) => true)); // => false
-print(all(numbers, (n: int) => n < 5)); // => false
-print(all<int>([], (n: int) => false)); // => true
-print(contains([[1], [2]], [1 + 1])); // => true
-print(contains(["a"], "b")); // => false
-print(contains([1, null], null)); // => true
+print(numbers.find((n: int) => n > 3)); // => 4
+print(numbers.find((n: int) => n > 5)); // => null
+print(numbers.any((n: int) => n == 5)); // => true
+print([].any<int>((n: int) => true)); // => false
+print(numbers.all((n: int) => n < 5)); // => false
+print([].all<int>((n: int) => false)); // => true
+print([[1], [2]].contains([1 + 1])); // => true
+print(["a"].contains("b")); // => false
+print([1, null].contains(null)); // => true
 
 // `any` and `find` stop as soon as they know the result
 let isFound = (text: string) => {
   print("looks at " + text);
   return text == "xy";
 };
-print(find(["x" + "y", "z"], isFound));
+print(["x" + "y", "z"].find(isFound));
 // => looks at xy
 // => xy
-print(any(["xy", "z"], isFound));
+print(["xy", "z"].any(isFound));
 // => looks at xy
 // => true
 
 // They are values like other functions
 let from = range;
 print(from(1, 3)); // => [1,2]
-print(map([range, (a: int, b: int) => [b, a]], (f: (int, int) -> [int]) => f(1, 3)));
+print([range, (a: int, b: int) => [b, a]].map((f: (int, int) -> [int]) => f(1, 3)));
 // => [[1,2],[3,1]]
 
 // The callback can call builtins, and the result can replace the array
-print(map([1, 2, 3], (n: int) => reduce(range(0, n), 0, (a: int, b: int) => a + b)));
+print([1, 2, 3].map((n: int) => range(0, n).reduce(0, (a: int, b: int) => a + b)));
 // => [0,1,3]
 let list = ["a" + "b", "c" + "d"];
-list = map(list, (text: string) => text + length([..list, text]).toString());
+list = list.map((text: string) => text + [..list, text].length().toString());
 print(list); // => ["ab3","cd3"]
 
 sumTo(n: int) -> int {
   if n == 0 {
     return 0;
   }
-  return n + reduce([n - 1], 0, (sum: int, m: int) => sum + sumTo(m));
+  return n + [n - 1].reduce(0, (sum: int, m: int) => sum + sumTo(m));
 }
 print(sumTo(150)); // => 11325
 
@@ -61,6 +61,39 @@ countDown(n: int) -> int {
     next = [n - 1];
   }
   let add = (sum: int, m: int) => sum + countDown(m);
-  return reduce(next, 1, add);
+  return next.reduce(1, add);
 }
 print(countDown(200)); // => 201
+
+// The names of methods are free for everything else
+length(items: [int]) -> int { return items.length() * 10; }
+print(length([1, 2])); // => 20
+let all = [1, 2, 3];
+for find in all.filter((map: int) => map != 2) {
+  print(find);
+}
+// => 1
+// => 3
+struct Box { length: int, map: (int) -> int }
+struct Box impl {
+  contains(n: int) -> bool { return n < self.length; }
+}
+let box = Box { length: 5, map: (n: int) => n + 1 };
+print([box.length, box.map(1)]); // => [5,2]
+print([box.contains(4), box.contains(5)]); // => [true,false]
+
+// A generic function knows that `[T]` is an array, whatever `T` is
+last<T>(items: [T]) -> ?T {
+  if items.length() == 0 {
+    return null;
+  }
+  return items.reverse()[0];
+}
+print(last(["a", "b"])); // => b
+print(last([[1], [2, 3]])); // => [2,3]
+print([].length()); // => 0
+
+print(range(0, 10)
+  .filter((n: int) => n % 2 == 0)
+  .map((n: int) => n * n)
+  .reduce(0, (sum: int, n: int) => sum + n)); // => 120

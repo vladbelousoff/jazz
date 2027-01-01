@@ -1,0 +1,21 @@
+// The host has to implement everything, also what nobody calls
+external playSound(name: string);
+// error 10: The host has no function `playSound`
+
+external struct Texture;
+struct Texture impl {
+  external width() -> int;
+  // error 12: The host has no function `Texture.width`
+}
+
+// Once for each type that the script uses
+external load<T>() -> ?T;
+// error 10: The host has no function `load`
+// error 10: The host has no function `load`
+load<int>();
+load<string>();
+
+// Nobody uses it, so there is nothing to check
+external save<T>(value: T);
+
+print("This doesn't run");

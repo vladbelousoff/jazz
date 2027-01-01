@@ -1,6 +1,6 @@
 // The error goes through `map`, which has made some of the texts by then
 let names = ["a", "b"];
-map(names, (name: string) => {
+names.map((name: string) => {
   let copies = [name + "1", name + "2"];
-  return copies[length(names)]; // runtime error in `closure`: The index 2 is out of range, the array has 2 items
+  return copies[names.length()]; // runtime error in `closure`: The index 2 is out of range, the array has 2 items
 });

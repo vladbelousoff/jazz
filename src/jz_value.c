@@ -104,7 +104,8 @@ jz_structs_remove(jz_struct_table* table, uint32_t index)
 void
 jz_structs_trim(void)
 {
-  if (jz_structs.slots && jz_structs.live_count == 0) {
+  if (jz_structs.slots && jz_structs.live_count == 0
+      && jz_structs.releasing == 0) {
     jz_free(jz_structs.slots);
     jz_structs = (jz_struct_table){0};
   }
@@ -174,8 +175,10 @@ jz_object_destroy(jz_object* object)
         if (instance->info->kind == JZ_STRUCT_EXTERNAL) {
           const jz_external_object* external = (jz_external_object*)object;
           if (external->release) {
+            ++jz_structs.releasing;
             external->release(external->owner ? external->owner
                                               : external->pointer);
+            --jz_structs.releasing;
           }
           break;
         }

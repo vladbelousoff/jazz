@@ -37,8 +37,8 @@ orElse<T>(value: ?T, other: T) -> T { return value ?? other; }
 print(orElse(null, 7)); // => 7
 print(orElse(first(players), Player { name: "none" }).name); // => Ada
 print(orElse<?int>(null, null)); // => null
-print(map([1, 2], (n: ?int) => n ?? 0)); // => [1,2]
-print(map<int, ?int>([1], (n: int) => cast<?int>(null))); // => [null]
+print([1, 2].map((n: ?int) => n ?? 0)); // => [1,2]
+print([1].map<int, ?int>((n: int) => cast<?int>(null))); // => [null]
 
 // Generic functions call themselves and each other
 repeat<T>(value: T, n: int) -> [T] {
@@ -47,7 +47,7 @@ repeat<T>(value: T, n: int) -> [T] {
 }
 print(repeat("x", 3)); // => ["x","x","x"]
 
-pairs<T>(items: [T]) -> [[T]] { return map(items, (item: T) => two(item)); }
+pairs<T>(items: [T]) -> [[T]] { return items.map((item: T) => two(item)); }
 two<T>(item: T) -> [T] { return [item, item]; }
 print(pairs([1.5, 2.5])); // => [[1.5,1.5],[2.5,2.5]]
 

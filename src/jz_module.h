@@ -2,7 +2,6 @@
 
 #include "jz.h"
 #include "jz_arena.h"
-#include "jz_name.h"
 #include "jz_names.h"
 #include "jz_parser.h"
 #include "jz_token.h"
@@ -43,7 +42,7 @@ typedef struct jz_import
   const struct jz_import* next;
 } jz_import;
 
-/* A parsed file. The script itself has no name and no file */
+/* A parsed file. The script itself has no name, and maybe no file */
 typedef struct jz_module
 {
   jz_name name;
@@ -63,6 +62,8 @@ typedef struct jz_module
  * The modules live in the arena, but their names go to `names`, because errors
  * at runtime need them. Free the modules even when this fails.
  *
+ * The file of the script is only for messages, can be NULL, and isn't copied.
+ *
  * All names in the files go to `known`, which points to their text.
  */
 bool
@@ -71,6 +72,7 @@ jz_modules_load(jz_module** modules,
                 jz_arena* arena,
                 jz_arena* names,
                 jz_names* known,
+                const char* file,
                 const char* input);
 
 /* Returns NULL when no module of the library has this name */

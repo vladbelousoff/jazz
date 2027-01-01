@@ -1,27 +1,33 @@
-// These functions are always there, without an import. Together they
-// replace most loops. Like everything, they return new arrays
+// Every array has these methods. Together they replace most loops.
+// Like everything, they return new arrays
 let numbers = range(1, 6);
 print(numbers); // => [1,2,3,4,5]
-print(length(numbers)); // => 5
-print(reverse(numbers)); // => [5,4,3,2,1]
-print(contains(numbers, 3)); // => true
+print(numbers.length()); // => 5
+print(numbers.reverse()); // => [5,4,3,2,1]
+print(numbers.contains(3)); // => true
 
 // Change every item
-print(map(numbers, (n: int) => n * n)); // => [1,4,9,16,25]
+print(numbers.map((n: int) => n * n)); // => [1,4,9,16,25]
 
 // Keep some items
-print(filter(numbers, (n: int) => n % 2 == 1)); // => [1,3,5]
+print(numbers.filter((n: int) => n % 2 == 1)); // => [1,3,5]
 
 // Combine all items into one value, which starts with 0 here
-print(reduce(numbers, 0, (sum: int, n: int) => sum + n)); // => 15
+print(numbers.reduce(0, (sum: int, n: int) => sum + n)); // => 15
 
 // The first match, or null if there is none
-print(find(numbers, (n: int) => n > 3)); // => 4
-print(find(numbers, (n: int) => n > 9)); // => null
+print(numbers.find((n: int) => n > 3)); // => 4
+print(numbers.find((n: int) => n > 9)); // => null
 
 // Ask about the items
-print(any(numbers, (n: int) => n > 4)); // => true
-print(all(numbers, (n: int) => n > 4)); // => false
+print(numbers.any((n: int) => n > 4)); // => true
+print(numbers.all((n: int) => n > 4)); // => false
+
+// One after another, they read like a list of steps
+print(numbers
+  .filter((n: int) => n % 2 == 1)
+  .map((n: int) => n * n)
+  .reverse()); // => [25,9,1]
 
 // All of it together
 struct Player {
@@ -33,12 +39,12 @@ let players = [
   Player { name: "Bob", hp: 0 },
   Player { name: "Eve", hp: 30 },
 ];
-let alive = filter(players, (player: Player) => player.hp > 0);
-print(map(alive, (player: Player) => player.name));
+let alive = players.filter((player: Player) => player.hp > 0);
+print(alive.map((player: Player) => player.name));
 // => ["Ada","Eve"]
-print(reduce(alive, 0, (sum: int, player: Player) => sum + player.hp));
+print(alive.reduce(0, (sum: int, player: Player) => sum + player.hp));
 // => 100
 
-// The others are `print`, `input`, `prompt` and `cast`.
-// Wrong, because their names are taken:
-// let map = 1;
+// `range`, `print`, `input`, `prompt` and `cast` are functions, and
+// always there too. Wrong, because their names are taken:
+// let range = 1;

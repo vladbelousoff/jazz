@@ -8,4 +8,4 @@ pick(items: [Vec2], index: int, by: float) -> Vec2 {
 }
 
 print(pick([Vec2 { x: 1.0, y: 0.0 }], 0, 1.0)); // => {"x":3.0,"y":2.0}
-map([Vec2 { x: 1.0, y: 1.0 }], (item: Vec2) => pick([item, item], 2, 1.0));
+[Vec2 { x: 1.0, y: 1.0 }].map((item: Vec2) => pick([item, item], 2, 1.0));

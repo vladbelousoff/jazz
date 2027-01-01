@@ -74,11 +74,5 @@ jz_grow_at(const char* file,
            size_t needed,
            size_t size);
 
-bool
-jz_memory_init(void);
-
-void
-jz_memory_shutdown(void);
-
 void
 jz_memory_report(void);

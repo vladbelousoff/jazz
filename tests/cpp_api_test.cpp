@@ -124,10 +124,10 @@ template <>
 struct jz::converter<celsius>
 {
   static bool
-  load(jz_value from, celsius& out) { return jz_get_float(from, &out.degrees); }
+  load(jz_script*, jz_value from, celsius& out) { return jz_get_float(from, &out.degrees); }
 
   static bool
-  save(jz_vm*, const celsius& from, jz_value* out)
+  save(jz_script*, const celsius& from, jz_value* out)
   {
     *out = jz_float(from.degrees);
     return true;
@@ -170,6 +170,12 @@ static_assert(jz::readable<std::unordered_map<state, std::vector<vec2>>>);
 static_assert(!jz::readable<char>);
 static_assert(jz::id("Hit") == std::string_view("Hits").substr(0, 3));
 
+static bool
+run(jz::vm& vm, const std::string& text)
+{
+  return vm.load("test.jz", text).run();
+}
+
 struct machine
 {
   jz::vm vm;
@@ -185,7 +191,7 @@ struct machine
       return {};
     };
     return vm.bind("expect", expect)
-        && vm.exec("external expect(ok: bool);" + script);
+        && run(vm, "external expect(ok: bool);" + script);
   }
 };
 
@@ -235,10 +241,10 @@ TEST_CASE_FIXTURE(machine, "a function can fail")
   CHECK_FALSE(exec(half + "half(3);"));
 
   /* Also inside of a builtin, which has to clean up */
-  CHECK(exec(half + "expect(map([2, 4], half) == [1, 2]);"));
-  CHECK_FALSE(exec(half + "map([2, 3], half);"));
-  CHECK_FALSE(exec(half + "any([2, 3], (n: int) => half(n) == 0);"));
-  CHECK_FALSE(exec(half + R"(map(["a" + "b"], (text: string) => half(length(text) + 1));)"));
+  CHECK(exec(half + "expect([2, 4].map(half) == [1, 2]);"));
+  CHECK_FALSE(exec(half + "[2, 3].map(half);"));
+  CHECK_FALSE(exec(half + "[2, 3].any((n: int) => half(n) == 0);"));
+  CHECK_FALSE(exec(half + R"(["a" + "b"].map((text: string) => half(text.length() + 1));)"));
 }
 
 TEST_CASE_FIXTURE(machine, "the machine owns the function until it is replaced")
@@ -448,10 +454,14 @@ TEST_CASE_FIXTURE(machine, "a value can have any type")
 
 TEST_CASE_FIXTURE(machine, "a function knows its type arguments")
 {
-  vm.bind("typeName", [&] { return std::string(vm.type_arg_name(0).value_or("")); });
-  vm.bind("isInt", [&] { return vm.type_arg(0) == "int" && !vm.type_arg(1); });
-  vm.bind("Player.typeName", [&](const jz::value&) {
-    return std::string(vm.type_arg_name(0).value_or(""));
+  vm.bind("typeName", [](const jz::script& script) {
+    return std::string(script.type_arg(0)->text);
+  });
+  vm.bind("isInt", [](const jz::script& script) {
+    return script.type_arg(0)->id == "int" && !script.type_arg(1);
+  });
+  vm.bind("Player.typeName", [](const jz::script& script, const jz::value&) {
+    return std::string(script.type_arg(0)->text);
   });
 
   CHECK(exec(R"(
@@ -465,8 +475,7 @@ TEST_CASE_FIXTURE(machine, "a function knows its type arguments")
     expect(arrayName(true) == "[bool]");
     expect(isInt<int>());
   )"));
-  CHECK_FALSE(vm.type_arg(0));
-  CHECK_FALSE(vm.type_arg_name(0));
+  CHECK_FALSE(vm.load("test.jz", "").type_arg(0));
 }
 
 TEST_CASE_FIXTURE(machine, "structs are converted")
@@ -800,7 +809,7 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   )";
   for (const char* call : {"encode()", "pretty(1, 2)"}) {
     CAPTURE(call);
-    CHECK_FALSE(vm.exec("import json; json."s + call + ";"));
+    CHECK_FALSE(run(vm, "import json; json."s + call + ";"));
   }
 
   library = R"(
@@ -813,7 +822,7 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   )";
   for (const char* call : {R"(parse(""))", R"(parse("let"))", "tokenize()"}) {
     CAPTURE(call);
-    CHECK_FALSE(vm.exec("import syntax; syntax."s + call + ";"));
+    CHECK_FALSE(run(vm, "import syntax; syntax."s + call + ";"));
   }
 
   library = R"(
@@ -830,7 +839,7 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
                            "exists()", R"(remove(""))", R"(list("."))", R"(list("missing"))",
                            "createDirectory()"}) {
     CAPTURE(call);
-    CHECK_FALSE(vm.exec("import fs; fs."s + call + ";"));
+    CHECK_FALSE(run(vm, "import fs; fs."s + call + ";"));
   }
 }
 
@@ -852,15 +861,277 @@ TEST_CASE_FIXTURE(machine, "only `print`, `input` and `prompt` can be replaced")
   CHECK(asked == "Name? ");
 
   vm.bind("find", [] { return 0; });
-  CHECK(exec("expect(find([1, 2], (n: int) => n > 1) == 2);"));
+  CHECK(exec("expect([1, 2].find((n: int) => n > 1) == 2);"));
 }
 
-TEST_CASE_FIXTURE(machine, "nothing can be bound while a script runs")
+TEST_CASE_FIXTURE(machine, "loaded scripts keep a function that was replaced")
 {
-  bool bound = true;
-  vm.bind("bind", [&] { bound = vm.bind("late", [] {}); });
-  CHECK(exec("external bind(); bind();"));
-  CHECK_FALSE(bound);
+  auto first = std::make_shared<int>(0);
+  auto second = std::make_shared<int>(0);
+  vm.bind("count", [first] { ++*first; });
+  vm.bind("replace", [&] { return vm.bind("count", [second] { ++*second; }); });
+
+  const char* text = "external count(); external replace() -> bool; replace(); count();";
+  jz::script script = vm.load("test.jz", text);
+  CHECK(script.run());
+  CHECK(*first == 1);
+  CHECK(*second == 0);
+  CHECK(first.use_count() == 2);
+
+  script = jz::script();
+  CHECK(first.use_count() == 1);
+  CHECK(run(vm, text));
+  CHECK(*second == 1);
+}
+
+static const char* const game = R"(
+  struct World { time: float = 0.0, hits: [int] = [] }
+  enum Event { Hit(amount: int), Died }
+  start() -> World { return World {}; }
+  update(world: World, dt: float) -> World {
+    return World { ..world, time: world.time + dt };
+  }
+  hit(world: World, amount: int) -> World {
+    return World { ..world, hits: [..world.hits, amount] };
+  }
+  lastEvent() -> Event { return Event.Hit(7); }
+  divide(a: int, b: int) -> int { return a / b; }
+  nest(n: int) -> int { return 1 + nest(n); }
+  adder(n: int) -> (int) -> int { return (m: int) => n + m; }
+  first<T>(items: [T]) -> T { return items[0]; }
+  struct Counter { count: int = 0 }
+  struct Counter impl {
+    next(by: int) -> Counter { return Counter { count: self.count + by }; }
+  }
+)";
+
+struct counter
+{
+  int32_t count;
+};
+
+template <>
+inline constexpr auto jz::type_of<counter> =
+  jz::as_struct("Counter", jz::field("count", &counter::count));
+
+TEST_CASE_FIXTURE(machine, "the host keeps the state of a script")
+{
+  jz::script script = vm.load("game.jz", game);
+  auto start = script.find<jz::value()>("start");
+  auto update = script.find<jz::value(jz::value, float)>("update");
+  auto hit = script.find<jz::value(jz::value, int32_t)>("hit");
+  CHECK((start && update && hit));
+
+  std::optional<jz::value> world = start();
+  for (int i = 0; world && i < 4; ++i) {
+    world = update(std::move(*world), 0.25f);
+  }
+  CHECK(world);
+  CHECK(world->field<float>("time") == 1.0f);
+
+  /* A copy of the state stays as it is */
+  std::optional<jz::value> next = hit(*world, 3);
+  CHECK(next);
+  next = hit(std::move(*next), 4);
+  CHECK(next);
+  CHECK(next->field<std::vector<int32_t>>("hits") == std::vector{3, 4});
+  CHECK(world->field<std::vector<int32_t>>("hits") == std::vector<int32_t>());
+}
+
+TEST_CASE_FIXTURE(machine, "functions are found by their full names")
+{
+  jz::script script = vm.load("game.jz", game);
+  auto next = script.find<counter(counter, int32_t)>("Counter.next");
+  CHECK(next);
+  CHECK(next(counter{2}, 3)->count == 5);
+
+  for (const char* name : {"missing", "first", "first<int>", "World", "World.time",
+                           "World.hits", "closure", "<main>", "print", ""}) {
+    CAPTURE(name);
+    CHECK_FALSE(script.find<void()>(name));
+  }
+  CHECK_FALSE(script.find<void()>("missing")());
+  CHECK_FALSE(jz::script().find<void()>("start"));
+
+  vm.set_loader([](std::string_view path) {
+    return path == "main.jz" ? std::optional("import tools;"s)
+         : path == "tools.jz"
+           ? std::optional("package tools; twice(n: int) -> int { return n * 2; }"s)
+           : std::nullopt;
+  });
+  script = vm.load("main.jz");
+  CHECK(script.find<int32_t(int32_t)>("tools.twice")(4) == 8);
+  CHECK_FALSE(vm.load("missing.jz"));
+}
+
+TEST_CASE_FIXTURE(machine, "calls with wrong types fail")
+{
+  jz::script script = vm.load("game.jz", game);
+  CHECK(script.find<int32_t(int32_t, int32_t)>("divide")(6, 3) == 2);
+  CHECK_FALSE(script.find<int32_t(int32_t, float)>("divide")(6, 3));
+  CHECK_FALSE(script.find<int32_t(int32_t)>("divide")(6));
+  CHECK_FALSE(script.find<std::string(int32_t, int32_t)>("divide")(6, 3));
+  CHECK_FALSE(script.find<int32_t(int64_t, int32_t)>("divide")(int64_t(1) << 40, 3));
+}
+
+TEST_CASE_FIXTURE(machine, "a script works after a call fails")
+{
+  jz::script script = vm.load("game.jz", game);
+  auto divide = script.find<int32_t(int32_t, int32_t)>("divide");
+  CHECK_FALSE(divide(1, 0));
+  CHECK_FALSE(script.find<int32_t(int32_t)>("nest")(1));
+  CHECK(divide(4, 2) == 2);
+}
+
+TEST_CASE_FIXTURE(machine, "a running function can call scripts")
+{
+  jz::script script = vm.load("game.jz", game);
+  auto divide = script.find<int32_t(int32_t, int32_t)>("divide");
+  vm.bind("divide", [&](int32_t a, int32_t b) { return divide(a, b).value_or(-1); });
+  vm.bind("mustDivide", [&](int32_t a, int32_t b) -> jz::result<int32_t> {
+    if (auto quotient = divide(a, b)) {
+      return *quotient;
+    }
+    return jz::error("The other script failed");
+  });
+
+  const std::string externals = R"(
+    external divide(a: int, b: int) -> int;
+    external mustDivide(a: int, b: int) -> int;
+  )";
+  CHECK(exec(externals + R"(
+    let text = "a" + "b";
+    let parts = [1, 0, 2].map((n: int) => [text, "!"].toString() + divide(4, n).toString());
+    expect(parts[0] == ["ab", "!"].toString() + "4");
+    expect(parts[1] == ["ab", "!"].toString() + "-1");
+    expect(parts[2] == ["ab", "!"].toString() + "2");
+    expect(text == "ab");
+  )"));
+  CHECK_FALSE(exec(externals + "[1, 0].map((n: int) => mustDivide(4, n));"));
+  CHECK(exec(externals + "expect(mustDivide(4, 2) == 2);"));
+
+  /* Itself, until there are too many calls */
+  jz::function<int32_t(int32_t)> again;
+  vm.bind("again", [&](int32_t n) { return again(n).value_or(-1); });
+  script = vm.load("again.jz", R"(
+    external again(n: int) -> int;
+    down(n: int) -> int { if n == 0 { return 0; } return 1 + again(n - 1); }
+  )");
+  again = script.find<int32_t(int32_t)>("down");
+  CHECK(again(100) == 100);
+  CHECK(again(1000) != 1000);
+  CHECK(again(100) == 100);
+}
+
+TEST_CASE_FIXTURE(machine, "the host keeps functions of a script")
+{
+  std::vector<jz::function<bool(int32_t)>> handlers;
+  int32_t total = 0;
+  vm.bind("onHit", [&](jz::function<bool(int32_t)> handler) {
+    handlers.push_back(std::move(handler));
+  });
+  vm.bind("add", [&](int32_t amount) { total += amount; });
+  CHECK(exec(R"(
+    external onHit(handler: (int) -> bool);
+    external add(amount: int);
+    let bonus = 10;
+    onHit((amount: int) => { add(amount + bonus); return true; });
+  )"));
+  CHECK(handlers.size() == 1);
+  CHECK(handlers[0](5) == true);
+  CHECK(total == 15);
+
+  jz::script script = vm.load("game.jz", game);
+  auto adder = script.find<jz::function<int32_t(int32_t)>(int32_t)>("adder")(2);
+  script = jz::script();
+  CHECK(adder);
+  CHECK((*adder)(3) == 5);
+}
+
+TEST_CASE("values outlive their script and their machine")
+{
+  std::optional<jz::value> event;
+  std::optional<jz::value> world;
+  jz::function<jz::value()> start;
+  jz::script script;
+  {
+    jz::vm vm;
+    script = vm.load("game.jz", game);
+    start = script.find<jz::value()>("start");
+    world = start();
+    event = script.find<jz::value()>("lastEvent")();
+  }
+  CHECK_FALSE(start());
+  CHECK_FALSE(script.run());
+
+  script = jz::script();
+  start = {};
+  CHECK((world && event));
+  CHECK(world->field<float>("time") == 0.0f);
+  CHECK(event->member_name() == "Hit");
+  CHECK(event->field<int32_t>("amount") == 7);
+}
+
+TEST_CASE("a function can own values of the script that uses it")
+{
+  jz::vm vm;
+  auto kept = std::make_shared<std::vector<jz::value>>();
+  vm.bind("keep", [kept](jz::value value) { kept->push_back(std::move(value)); });
+  CHECK(run(vm, R"(
+    struct Item { name: string }
+    enum State { Idle }
+    external keep<T>(value: T);
+    keep(Item { name: "a" });
+    keep(State.Idle);
+    keep(() => 1);
+  )"));
+  CHECK(kept->size() == 3);
+}
+
+TEST_CASE_FIXTURE(machine, "the state moves to another version of a script")
+{
+  jz::script old = vm.load("game.jz", game);
+  jz::script script = vm.load("game.jz", game);
+  auto next = script.find<jz::value(jz::value, int32_t)>("Counter.next");
+  std::optional<jz::value> state = old.make(counter{1});
+  CHECK(state);
+  CHECK_FALSE(next(*state, 1));
+
+  std::optional<counter> copy = state->as<counter>();
+  CHECK(copy);
+  state = script.make(*copy);
+  CHECK(state);
+  CHECK(next(*state, 1)->field<int32_t>("count") == 2);
+  CHECK_FALSE(script.make(track("missing")));
+  CHECK(script.make("text")->as<std::string>() == "text");
+}
+
+/* It runs in the middle of other functions */
+struct caller
+{
+  const jz::function<int32_t(int32_t, int32_t)>& divide;
+  int& failures;
+
+  ~caller() { failures += !divide(4, 2); }
+};
+
+template <>
+inline constexpr auto jz::type_of<caller> = jz::as_handle("Caller");
+
+TEST_CASE_FIXTURE(machine, "a script can't be called to release an object")
+{
+  jz::script script = vm.load("game.jz", game);
+  auto divide = script.find<int32_t(int32_t, int32_t)>("divide");
+  int failures = 0;
+  vm.bind("create", [&] { return std::unique_ptr<caller>(new caller{divide, failures}); });
+  CHECK(exec(R"(
+    external struct Caller;
+    external create() -> Caller;
+    drop(n: int) -> int { let caller = create(); let sum = n + 1; return sum; }
+    expect([1, 2].map((n: int) => drop(n) * 10)[1] == 30);
+  )"));
+  CHECK(failures == 2);
+  CHECK(divide(4, 2) == 2);
 }
 
 TEST_CASE("a machine can be moved")
@@ -870,10 +1141,10 @@ TEST_CASE("a machine can be moved")
   old.set_loader([](std::string_view) { return "package game; export one() -> int { return 1; }"s; });
 
   jz::vm vm = std::move(old);
-  CHECK(vm.exec("import game; external add(a: int, b: int) -> int; add(game.one(), 2);"));
+  CHECK(run(vm, "import game; external add(a: int, b: int) -> int; add(game.one(), 2);"));
 
   CHECK_FALSE(old);
-  CHECK_FALSE(old.exec(""));
+  CHECK_FALSE(run(old, ""));
   CHECK_FALSE(old.bind("add", add));
   CHECK_FALSE(old.set_loader([](std::string_view) { return std::nullopt; }));
 }
@@ -881,6 +1152,7 @@ TEST_CASE("a machine can be moved")
 int
 main(int argc, char** argv)
 {
-  jz::library library;
-  return library ? doctest::Context(argc, argv).run() : 1;
+  int status = doctest::Context(argc, argv).run();
+  jz_print_leaks();
+  return status;
 }

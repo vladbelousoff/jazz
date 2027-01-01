@@ -1,7 +1,7 @@
 // An array has items of one type
 let ids = [1, 2, 3];
 print(ids[0]); // => 1
-print(length(ids)); // => 3
+print(ids.length()); // => 3
 
 // Wrong, because these are two types:
 // let mixed = [1, "two"];

@@ -278,7 +278,9 @@ struct jz_hir_function
   size_t index;
   const char* file; /* NULL for the script itself */
   uint32_t line;
+  uint32_t column;
   bool external;
+  bool can_find;   /* By its name, neither closures nor what Jazz adds itself */
   bool is_closure; /* Written inside of an expression, also without captures */
   const jz_type* type;
   jz_variable* params;    /* As many as its type has */

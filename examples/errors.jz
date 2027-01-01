@@ -39,7 +39,7 @@ for item in ["bread", "sword", "moon"] {
 // A few mistakes only show up while the script runs. They stop it, and
 // you can't catch them, so check first
 itemAt(items: [string], index: int) -> ?string {
-  if index < 0 || index >= length(items) {
+  if index < 0 || index >= items.length() {
     return null;
   }
   return items[index];
@@ -52,4 +52,4 @@ print(itemAt(items, 2)); // => null
 // print(items[2]);
 
 // Wrong, because an int can't be divided by zero:
-// print(10 / (length(items) - 2));
+// print(10 / (items.length() - 2));

@@ -9,7 +9,7 @@ print(prompt("Name? ")); // => Name? Ada
 print(input() == ""); // => true
 print("[{}]".format(input())); // => [  two words ]
 let text = input() ?? "";
-print("{} {}".format(text, length(text))); // => Привет 🎮 8
+print("{} {}".format(text, text.length())); // => Привет 🎮 8
 print(prompt(text: "> ")); // => > named
 
 // They are values like other functions

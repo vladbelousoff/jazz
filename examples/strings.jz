@@ -16,17 +16,17 @@ print("{{{}}}".format(name)); // => {Ada}
 
 // Single characters. The first one has the index 0
 print(name[0]); // => A
-print(name[length(name) - 1]); // => a
+print(name[name.length() - 1]); // => a
 
 // There is no loop for strings, but one for their indexes works
 let spelled = "";
-for i in range(0, length(name)) {
+for i in range(0, name.length()) {
   spelled += name[i] + ".";
 }
 print(spelled); // => A.d.a.
 
 // Strings can have any character, and each counts as one
-print(length("né🎮")); // => 3
+print("né🎮".length()); // => 3
 print("né🎮"[2]); // => 🎮
 
 // Special characters start with a backslash

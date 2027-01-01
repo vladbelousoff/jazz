@@ -12,6 +12,6 @@ for name in names {
 }
 
 // Arguments are always strings. They can work like options
-if contains(names, "--bye") {
+if names.contains("--bye") {
   print("And goodbye!");
 }

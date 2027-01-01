@@ -54,7 +54,7 @@ let getters: [() -> int] = [];
 for i in range(0, 3) {
   getters = [..getters, () => i * 10];
 }
-print(map(getters, (get: () -> int) => get())); // => [0,10,20]
+print(getters.map((get: () -> int) => get())); // => [0,10,20]
 
 // Strings in the loop are released on every way out of it
 seek(limit: int, wanted: string) -> int {
@@ -122,10 +122,10 @@ while say(calls) < 2 { calls += 1; }
 
 // A condition that makes strings
 grow(text: string) -> string {
-  while length(text + "ab") < 6 {
+  while (text + "ab").length() < 6 {
     let longer = text + "é";
     text = longer;
-    if length(longer) == 2 {
+    if longer.length() == 2 {
       continue;
     }
   }

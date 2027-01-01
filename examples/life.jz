@@ -7,8 +7,8 @@ struct World {
 struct World impl {
   // The world is round, so the last column is next to the first
   isAlive(x: int, y: int) -> bool {
-    let row = self.rows[wrap(y, length(self.rows))];
-    return row[wrap(x, length(row))] == "#";
+    let row = self.rows[wrap(y, self.rows.length())];
+    return row[wrap(x, row.length())] == "#";
   }
 
   neighbors(x: int, y: int) -> int {
@@ -33,10 +33,10 @@ struct World impl {
   }
 
   next() -> Self {
-    let ys = range(0, length(self.rows));
-    return World { rows: map(ys, (y: int) => {
-      let xs = range(0, length(self.rows[y]));
-      return join(map(xs, (x: int) => self.cell(x, y)), "");
+    let ys = range(0, self.rows.length());
+    return World { rows: ys.map((y: int) => {
+      let xs = range(0, self.rows[y].length());
+      return join(xs.map((x: int) => self.cell(x, y)), "");
     }) };
   }
 }
@@ -47,7 +47,7 @@ wrap(n: int, size: int) -> int {
 
 join(texts: [string], between: string) -> string {
   let joined = "";
-  for i in range(0, length(texts)) {
+  for i in range(0, texts.length()) {
     if i > 0 {
       joined += between;
     }
@@ -64,13 +64,13 @@ let worlds = [World { rows: [
   "......",
   "......",
 ] }];
-while length(worlds) < 5 {
-  worlds = [..worlds, worlds[length(worlds) - 1].next()];
+while worlds.length() < 5 {
+  worlds = [..worlds, worlds[worlds.length() - 1].next()];
 }
 
 // All generations next to each other. Try another start, or more rounds
-for y in range(0, length(worlds[0].rows)) {
-  let row = map(worlds, (world: World) => world.rows[y]);
+for y in range(0, worlds[0].rows.length()) {
+  let row = worlds.map((world: World) => world.rows[y]);
   print(join(row, "   "));
 }
 // => .#....   ......   ......   ......   ......

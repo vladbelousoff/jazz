@@ -42,10 +42,10 @@ jz_new_dict(jz_value* out)
 }
 
 static const jz_struct_info*
-jz_host_find_struct(const jz_vm* vm, jz_id name, bool external)
+jz_host_find_struct(const jz_script* script, jz_id name, bool external)
 {
-  const jz_program* program = jz_vm_program(vm);
-  for (size_t i = 0; program && i < program->struct_count; ++i) {
+  const jz_program* program = &script->program;
+  for (size_t i = 0; i < program->struct_count; ++i) {
     const jz_struct_info* info = program->structs[i];
     bool is_external = info->kind == JZ_STRUCT_EXTERNAL;
     if (is_external == external && info->name.id == name) {
@@ -57,17 +57,17 @@ jz_host_find_struct(const jz_vm* vm, jz_id name, bool external)
 }
 
 bool
-jz_new_struct(jz_vm* vm, jz_id name, jz_value* out)
+jz_new_struct(jz_script* script, jz_id name, jz_value* out)
 {
-  const jz_struct_info* info = jz_host_find_struct(vm, name, false);
+  const jz_struct_info* info = jz_host_find_struct(script, name, false);
   return info && jz_struct_new(info, out);
 }
 
 static const jz_enum_info*
-jz_host_find_enum(const jz_vm* vm, jz_id name)
+jz_host_find_enum(const jz_script* script, jz_id name)
 {
-  const jz_program* program = jz_vm_program(vm);
-  for (size_t i = 0; program && i < program->enum_count; ++i) {
+  const jz_program* program = &script->program;
+  for (size_t i = 0; i < program->enum_count; ++i) {
     if (program->enums[i]->name.id == name) {
       return program->enums[i];
     }
@@ -77,9 +77,9 @@ jz_host_find_enum(const jz_vm* vm, jz_id name)
 }
 
 bool
-jz_new_enum(jz_vm* vm, jz_id name, jz_id member, jz_value* out)
+jz_new_enum(jz_script* script, jz_id name, jz_id member, jz_value* out)
 {
-  const jz_enum_info* info = jz_host_find_enum(vm, name);
+  const jz_enum_info* info = jz_host_find_enum(script, name);
   for (size_t i = 0; info && i < info->member_count; ++i) {
     const jz_enum_member* found = &info->members[i];
     if (found->name.id != member) {
@@ -96,25 +96,25 @@ jz_new_enum(jz_vm* vm, jz_id name, jz_id member, jz_value* out)
 }
 
 bool
-jz_new_handle(jz_vm* vm,
+jz_new_handle(jz_script* script,
               jz_id name,
               void* pointer,
               void (*release)(void* pointer),
               jz_value* out)
 {
-  const jz_struct_info* info = jz_host_find_struct(vm, name, true);
+  const jz_struct_info* info = jz_host_find_struct(script, name, true);
   return info && jz_external_new(info, pointer, NULL, release, out);
 }
 
 bool
-jz_new_shared_handle(jz_vm* vm,
+jz_new_shared_handle(jz_script* script,
                      jz_id name,
                      void* pointer,
                      void* owner,
                      void (*release)(void* owner),
                      jz_value* out)
 {
-  const jz_struct_info* info = jz_host_find_struct(vm, name, true);
+  const jz_struct_info* info = jz_host_find_struct(script, name, true);
   return info && owner && jz_external_new(info, pointer, owner, release, out);
 }
 
@@ -214,6 +214,43 @@ jz_set_field(jz_value* target, jz_id field, jz_value value)
   jz_value_clear(slot);
   *slot = value;
   return true;
+}
+
+jz_kind
+jz_get_kind(jz_value value)
+{
+  switch (value.tag) {
+    case JZ_TAG_NULL:
+      return JZ_KIND_NULL;
+    case JZ_TAG_BOOL:
+      return JZ_KIND_BOOL;
+    case JZ_TAG_INT:
+      return JZ_KIND_INT;
+    case JZ_TAG_FLOAT:
+      return JZ_KIND_FLOAT;
+    case JZ_TAG_STRING:
+      return JZ_KIND_STRING;
+    case JZ_TAG_ARRAY:
+      return JZ_KIND_ARRAY;
+    case JZ_TAG_DICT:
+      return JZ_KIND_DICT;
+    case JZ_TAG_ENUM:
+    case JZ_TAG_VARIANT:
+      return JZ_KIND_ENUM;
+    case JZ_TAG_FUNCTION:
+    case JZ_TAG_CLOSURE:
+      return JZ_KIND_FUNCTION;
+    case JZ_TAG_STRUCT: {
+      const jz_instance* instance = jz_value_instance(value);
+      if (!instance) {
+        return JZ_KIND_NONE;
+      }
+      return instance->info->kind == JZ_STRUCT_EXTERNAL ? JZ_KIND_HANDLE
+                                                        : JZ_KIND_STRUCT;
+    }
+    default:
+      return JZ_KIND_NONE;
+  }
 }
 
 bool

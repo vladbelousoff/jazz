@@ -24,7 +24,10 @@ typedef union
 } jz_memory_header;
 
 /* Shared by all threads */
-static jz_list_head jz_memory_live_blocks;
+static jz_list_head jz_memory_live_blocks = {
+  &jz_memory_live_blocks,
+  &jz_memory_live_blocks,
+};
 static jz_mutex jz_memory_mutex = JZ_MUTEX_INIT;
 
 static inline jz_memory_header*
@@ -186,33 +189,6 @@ jz_grow_at(const char* file,
   items = jz_realloc_at(file, line, items, count * size);
   *capacity = items ? count : *capacity;
   return items;
-}
-
-bool
-jz_memory_init(void)
-{
-#if JZ_DEBUG
-  jz_list_init(&jz_memory_live_blocks);
-#endif
-  return true;
-}
-
-void
-jz_memory_shutdown(void)
-{
-  jz_memory_report();
-
-#if JZ_DEBUG
-  jz_list_entry* entry;
-  jz_list_entry* safe;
-  jz_mutex_lock(&jz_memory_mutex);
-  jz_list_for_each_safe(entry, safe, &jz_memory_live_blocks) {
-    jz_memory_header* header = jz_container_of(entry, jz_memory_header, link);
-    jz_list_remove(&header->link);
-    free(header);
-  }
-  jz_mutex_unlock(&jz_memory_mutex);
-#endif
 }
 
 void

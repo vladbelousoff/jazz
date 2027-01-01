@@ -39,7 +39,7 @@ sumOfDoubles(items: [int]) -> int {
     total += item;
     items = [];
   }
-  return total + length(items);
+  return total + items.length();
 }
 let numbers = [1, 2, 3];
 print(sumOfDoubles(numbers)); // => 12
@@ -69,7 +69,7 @@ rename(old: string) -> string {
 name += rename(name) + name;
 print(name); // => xyxy+xy
 let names = [name];
-names = map(names, (old: string) => rename(old) + "!");
+names = names.map((old: string) => rename(old) + "!");
 names = [..names, name, names[0]];
 print(names); // => ["xyxy+xy+!","xyxy+xy","xyxy+xy+!"]
 

@@ -6,8 +6,20 @@
 
 #include <stdbool.h>
 
+struct jz_script
+{
+  size_t count;
+  jz_vm* vm; /* NULL when the machine is gone */
+  jz_script* next;
+  jz_program program;
+};
+
+/* Adds a loaded script to its machine, unless the host lacks a function */
 bool
-jz_vm_run(jz_vm* vm, const jz_program* program);
+jz_script_bind(jz_script* script);
+
+void
+jz_vm_error(jz_vm* vm, const char* fmt, ...);
 
 /*
  * For an external function that is running and calls a function of the script,
@@ -24,13 +36,10 @@ typedef struct
 } jz_callback;
 
 bool
-jz_callback_init(jz_callback* callback, jz_vm* vm, jz_value callee);
+jz_callback_init(jz_callback* callback, jz_script* script, jz_value callee);
 
 bool
 jz_callback_call(jz_callback* callback, jz_value* out);
-
-const jz_program*
-jz_vm_program(const jz_vm* vm);
 
 jz_loader
 jz_vm_loader(const jz_vm* vm);

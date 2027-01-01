@@ -12,7 +12,7 @@ print(fs.write(path, "")); // => fs.Result.Ok
 print(fs.read(path)); // => {"Ok":{"text":""}}
 
 // This is longer than a buffer, which can end in the middle of a character
-let long = reduce(range(0, 3000), "", (text: string, i: int) => text + "a🎮é");
+let long = range(0, 3000).reduce("", (text: string, i: int) => text + "a🎮é");
 fs.write(path, long);
 print(fs.read(path) == fs.ReadResult.Ok(long)); // => true
 
@@ -29,7 +29,7 @@ fs.write("files_tmp/b", "");
 fs.write("files_tmp/é", "");
 fs.createDirectory("files_tmp/a");
 print(match fs.list("files_tmp/") {
-  Ok(entries) => map(entries, (entry: fs.Entry) => "{} {}".format(entry.name, entry.kind)),
+  Ok(entries) => entries.map((entry: fs.Entry) => "{} {}".format(entry.name, entry.kind)),
   Failed(message) => [message],
 });
 // => ["a fs.EntryKind.Directory","b fs.EntryKind.File","é fs.EntryKind.File"]

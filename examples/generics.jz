@@ -32,8 +32,8 @@ print(first<int>([])); // => null
 // Without knowing the type, you can store, pass and return a value,
 // compare it with ==, and turn it into text
 count<T>(items: [T], wanted: T) -> string {
-  let found = filter(items, (item: T) => item == wanted);
-  return "{} x {}".format(length(found), wanted);
+  let found = items.filter((item: T) => item == wanted);
+  return "{} x {}".format(found.length(), wanted);
 }
 print(count(["a", "b", "a"], "a")); // => 2 x a
 

@@ -7,6 +7,15 @@
 #include <cstring>
 #include <string>
 
+static bool
+run(jz_vm* vm, const char* text)
+{
+  jz_script* script = jz_script_load_text(vm, nullptr, text, std::strlen(text));
+  bool ok = jz_script_run(script);
+  jz_script_release(script);
+  return ok;
+}
+
 struct machine
 {
   jz_vm* vm = jz_vm_new();
@@ -17,38 +26,30 @@ struct machine
   bool
   exec(const std::string& script)
   {
-    auto expect = [](jz_vm*, const jz_value* args, size_t, jz_value*, void*) {
+    auto expect = [](jz_script*, const jz_value* args, size_t, jz_value*, void*) {
       bool ok;
       return jz_get_bool(args[0], &ok) && ok;
     };
-    return jz_vm_register(vm, "expect", expect, nullptr)
-        && jz_vm_exec(vm, ("external expect(ok: bool);" + script).c_str());
+    return jz_vm_register(vm, "expect", expect, nullptr, nullptr)
+        && run(vm, ("external expect(ok: bool);" + script).c_str());
   }
 };
 
-TEST_CASE("scripts run without a machine")
-{
-  CHECK(jz_exec("let a = 1;"));
-  CHECK_FALSE(jz_exec("let a = ;"));
-  CHECK(jz_dump_ast("let a = 1;"));
-}
-
 TEST_CASE_FIXTURE(machine, "a machine works after errors")
 {
-  CHECK_FALSE(jz_vm_exec(vm, "let a: int = null;"));
-  CHECK_FALSE(jz_vm_exec(vm, "1 / 0;"));
-  CHECK(jz_vm_exec(vm, "let a = 1;"));
-  CHECK(jz_vm_dump_bytecode(vm, "let a = 1;"));
+  CHECK_FALSE(run(vm, "let a: int = null;"));
+  CHECK_FALSE(run(vm, "1 / 0;"));
+  CHECK(run(vm, "let a = 1;"));
 }
 
 TEST_CASE_FIXTURE(machine, "handles are released once")
 {
   int releases = 0;
-  auto load = [](jz_vm* vm, const jz_value*, size_t, jz_value* out, void* user) {
+  auto load = [](jz_script* script, const jz_value*, size_t, jz_value* out, void* user) {
     auto release = [](void* pointer) { ++*static_cast<int*>(pointer); };
-    return jz_new_handle(vm, jz_id_of("Texture"), user, release, out);
+    return jz_new_handle(script, jz_id_of("Texture"), user, release, out);
   };
-  jz_vm_register(vm, "load", load, &releases);
+  jz_vm_register(vm, "load", load, &releases, nullptr);
 
   CHECK(exec(R"(
     external struct Texture;
@@ -65,15 +66,15 @@ TEST_CASE_FIXTURE(machine, "handles are released once")
 
 TEST_CASE_FIXTURE(machine, "a released struct is noticed when its memory is used again")
 {
-  auto spawn = [](jz_vm* vm, const jz_value*, size_t, jz_value* out, void*) {
+  auto spawn = [](jz_script* script, const jz_value*, size_t, jz_value* out, void*) {
     const jz_id player = jz_id_of("Player");
     const jz_id hp = jz_id_of("hp");
     jz_value old, items, field;
-    REQUIRE(jz_new_struct(vm, player, &old));
+    REQUIRE(jz_new_struct(script, player, &old));
     CHECK(jz_set_field(&old, hp, jz_int(1)));
     jz_release(old);
 
-    REQUIRE(jz_new_struct(vm, player, out));
+    REQUIRE(jz_new_struct(script, player, out));
     CHECK(jz_set_field(out, hp, jz_int(2)));
     CHECK_FALSE(jz_get_field(old, hp, &field));
     CHECK_FALSE(jz_set_field(&old, hp, jz_int(3)));
@@ -84,7 +85,7 @@ TEST_CASE_FIXTURE(machine, "a released struct is noticed when its memory is used
     jz_release(jz_retain(old));
     return true;
   };
-  jz_vm_register(vm, "spawn", spawn, nullptr);
+  jz_vm_register(vm, "spawn", spawn, nullptr, nullptr);
 
   CHECK(exec(R"(
     struct Player { hp: int }
@@ -95,11 +96,11 @@ TEST_CASE_FIXTURE(machine, "a released struct is noticed when its memory is used
 
 TEST_CASE_FIXTURE(machine, "a released handle is noticed")
 {
-  auto load = [](jz_vm* vm, const jz_value*, size_t, jz_value*, void* user) {
+  auto load = [](jz_script* script, const jz_value*, size_t, jz_value*, void* user) {
     const jz_id texture = jz_id_of("Texture");
     jz_value handle, field;
     void* pointer;
-    REQUIRE(jz_new_handle(vm, texture, user, nullptr, &handle));
+    REQUIRE(jz_new_handle(script, texture, user, nullptr, &handle));
     CHECK(jz_get_handle(handle, texture, &pointer));
     CHECK(pointer == user);
     CHECK_FALSE(jz_get_handle(handle, jz_id_of("Sound"), &pointer));
@@ -109,7 +110,7 @@ TEST_CASE_FIXTURE(machine, "a released handle is noticed")
     CHECK_FALSE(jz_get_handle(handle, texture, &pointer));
     return true;
   };
-  jz_vm_register(vm, "load", load, vm);
+  jz_vm_register(vm, "load", load, vm, nullptr);
 
   CHECK(exec("external struct Texture; external load(); load();"));
 }
@@ -117,24 +118,24 @@ TEST_CASE_FIXTURE(machine, "a released handle is noticed")
 TEST_CASE_FIXTURE(machine, "the owner of a shared handle is released")
 {
   int releases = 0;
-  auto load = [](jz_vm* vm, const jz_value*, size_t, jz_value* out, void* user) {
+  auto load = [](jz_script* script, const jz_value*, size_t, jz_value* out, void* user) {
     const jz_id texture = jz_id_of("Texture");
     auto release = [](void* owner) { ++*static_cast<int*>(owner); };
     void* found;
-    CHECK_FALSE(jz_new_shared_handle(vm, texture, vm, nullptr, release, out));
-    REQUIRE(jz_new_handle(vm, texture, vm, nullptr, out));
+    CHECK_FALSE(jz_new_shared_handle(script, texture, script, nullptr, release, out));
+    REQUIRE(jz_new_handle(script, texture, script, nullptr, out));
     CHECK_FALSE(jz_get_handle_owner(*out, texture, &found));
     jz_release(*out);
 
-    REQUIRE(jz_new_shared_handle(vm, texture, vm, user, release, out));
+    REQUIRE(jz_new_shared_handle(script, texture, script, user, release, out));
     CHECK(jz_get_handle(*out, texture, &found));
-    CHECK(found == vm);
+    CHECK(found == script);
     CHECK(jz_get_handle_owner(*out, texture, &found));
     CHECK(found == user);
     CHECK_FALSE(jz_get_handle_owner(*out, jz_id_of("Sound"), &found));
     return true;
   };
-  jz_vm_register(vm, "load", load, &releases);
+  jz_vm_register(vm, "load", load, &releases, nullptr);
 
   CHECK(exec(R"(
     external struct Texture;
@@ -195,7 +196,7 @@ TEST_CASE("dictionaries are made and read")
 
 TEST_CASE_FIXTURE(machine, "changing a shared enum makes a copy")
 {
-  auto change = [](jz_vm*, const jz_value* args, size_t, jz_value* out, void*) {
+  auto change = [](jz_script*, const jz_value* args, size_t, jz_value* out, void*) {
     const jz_id amount = jz_id_of("amount");
     *out = jz_retain(args[0]);
     CHECK(jz_set_field(out, amount, jz_int(42)));
@@ -203,7 +204,7 @@ TEST_CASE_FIXTURE(machine, "changing a shared enum makes a copy")
     CHECK_FALSE(jz_set_field(out, jz_id_of("missing"), jz_int(1)));
     return true;
   };
-  jz_vm_register(vm, "change", change, nullptr);
+  jz_vm_register(vm, "change", change, nullptr, nullptr);
 
   CHECK(exec(R"(
     enum Event { Hit(amount: int, by: string), Died }
@@ -222,22 +223,22 @@ TEST_CASE_FIXTURE(machine, "the host has to set every field")
     external spawn() -> Player;
     external hit() -> Event;
   )";
-  auto spawn = [](jz_vm* vm, const jz_value*, size_t, jz_value* out, void*) {
+  auto spawn = [](jz_script* script, const jz_value*, size_t, jz_value* out, void*) {
     jz_value name;
-    return jz_new_struct(vm, jz_id_of("Player"), out)
+    return jz_new_struct(script, jz_id_of("Player"), out)
         && jz_new_string("Ada", 3, &name)
         && jz_set_field(out, jz_id_of("name"), name);
   };
-  auto hit = [](jz_vm* vm, const jz_value*, size_t, jz_value* out, void*) {
+  auto hit = [](jz_script* script, const jz_value*, size_t, jz_value* out, void*) {
     jz_value amount;
-    CHECK_FALSE(jz_new_enum(vm, jz_id_of("Event"), jz_id_of("Missing"), out));
-    CHECK_FALSE(jz_new_enum(vm, jz_id_of("Missing"), jz_id_of("Hit"), out));
-    REQUIRE(jz_new_enum(vm, jz_id_of("Event"), jz_id_of("Hit"), out));
+    CHECK_FALSE(jz_new_enum(script, jz_id_of("Event"), jz_id_of("Missing"), out));
+    CHECK_FALSE(jz_new_enum(script, jz_id_of("Missing"), jz_id_of("Hit"), out));
+    REQUIRE(jz_new_enum(script, jz_id_of("Event"), jz_id_of("Hit"), out));
     CHECK_FALSE(jz_get_field(*out, jz_id_of("amount"), &amount));
     return true;
   };
-  jz_vm_register(vm, "spawn", spawn, nullptr);
-  jz_vm_register(vm, "hit", hit, nullptr);
+  jz_vm_register(vm, "spawn", spawn, nullptr, nullptr);
+  jz_vm_register(vm, "hit", hit, nullptr, nullptr);
 
   CHECK_FALSE(exec(script + "spawn();"));
   CHECK_FALSE(exec(script + "hit();"));
@@ -245,11 +246,11 @@ TEST_CASE_FIXTURE(machine, "the host has to set every field")
 
 TEST_CASE_FIXTURE(machine, "the result must have the declared type")
 {
-  auto same = [](jz_vm*, const jz_value* args, size_t, jz_value* out, void*) {
+  auto same = [](jz_script*, const jz_value* args, size_t, jz_value* out, void*) {
     *out = jz_retain(args[0]);
     return true;
   };
-  jz_vm_register(vm, "convert", same, nullptr);
+  jz_vm_register(vm, "convert", same, nullptr, nullptr);
 
   const std::string convert = R"(
     struct Player { hp: int = 100 }
@@ -292,7 +293,7 @@ TEST_CASE_FIXTURE(machine, "a loader provides the text of imports")
     return name == "syntax.jz" ? jz_source_read(source, path)
                                : name == "empty.jz"; /* Without a text */
   };
-  jz_vm_set_loader(vm, load, &calls);
+  jz_vm_set_loader(vm, load, &calls, nullptr);
 
   CHECK(exec("import game.text; import game.text; expect(game.one() == 1);"));
   CHECK(calls == 1);
@@ -307,7 +308,7 @@ TEST_CASE_FIXTURE(machine, "a loader provides the text of imports")
   /* Another file can't pretend to be the library */
   CHECK_FALSE(exec("import copy;"));
 
-  jz_vm_set_loader(vm, nullptr, nullptr);
+  jz_vm_set_loader(vm, nullptr, nullptr, nullptr);
   CHECK(exec(R"(import json; expect(json.encode([1]) == "[1]");)"));
 }
 
@@ -317,14 +318,14 @@ TEST_CASE_FIXTURE(machine, "functions with the same id aren't mixed up")
   const char* second = "n7534wrcpiesha";
   REQUIRE(jz_id_of(first) == jz_id_of(second));
 
-  auto count = [](jz_vm*, const jz_value*, size_t, jz_value*, void* user) {
+  auto count = [](jz_script*, const jz_value*, size_t, jz_value*, void* user) {
     ++*static_cast<int*>(user);
     return true;
   };
   int calls[2] = {0, 0};
-  REQUIRE(jz_vm_register(vm, first, count, &calls[0]));
+  REQUIRE(jz_vm_register(vm, first, count, &calls[0], nullptr));
   CHECK_FALSE(exec("external n7534wrcpiesha(); n7534wrcpiesha();"));
-  REQUIRE(jz_vm_register(vm, second, count, &calls[1]));
+  REQUIRE(jz_vm_register(vm, second, count, &calls[1], nullptr));
   CHECK(exec("external nhl4frcjz6gl7f(); nhl4frcjz6gl7f();"));
   CHECK(calls[0] == 1);
   CHECK(calls[1] == 0);
@@ -333,7 +334,134 @@ TEST_CASE_FIXTURE(machine, "functions with the same id aren't mixed up")
   CHECK(calls[1] == 1);
 }
 
-TEST_CASE("scripts must be valid UTF-8")
+TEST_CASE_FIXTURE(machine, "a script is loaded once and called many times")
+{
+  const char text[] = R"(
+    struct World { names: [string] = [] }
+    start() -> World { return World {}; }
+    add(world: World, name: string) -> World {
+      return World { ..world, names: [..world.names, name] };
+    }
+    fail(names: [string]) -> int { return names[5].length(); }
+  not a part of it)";
+  size_t length = std::strlen(text) - 16;
+  jz_script* script = jz_script_load_text(vm, "world.jz", text, length);
+  REQUIRE(script);
+
+  jz_value start, add, fail, world;
+  REQUIRE(jz_script_find(script, "start", &start));
+  REQUIRE(jz_script_find(script, "add", &add));
+  REQUIRE(jz_script_find(script, "fail", &fail));
+  CHECK_FALSE(jz_script_find(script, "missing", &add));
+  CHECK(jz_get_kind(start) == JZ_KIND_FUNCTION);
+  REQUIRE(jz_call(start, nullptr, 0, &world));
+
+  /* The array stays at its place, so nothing was copied */
+  jz_value names;
+  const char* first = nullptr;
+  for (int i = 0; i < 100; ++i) {
+    jz_value args[2] = {world, jz_null()};
+    REQUIRE(jz_new_string("Ada", 3, &args[1]));
+    REQUIRE(jz_call(add, args, 2, &world));
+    REQUIRE(jz_get_field(world, jz_id_of("names"), &names));
+    size_t count;
+    CHECK((jz_get_length(names, &count) && count == size_t(i) + 1));
+    jz_value item;
+    const char* text_of_first;
+    REQUIRE(jz_get_item(names, 0, &item));
+    REQUIRE(jz_get_string(item, &text_of_first, nullptr));
+    first = first ? first : text_of_first;
+    CHECK(first == text_of_first);
+  }
+
+  /* Arguments are gone after a failure, and the result isn't needed */
+  jz_value wrong[2] = {jz_retain(names), jz_retain(names)};
+  CHECK_FALSE(jz_call(fail, wrong, 2, nullptr));
+  jz_value other[2] = {jz_retain(world), jz_int(1)};
+  CHECK_FALSE(jz_call(add, other, 2, nullptr));
+  jz_value args[2] = {jz_retain(world), jz_null()};
+  CHECK_FALSE(jz_call(jz_int(1), args, 2, nullptr));
+  jz_value few = jz_null();
+  REQUIRE(jz_new_array(&few));
+  CHECK_FALSE(jz_call(fail, &few, 1, nullptr));
+  jz_value all = jz_retain(names);
+  CHECK(jz_call(fail, &all, 1, nullptr));
+
+  jz_release(world);
+  jz_script_release(script);
+}
+
+TEST_CASE("every kind of value is told apart")
+{
+  CHECK(jz_get_kind(jz_null()) == JZ_KIND_NULL);
+  CHECK(jz_get_kind(jz_bool(false)) == JZ_KIND_BOOL);
+  CHECK(jz_get_kind(jz_int(0)) == JZ_KIND_INT);
+  CHECK(jz_get_kind(jz_float(0)) == JZ_KIND_FLOAT);
+
+  jz_vm* vm = jz_vm_new();
+  auto check = [](jz_script*, const jz_value* args, size_t, jz_value*, void*) {
+    int32_t kind;
+    return jz_get_int(args[1], &kind) && jz_get_kind(args[0]) == kind;
+  };
+  auto load = [](jz_script* script, const jz_value*, size_t, jz_value* out, void*) {
+    jz_id name = jz_id_of("Texture");
+    return jz_new_handle(script, name, script, nullptr, out);
+  };
+  jz_vm_register(vm, "check", check, nullptr, nullptr);
+  jz_vm_register(vm, "load", load, nullptr, nullptr);
+  CHECK(run(vm, R"(
+    external struct Texture;
+    external load() -> Texture;
+    external check<T>(value: T, kind: int);
+    struct Point { x: int = 0 }
+    enum Event { Hit(amount: int), Died }
+    check("a", 5);
+    check([1], 6);
+    check([1: 2], 7);
+    check(Point {}, 8);
+    check(Event.Died, 9);
+    check(Event.Hit(1), 9);
+    check(load(), 10);
+    check(() => 1, 11);
+  )"));
+  jz_vm_free(vm);
+}
+
+TEST_CASE_FIXTURE(machine, "missing functions are found before the script runs")
+{
+  int calls = 0;
+  auto count = [](jz_script*, const jz_value*, size_t, jz_value*, void* user) {
+    ++*static_cast<int*>(user);
+    return true;
+  };
+  jz_vm_register(vm, "count", count, &calls, nullptr);
+  CHECK_FALSE(run(vm, "external count(); external missing(); count();"));
+  CHECK(calls == 0);
+  CHECK(run(vm, "external count(); count();"));
+  CHECK(calls == 1);
+}
+
+TEST_CASE_FIXTURE(machine, "a method of the host implements a trait")
+{
+  auto load = [](jz_script* script, const jz_value*, size_t, jz_value* out, void*) {
+    return jz_new_handle(script, jz_id_of("Texture"), script, nullptr, out);
+  };
+  auto name = [](jz_script*, const jz_value*, size_t, jz_value* out, void*) {
+    return jz_new_string("texture", 7, out);
+  };
+  jz_vm_register(vm, "load", load, nullptr, nullptr);
+  jz_vm_register(vm, "Texture.name", name, nullptr, nullptr);
+  CHECK(exec(R"(
+    trait Named { name() -> string; }
+    external struct Texture;
+    struct Texture impl Named { external name() -> string; }
+    external load() -> Texture;
+    nameOf<T: Named>(value: T) -> string { return value.name(); }
+    expect(nameOf(load()) == "texture");
+  )"));
+}
+
+TEST_CASE_FIXTURE(machine, "scripts must be valid UTF-8")
 {
   const char* valid[] = {
     "\xEF\xBB\xBF", /* Only a byte order mark */
@@ -343,7 +471,7 @@ TEST_CASE("scripts must be valid UTF-8")
     "// \xF0\x90\x80\x80 \xF4\x8F\xBF\xBF",
   };
   for (const char* script : valid) {
-    CHECK_MESSAGE(jz_exec(script), script);
+    CHECK_MESSAGE(run(vm, script), script);
   }
 
   const char* invalid[] = {
@@ -360,18 +488,14 @@ TEST_CASE("scripts must be valid UTF-8")
     "// \xFF",
   };
   for (const char* script : invalid) {
-    CHECK_MESSAGE(!jz_exec(script), script);
+    CHECK_MESSAGE(!run(vm, script), script);
   }
 }
 
 int
 main(int argc, char** argv)
 {
-  if (!jz_init()) {
-    return 1;
-  }
-
   int status = doctest::Context(argc, argv).run();
-  jz_shutdown();
+  jz_print_leaks();
   return status;
 }

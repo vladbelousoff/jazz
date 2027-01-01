@@ -1,10 +1,10 @@
 /*
  * A C++20 interface for jz.h that converts between the types of both languages:
  *
- *   jz::library library;
  *   jz::vm vm;
- *   vm.bind("add", [](int32_t a, int32_t b) { return a + b; });
- *   vm.exec("external add(a: int, b: int) -> int; print(add(1, 2));");
+ *   vm.bind("roll", [](int32_t sides) { return std::rand() % sides; });
+ *   jz::script script = vm.load("game.jz");
+ *   auto update = script.find<jz::value(jz::value, float)>("update");
  *
  * It needs neither exceptions nor RTTI. Failures are return values, and an
  * exception that leaves a bound function ends the process.
@@ -34,30 +34,6 @@
 #include <vector>
 
 namespace jz {
-
-/* Create one before anything else, so that it is destroyed last */
-class library
-{
-public:
-  library() : ready_(jz_init()) {}
-
-  ~library()
-  {
-    if (ready_) {
-      jz_shutdown();
-    }
-  }
-
-  library(const library&) = delete;
-  library&
-  operator=(const library&) = delete;
-
-  explicit
-  operator bool() const { return ready_; }
-
-private:
-  bool ready_;
-};
 
 /*
  * Stands for a name, to compare names like numbers. The compiler computes it
@@ -193,6 +169,8 @@ struct name
 {
   constexpr name(const char* name_text) : text(name_text), id(name_text) {}
 
+  constexpr name(jz_name raw) : text(raw.text), id(jz::id::adopt(raw.id)) {}
+
   const char* text;
   jz::id id;
 };
@@ -280,12 +258,12 @@ as_enum(const char* name, Members... members)
 /*
  * Converts values of one type, and can be specialized for others:
  *
- *   static bool load(jz_value from, T& out);
- *   static bool save(jz_vm* vm, const T& from, jz_value* out);
+ *   static bool load(jz_script* script, jz_value from, T& out);
+ *   static bool save(jz_script* script, const T& from, jz_value* out);
  *
  * `load` borrows the value, and can leave anything in `out` when it fails.
  * `save` creates a value that `out` owns, and only sets it when it succeeds.
- * It can explain a failure with jz_vm_error, and take a T&& when T can't be
+ * It can explain a failure with jz_script_error, and take a T&& when T can't be
  * copied. Either can be left out.
  */
 template <class T>
@@ -293,58 +271,79 @@ struct converter;
 
 template <class T>
 concept readable = std::default_initializable<T>
-                && requires(jz_value from, T& out) {
-                     { converter<T>::load(from, out) } -> std::same_as<bool>;
+                && requires(jz_script* script, jz_value from, T& out) {
+                     {
+                       converter<T>::load(script, from, out)
+                     } -> std::same_as<bool>;
                    };
 
 /* A `const T&` needs a copy, which a std::unique_ptr doesn't have */
 template <class T>
-concept writable = requires(jz_vm* vm, T&& from, jz_value* out) {
+concept writable = requires(jz_script* script, T&& from, jz_value* out) {
   {
-    converter<std::remove_cvref_t<T>>::save(vm, std::forward<T>(from), out)
+    converter<std::remove_cvref_t<T>>::save(script, std::forward<T>(from), out)
   } -> std::same_as<bool>;
 };
 
 /*
- * Owns a reference to a value of any type. Destroy it before the library, and
- * before `exec` returns when it refers to a struct, handle, enum or function.
+ * Owns a reference to a value of any type, and keeps its script loaded. So it
+ * can stay for as long as you like, but only on the same thread.
  */
 class value
 {
 public:
   value() : raw_(jz_null()) {}
 
-  value(const value& other) : raw_(jz_retain(other.raw_)) {}
+  value(const value& other)
+    : script_(jz_script_retain(other.script_)), raw_(jz_retain(other.raw_)) {}
 
-  value(value&& other) noexcept : raw_(other.release()) {}
+  value(value&& other) noexcept
+    : script_(std::exchange(other.script_, nullptr)),
+      raw_(std::exchange(other.raw_, jz_null())) {}
 
   value&
   operator=(value other) noexcept
   {
+    std::swap(script_, other.script_);
     std::swap(raw_, other.raw_);
     return *this;
   }
 
-  ~value() { jz_release(raw_); }
+  ~value()
+  {
+    jz_release(raw_);
+    jz_script_release(script_);
+  }
 
-  /* Takes over a reference, for example of a new value */
+  /* Takes over a reference to the value, for example of a new one */
   static value
-  adopt(jz_value raw)
+  adopt(jz_script* script, jz_value raw)
   {
     value owned;
+    owned.script_ = jz_script_retain(script);
     owned.raw_ = raw;
     return owned;
   }
 
   /* Adds a reference, for example to an argument */
   static value
-  retain(jz_value raw) { return adopt(jz_retain(raw)); }
+  retain(jz_script* script, jz_value raw)
+  {
+    return adopt(script, jz_retain(raw));
+  }
 
   /* Borrows the value for functions of jz.h */
   jz_value
   get() const { return raw_; }
 
-  /* Gives the reference to the caller, and leaves null */
+  /* Borrows the script, which is NULL for a null that C++ made */
+  jz_script*
+  script() const { return script_; }
+
+  /*
+   * Gives the reference to the caller, and leaves null. Something else has to
+   * keep the script loaded then.
+   */
   [[nodiscard]] jz_value
   release() noexcept { return std::exchange(raw_, jz_null()); }
 
@@ -371,7 +370,7 @@ public:
                                                : std::nullopt;
   }
 
-  /* For a value of any enum, valid until the script ends */
+  /* For a value of any enum, valid as long as the script */
   std::optional<std::string_view>
   member_name() const
   {
@@ -407,16 +406,17 @@ public:
 
 private:
   template <class T>
-  static std::optional<T>
-  read(jz_value from)
+  std::optional<T>
+  read(jz_value from) const
   {
     std::optional<T> out;
-    if (!converter<T>::load(from, out.emplace())) {
+    if (!converter<T>::load(script_, from, out.emplace())) {
       out.reset();
     }
     return out;
   }
 
+  jz_script* script_ = nullptr;
   jz_value raw_;
 };
 
@@ -452,15 +452,22 @@ template <>
 struct converter<value>
 {
   static bool
-  load(jz_value from, value& out)
+  load(jz_script* script, jz_value from, value& out)
   {
-    out = value::retain(from);
+    out = value::retain(script, from);
     return true;
   }
 
+  /* Objects can point into their script, which this one doesn't keep loaded */
   static bool
-  save(jz_vm*, value from, jz_value* out)
+  save(jz_script* script, value from, jz_value* out)
   {
+    bool is_foreign = from.script() && from.script() != script;
+    if (is_foreign && jz_get_kind(from.get()) > JZ_KIND_STRING) {
+      jz_script_error(script, "The value belongs to another script");
+      return false;
+    }
+
     *out = from.release();
     return true;
   }
@@ -470,10 +477,10 @@ template <>
 struct converter<bool>
 {
   static bool
-  load(jz_value from, bool& out) { return jz_get_bool(from, &out); }
+  load(jz_script*, jz_value from, bool& out) { return jz_get_bool(from, &out); }
 
   static bool
-  save(jz_vm*, bool from, jz_value* out)
+  save(jz_script*, bool from, jz_value* out)
   {
     *out = jz_bool(from);
     return true;
@@ -485,7 +492,7 @@ template <detail::integer T>
 struct converter<T>
 {
   static bool
-  load(jz_value from, T& out)
+  load(jz_script*, jz_value from, T& out)
   {
     int32_t number;
     if (!jz_get_int(from, &number) || !std::in_range<T>(number)) {
@@ -497,11 +504,11 @@ struct converter<T>
   }
 
   static bool
-  save(jz_vm* vm, T from, jz_value* out)
+  save(jz_script* script, T from, jz_value* out)
   {
     if (!std::in_range<int32_t>(from)) {
-      jz_vm_error(vm, "The number %s doesn't fit into an int",
-                  std::to_string(from).c_str());
+      jz_script_error(script, "The number %s doesn't fit into an int",
+                      std::to_string(from).c_str());
       return false;
     }
 
@@ -516,7 +523,7 @@ template <class T>
 struct converter<T>
 {
   static bool
-  load(jz_value from, T& out)
+  load(jz_script*, jz_value from, T& out)
   {
     float number;
     if (!jz_get_float(from, &number)) {
@@ -528,7 +535,7 @@ struct converter<T>
   }
 
   static bool
-  save(jz_vm*, T from, jz_value* out)
+  save(jz_script*, T from, jz_value* out)
   {
     *out = jz_float(static_cast<float>(from));
     return true;
@@ -540,7 +547,7 @@ template <>
 struct converter<std::string_view>
 {
   static bool
-  load(jz_value from, std::string_view& out)
+  load(jz_script*, jz_value from, std::string_view& out)
   {
     const char* text;
     size_t length;
@@ -553,7 +560,7 @@ struct converter<std::string_view>
   }
 
   static bool
-  save(jz_vm*, std::string_view from, jz_value* out)
+  save(jz_script*, std::string_view from, jz_value* out)
   {
     return jz_new_string(from.empty() ? "" : from.data(), from.size(), out);
   }
@@ -563,10 +570,10 @@ template <>
 struct converter<std::string>
 {
   static bool
-  load(jz_value from, std::string& out)
+  load(jz_script* script, jz_value from, std::string& out)
   {
     std::string_view text;
-    if (!converter<std::string_view>::load(from, text)) {
+    if (!converter<std::string_view>::load(script, from, text)) {
       return false;
     }
 
@@ -575,7 +582,7 @@ struct converter<std::string>
   }
 
   static bool
-  save(jz_vm*, const std::string& from, jz_value* out)
+  save(jz_script*, const std::string& from, jz_value* out)
   {
     return jz_new_string(from.data(), from.size(), out);
   }
@@ -585,14 +592,14 @@ template <>
 struct converter<const char*>
 {
   static bool
-  save(jz_vm* vm, const char* from, jz_value* out)
+  save(jz_script* script, const char* from, jz_value* out)
   {
     if (!from) {
       *out = jz_null();
       return true;
     }
 
-    return converter<std::string_view>::save(vm, from, out);
+    return converter<std::string_view>::save(script, from, out);
   }
 };
 
@@ -600,7 +607,7 @@ template <class T>
 struct converter<std::optional<T>>
 {
   static bool
-  load(jz_value from, std::optional<T>& out)
+  load(jz_script* script, jz_value from, std::optional<T>& out)
     requires readable<T>
   {
     if (jz_is_null(from)) {
@@ -608,12 +615,12 @@ struct converter<std::optional<T>>
       return true;
     }
 
-    return converter<T>::load(from, out.emplace());
+    return converter<T>::load(script, from, out.emplace());
   }
 
   template <class From>
   static bool
-  save(jz_vm* vm, From&& from, jz_value* out)
+  save(jz_script* script, From&& from, jz_value* out)
     requires writable<detail::part_of<From, T>>
   {
     if (!from) {
@@ -622,7 +629,7 @@ struct converter<std::optional<T>>
     }
 
     return converter<T>::save(
-      vm, static_cast<detail::part_of<From, T>>(*from), out);
+      script, static_cast<detail::part_of<From, T>>(*from), out);
   }
 };
 
@@ -630,7 +637,7 @@ template <class T>
 struct converter<std::vector<T>>
 {
   static bool
-  load(jz_value from, std::vector<T>& out)
+  load(jz_script* script, jz_value from, std::vector<T>& out)
     requires readable<T>
   {
     size_t length;
@@ -643,7 +650,8 @@ struct converter<std::vector<T>>
     for (size_t i = 0; i < length; ++i) {
       jz_value raw;
       T item{};
-      if (!jz_get_item(from, i, &raw) || !converter<T>::load(raw, item)) {
+      if (!jz_get_item(from, i, &raw)
+          || !converter<T>::load(script, raw, item)) {
         return false;
       }
       out.push_back(std::move(item));
@@ -653,7 +661,7 @@ struct converter<std::vector<T>>
 
   template <class From>
   static bool
-  save(jz_vm* vm, From&& from, jz_value* out)
+  save(jz_script* script, From&& from, jz_value* out)
     requires writable<detail::part_of<From, T>>
   {
     jz_value array;
@@ -664,7 +672,7 @@ struct converter<std::vector<T>>
     for (auto&& item : from) {
       jz_value raw;
       if (!converter<T>::save(
-            vm, static_cast<detail::part_of<From, T>>(item), &raw)
+            script, static_cast<detail::part_of<From, T>>(item), &raw)
           || !jz_array_push(&array, raw)) {
         jz_release(array);
         return false;
@@ -681,7 +689,8 @@ template <class K, class V, class... Options>
 struct converter<std::unordered_map<K, V, Options...>>
 {
   static bool
-  load(jz_value from, std::unordered_map<K, V, Options...>& out)
+  load(jz_script* script, jz_value from,
+       std::unordered_map<K, V, Options...>& out)
     requires readable<K> && readable<V>
   {
     size_t count;
@@ -697,8 +706,8 @@ struct converter<std::unordered_map<K, V, Options...>>
       K key{};
       V item{};
       if (!jz_get_entry(from, i, &raw_key, &raw_item)
-          || !converter<K>::load(raw_key, key)
-          || !converter<V>::load(raw_item, item)) {
+          || !converter<K>::load(script, raw_key, key)
+          || !converter<V>::load(script, raw_item, item)) {
         return false;
       }
       out.insert_or_assign(std::move(key), std::move(item));
@@ -708,7 +717,7 @@ struct converter<std::unordered_map<K, V, Options...>>
 
   template <class From>
   static bool
-  save(jz_vm* vm, From&& from, jz_value* out)
+  save(jz_script* script, From&& from, jz_value* out)
     requires writable<const K&> && writable<detail::part_of<From, V>>
   {
     jz_value dict;
@@ -717,7 +726,8 @@ struct converter<std::unordered_map<K, V, Options...>>
     }
 
     for (auto&& [key, item] : from) {
-      if (!put(vm, dict, key, static_cast<detail::part_of<From, V>>(item))) {
+      if (!put(script, dict, key,
+               static_cast<detail::part_of<From, V>>(item))) {
         jz_release(dict);
         return false;
       }
@@ -730,20 +740,20 @@ struct converter<std::unordered_map<K, V, Options...>>
 private:
   template <class Item>
   static bool
-  put(jz_vm* vm, jz_value& dict, const K& key, Item&& item)
+  put(jz_script* script, jz_value& dict, const K& key, Item&& item)
   {
     jz_value raw_key;
     jz_value raw_item;
-    if (!converter<K>::save(vm, key, &raw_key)) {
+    if (!converter<K>::save(script, key, &raw_key)) {
       return false;
     }
-    if (!converter<V>::save(vm, std::forward<Item>(item), &raw_item)) {
+    if (!converter<V>::save(script, std::forward<Item>(item), &raw_item)) {
       jz_release(raw_key);
       return false;
     }
     if (!jz_dict_put(&dict, raw_key, raw_item)) {
-      jz_vm_error(vm, "Can't add a key to the dictionary, it must be int, "
-                      "bool, string or an enum");
+      jz_script_error(script, "Can't add a key to the dictionary, it must be "
+                              "int, bool, string or an enum");
       return false;
     }
     return true;
@@ -754,14 +764,15 @@ namespace detail {
 
 template <class T, class... Fields>
 bool
-read_fields(jz_value from, T& out, const std::tuple<Fields...>& fields)
+read_fields(jz_script* script, jz_value from, T& out,
+            const std::tuple<Fields...>& fields)
 {
   auto read_field = [&](const auto& field) {
     using type = std::remove_cvref_t<decltype(out.*field.member)>;
     static_assert(readable<type>, "This field can't be read from Jazz");
     jz_value raw;
     return jz_get_field(from, field.name.id, &raw)
-        && converter<type>::load(raw, out.*field.member);
+        && converter<type>::load(script, raw, out.*field.member);
   };
   return std::apply(
     [&](const auto&... all) { return (read_field(all) && ...); }, fields);
@@ -770,7 +781,7 @@ read_fields(jz_value from, T& out, const std::tuple<Fields...>& fields)
 /* Takes over the target, and only sets `out` when it succeeds */
 template <class From, class... Fields>
 bool
-write_fields(jz_vm* vm, const name& name, From&& from,
+write_fields(jz_script* script, const name& name, From&& from,
              const std::tuple<Fields...>& fields, jz_value target,
              jz_value* out)
 {
@@ -779,13 +790,14 @@ write_fields(jz_vm* vm, const name& name, From&& from,
     using part = part_of<From, type>;
     static_assert(writable<part>, "This field can't be written to Jazz");
     jz_value raw;
-    if (!converter<type>::save(vm, static_cast<part>(from.*field.member),
+    if (!converter<type>::save(script, static_cast<part>(from.*field.member),
                                 &raw)) {
       return false;
     }
     if (!jz_set_field(&target, field.name.id, raw)) {
-      jz_vm_error(vm, "The field `%s.%s` is missing or has another type",
-                  name.text, field.name.text);
+      jz_script_error(script,
+                      "The field `%s.%s` is missing or has another type",
+                      name.text, field.name.text);
       return false;
     }
     return true;
@@ -801,11 +813,13 @@ write_fields(jz_vm* vm, const name& name, From&& from,
 }
 
 inline bool
-new_member(jz_vm* vm, const name& name, const jz::name& member, jz_value* out)
+new_member(jz_script* script, const name& name, const jz::name& member,
+           jz_value* out)
 {
-  if (!jz_new_enum(vm, name.id, member.id, out)) {
-    jz_vm_error(vm, "Can't create `%s.%s`, the script has to declare it",
-                name.text, member.text);
+  if (!jz_new_enum(script, name.id, member.id, out)) {
+    jz_script_error(script,
+                    "Can't create `%s.%s`, the script has to declare it",
+                    name.text, member.text);
     return false;
   }
   return true;
@@ -817,24 +831,24 @@ template <detail::structure T>
 struct converter<T>
 {
   static bool
-  load(jz_value from, T& out)
+  load(jz_script* script, jz_value from, T& out)
   {
-    return detail::read_fields(from, out, type_of<T>.fields);
+    return detail::read_fields(script, from, out, type_of<T>.fields);
   }
 
   template <class From>
   static bool
-  save(jz_vm* vm, From&& from, jz_value* out)
+  save(jz_script* script, From&& from, jz_value* out)
   {
     const name& name = type_of<T>.name;
     jz_value target;
-    if (!jz_new_struct(vm, name.id, &target)) {
-      jz_vm_error(vm, "Can't create `%s`, the script has to declare it",
-                  name.text);
+    if (!jz_new_struct(script, name.id, &target)) {
+      jz_script_error(script, "Can't create `%s`, the script has to declare it",
+                      name.text);
       return false;
     }
 
-    return detail::write_fields(vm, name, std::forward<From>(from),
+    return detail::write_fields(script, name, std::forward<From>(from),
                                 type_of<T>.fields, target, out);
   }
 };
@@ -850,7 +864,7 @@ struct converter<std::shared_ptr<T>>
   using type = std::remove_cv_t<T>;
 
   static bool
-  load(jz_value from, std::shared_ptr<T>& out)
+  load(jz_script* script, jz_value from, std::shared_ptr<T>& out)
     requires readable<type>
   {
     if (jz_is_null(from)) {
@@ -859,7 +873,7 @@ struct converter<std::shared_ptr<T>>
     }
 
     auto copy = std::make_shared<type>();
-    if (!converter<type>::load(from, *copy)) {
+    if (!converter<type>::load(script, from, *copy)) {
       return false;
     }
 
@@ -868,7 +882,7 @@ struct converter<std::shared_ptr<T>>
   }
 
   static bool
-  save(jz_vm* vm, const std::shared_ptr<T>& from, jz_value* out)
+  save(jz_script* script, const std::shared_ptr<T>& from, jz_value* out)
     requires writable<const type&>
   {
     if (!from) {
@@ -876,7 +890,7 @@ struct converter<std::shared_ptr<T>>
       return true;
     }
 
-    return converter<type>::save(vm, std::as_const(*from), out);
+    return converter<type>::save(script, std::as_const(*from), out);
   }
 };
 
@@ -885,7 +899,7 @@ template <detail::enumeration T>
 struct converter<T>
 {
   static bool
-  load(jz_value from, T& out)
+  load(jz_script*, jz_value from, T& out)
   {
     jz_id name;
     if (!jz_get_enum(from, type_of<T>.name.id, &name)) {
@@ -905,7 +919,7 @@ struct converter<T>
   }
 
   static bool
-  save(jz_vm* vm, T from, jz_value* out)
+  save(jz_script* script, T from, jz_value* out)
   {
     const name* name = nullptr;
     auto find_member = [&](const auto& member) {
@@ -918,12 +932,12 @@ struct converter<T>
     if (!std::apply(
           [&](const auto&... all) { return (find_member(all) || ...); },
           type_of<T>.members)) {
-      jz_vm_error(vm, "`%s` has no member with the value of the host",
-                  type_of<T>.name.text);
+      jz_script_error(script, "`%s` has no member with the value of the host",
+                      type_of<T>.name.text);
       return false;
     }
 
-    return detail::new_member(vm, type_of<T>.name, *name, out);
+    return detail::new_member(script, type_of<T>.name, *name, out);
   }
 };
 
@@ -934,7 +948,7 @@ struct converter<std::variant<Ts...>>
   using type = std::variant<Ts...>;
 
   static bool
-  load(jz_value from, type& out)
+  load(jz_script* script, jz_value from, type& out)
   {
     jz_id name;
     if (!jz_get_enum(from, type_of<type>.name.id, &name)) {
@@ -946,7 +960,7 @@ struct converter<std::variant<Ts...>>
         return false;
       }
       typename M::type values{};
-      if (!detail::read_fields(from, values, member.fields)) {
+      if (!detail::read_fields(script, from, values, member.fields)) {
         return false;
       }
       out = std::move(values);
@@ -959,16 +973,17 @@ struct converter<std::variant<Ts...>>
 
   template <class From>
   static bool
-  save(jz_vm* vm, From&& from, jz_value* out)
+  save(jz_script* script, From&& from, jz_value* out)
   {
     const name& name = type_of<type>.name;
     auto write_member = [&]<class M>(const M& member) {
       using part = detail::part_of<From, typename M::type>;
       auto* values = std::get_if<typename M::type>(&from);
       jz_value target;
-      return values && detail::new_member(vm, name, member.name, &target)
-          && detail::write_fields(vm, member.name, static_cast<part>(*values),
-                                  member.fields, target, out);
+      return values && detail::new_member(script, name, member.name, &target)
+          && detail::write_fields(script, member.name,
+                                  static_cast<part>(*values), member.fields,
+                                  target, out);
     };
     return std::apply(
       [&]<class... M>(const M&... all) {
@@ -988,13 +1003,14 @@ private:
 namespace detail {
 
 inline void
-report_missing(jz_vm* vm, const name& name)
+report_missing(jz_script* script, const name& name)
 {
-  jz_vm_error(vm, "Can't create `%s`, the script has to declare it", name.text);
+  jz_script_error(script, "Can't create `%s`, the script has to declare it",
+                  name.text);
 }
 
 inline bool
-write_handle(jz_vm* vm, const name& name, void* pointer,
+write_handle(jz_script* script, const name& name, void* pointer,
              void (*release)(void*), jz_value* out)
 {
   if (!pointer) {
@@ -1002,8 +1018,8 @@ write_handle(jz_vm* vm, const name& name, void* pointer,
     return true;
   }
 
-  if (!jz_new_handle(vm, name.id, pointer, release, out)) {
-    report_missing(vm, name);
+  if (!jz_new_handle(script, name.id, pointer, release, out)) {
+    report_missing(script, name);
     return false;
   }
   return true;
@@ -1016,7 +1032,7 @@ template <detail::handle T>
 struct converter<T*>
 {
   static bool
-  load(jz_value from, T*& out)
+  load(jz_script*, jz_value from, T*& out)
   {
     if (jz_is_null(from)) {
       out = nullptr;
@@ -1034,10 +1050,10 @@ struct converter<T*>
   }
 
   static bool
-  save(jz_vm* vm, T* from, jz_value* out)
+  save(jz_script* script, T* from, jz_value* out)
     requires(!std::is_const_v<T>)
   {
-    return detail::write_handle(vm, type_of<T>.name, from, nullptr, out);
+    return detail::write_handle(script, type_of<T>.name, from, nullptr, out);
   }
 };
 
@@ -1047,10 +1063,11 @@ template <detail::handle T>
 struct converter<std::unique_ptr<T>>
 {
   static bool
-  save(jz_vm* vm, std::unique_ptr<T>&& from, jz_value* out)
+  save(jz_script* script, std::unique_ptr<T>&& from, jz_value* out)
   {
     auto release = [](void* pointer) { delete static_cast<T*>(pointer); };
-    if (!detail::write_handle(vm, type_of<T>.name, from.get(), release, out)) {
+    if (!detail::write_handle(script, type_of<T>.name, from.get(), release,
+                              out)) {
       return false;
     }
 
@@ -1069,7 +1086,7 @@ struct converter<std::shared_ptr<T>>
   using type = std::remove_cv_t<T>;
 
   static bool
-  load(jz_value from, std::shared_ptr<T>& out)
+  load(jz_script*, jz_value from, std::shared_ptr<T>& out)
   {
     if (jz_is_null(from)) {
       out.reset();
@@ -1086,7 +1103,7 @@ struct converter<std::shared_ptr<T>>
   }
 
   static bool
-  save(jz_vm* vm, std::shared_ptr<T> from, jz_value* out)
+  save(jz_script* script, std::shared_ptr<T> from, jz_value* out)
     requires(!std::is_const_v<T>)
   {
     if (!from) {
@@ -1103,15 +1120,225 @@ struct converter<std::shared_ptr<T>>
     if (!owner) {
       return false;
     }
-    if (!jz_new_shared_handle(vm, type_of<T>.name.id, pointer, owner.get(),
+    if (!jz_new_shared_handle(script, type_of<T>.name.id, pointer, owner.get(),
                               release, out)) {
-      detail::report_missing(vm, type_of<T>.name);
+      detail::report_missing(script, type_of<T>.name);
       return false;
     }
 
     static_cast<void>(owner.release());
     return true;
   }
+};
+
+namespace detail {
+
+template <class R>
+struct call_result
+{
+  using type = std::optional<R>;
+};
+
+template <>
+struct call_result<void>
+{
+  using type = bool;
+};
+
+} // namespace detail
+
+template <class S>
+class function;
+
+/*
+ * A function of a script, or an empty one. Keeps the script loaded. A call
+ * returns a std::optional, or a bool for void. It is empty or false after a
+ * failure, which was printed already.
+ */
+template <class R, class... Args>
+class function<R(Args...)>
+{
+  static_assert(std::is_void_v<R> || readable<R>,
+                "This result can't be read from Jazz");
+  static_assert(!std::same_as<R, std::string_view>,
+                "The text is gone after the call, return a std::string");
+
+public:
+  using result = typename detail::call_result<R>::type;
+
+  function() = default;
+
+  explicit function(value callee) : callee_(std::move(callee)) {}
+
+  explicit
+  operator bool() const
+  {
+    return jz_get_kind(callee_.get()) == JZ_KIND_FUNCTION;
+  }
+
+  const value&
+  get() const { return callee_; }
+
+  /* Move a value into it that nothing else uses, so that it isn't copied */
+  result
+  operator()(Args... args) const
+  {
+    if (!*this) {
+      return result();
+    }
+
+    jz_script* script = callee_.script();
+    jz_value raw[sizeof...(Args) + 1];
+    size_t count = 0;
+    if (!(save(script, std::forward<Args>(args), raw, count) && ...)) {
+      while (count > 0) {
+        jz_release(raw[--count]);
+      }
+      return result();
+    }
+
+    jz_value out;
+    if (!jz_call(callee_.get(), raw, count, &out)) {
+      return result();
+    }
+    return read(value::adopt(script, out));
+  }
+
+private:
+  template <class T>
+  static bool
+  save(jz_script* script, T&& arg, jz_value* raw, size_t& count)
+  {
+    using type = std::remove_cvref_t<T>;
+    static_assert(writable<T>, "This argument can't be written to Jazz");
+    if (!converter<type>::save(script, std::forward<T>(arg), &raw[count])) {
+      return false;
+    }
+    ++count;
+    return true;
+  }
+
+  static result
+  read(const value& out)
+  {
+    if constexpr (std::is_void_v<R>) {
+      return true;
+    } else {
+      result converted = out.template as<R>();
+      if (!converted) {
+        jz_script_error(out.script(),
+                        "The result doesn't fit the type of the host");
+      }
+      return converted;
+    }
+  }
+
+  value callee_;
+};
+
+template <class S>
+struct converter<function<S>>
+{
+  static bool
+  load(jz_script* script, jz_value from, function<S>& out)
+  {
+    out = function<S>(value::retain(script, from));
+    return static_cast<bool>(out);
+  }
+
+  static bool
+  save(jz_script* script, const function<S>& from, jz_value* out)
+  {
+    return converter<value>::save(script, from.get(), out);
+  }
+};
+
+/*
+ * A loaded script, or an empty one. Copies share it, and it stays loaded as
+ * long as something uses it, also values and functions.
+ */
+class script
+{
+public:
+  script() = default;
+
+  script(const script& other) : raw_(jz_script_retain(other.raw_)) {}
+
+  script(script&& other) noexcept : raw_(std::exchange(other.raw_, nullptr)) {}
+
+  script&
+  operator=(script other) noexcept
+  {
+    std::swap(raw_, other.raw_);
+    return *this;
+  }
+
+  ~script() { jz_script_release(raw_); }
+
+  /* Takes over a reference */
+  static script
+  adopt(jz_script* raw)
+  {
+    script owned;
+    owned.raw_ = raw;
+    return owned;
+  }
+
+  /* Adds a reference */
+  static script
+  retain(jz_script* raw) { return adopt(jz_script_retain(raw)); }
+
+  explicit
+  operator bool() const { return raw_ != nullptr; }
+
+  jz_script*
+  get() const { return raw_; }
+
+  /* Runs what is outside of functions. Calls don't need it */
+  bool
+  run() const { return jz_script_run(raw_); }
+
+  /*
+   * Finds a function by its full name, like "game.update" or "Player.heal".
+   * Empty when there is none. The types are only checked by calls.
+   */
+  template <class S>
+  [[nodiscard]] function<S>
+  find(const char* name) const
+  {
+    jz_value found;
+    return jz_script_find(raw_, name, &found)
+           ? function<S>(value::adopt(raw_, found))
+           : function<S>();
+  }
+
+  /* A new value, or nothing when the script doesn't have its type */
+  template <writable T>
+  [[nodiscard]] std::optional<value>
+  make(T from) const
+  {
+    jz_value out;
+    if (!raw_ || !converter<T>::save(raw_, std::move(from), &out)) {
+      return std::nullopt;
+    }
+    return value::adopt(raw_, out);
+  }
+
+  /*
+   * What a type parameter of the running `external` function stands for. The
+   * text is spelled like in a script, for example "[int]"
+   */
+  std::optional<name>
+  type_arg(size_t index) const
+  {
+    jz_name found;
+    return raw_ && jz_script_type_arg(raw_, index, &found)
+           ? std::optional<name>(found)
+           : std::nullopt;
+  }
+
+private:
+  jz_script* raw_ = nullptr;
 };
 
 namespace detail {
@@ -1189,7 +1416,10 @@ class argument
 
 public:
   bool
-  read(jz_value from) { return converter<type>::load(from, value_); }
+  read(jz_script* script, jz_value from)
+  {
+    return converter<type>::load(script, from, value_);
+  }
 
   P&&
   get() { return static_cast<P&&>(value_); }
@@ -1204,9 +1434,9 @@ class argument<T&>
 {
 public:
   bool
-  read(jz_value from)
+  read(jz_script* script, jz_value from)
   {
-    return converter<T*>::load(from, pointer_) && pointer_;
+    return converter<T*>::load(script, from, pointer_) && pointer_;
   }
 
   T&
@@ -1224,66 +1454,108 @@ inline constexpr bool is_result<result<T>> = true;
 
 template <class T>
 bool
-write_result(jz_vm* vm, T&& from, jz_value* out)
+write_result(jz_script* script, T&& from, jz_value* out)
 {
   using type = std::remove_cvref_t<T>;
   if constexpr (!is_result<type>) {
     static_assert(writable<T>, "This return type can't be written to Jazz");
-    return converter<type>::save(vm, std::forward<T>(from), out);
+    return converter<type>::save(script, std::forward<T>(from), out);
   } else if (!from) {
-    jz_vm_error(vm, "%s", from.message().c_str());
+    jz_script_error(script, "%s", from.message().c_str());
     return false;
   } else if constexpr (std::same_as<type, result<void>>) {
     return true;
   } else {
-    return write_result(vm, *std::forward<T>(from), out);
+    return write_result(script, *std::forward<T>(from), out);
   }
 }
 
 /* The function that C calls for an F, which `user` points to */
-template <class F, class S = typename function_traits<F>::type>
-struct external;
-
-template <class F, class R, class... Args>
-struct external<F, signature<R, Args...>>
+template <class F, bool takes_script, class R, class... Args>
+struct external_call
 {
   /* An exception can't pass through C code, so noexcept ends the process */
   static bool
-  call(jz_vm* vm, const jz_value* args, size_t arg_count, jz_value* out,
-       void* user) noexcept
+  call(jz_script* running, const jz_value* args, size_t arg_count,
+       jz_value* out, void* user) noexcept
   {
     if (arg_count != sizeof...(Args)) {
-      jz_vm_error(vm, "The host function takes %zu arguments, not %zu",
-                  sizeof...(Args), arg_count);
+      jz_script_error(running, "The host function takes %zu arguments, not %zu",
+                      sizeof...(Args), arg_count);
       return false;
     }
 
-    return call(vm, args, out, *static_cast<F*>(user),
+    return call(running, args, out, *static_cast<F*>(user),
                 std::index_sequence_for<Args...>());
   }
 
 private:
   template <size_t... I>
   static bool
-  call(jz_vm* vm, [[maybe_unused]] const jz_value* args,
+  call(jz_script* running, [[maybe_unused]] const jz_value* args,
        [[maybe_unused]] jz_value* out, F& function, std::index_sequence<I...>)
   {
     [[maybe_unused]] std::tuple<argument<Args>...> arguments;
     size_t position = 0;
-    if (!((++position, std::get<I>(arguments).read(args[I])) && ...)) {
-      jz_vm_error(vm, "Argument %zu doesn't fit the type of the host function",
-                  position);
+    if (!((++position, std::get<I>(arguments).read(running, args[I])) && ...)) {
+      jz_script_error(running,
+                      "Argument %zu doesn't fit the type of the host function",
+                      position);
       return false;
     }
 
+    auto invoke = [&]() -> R {
+      if constexpr (takes_script) {
+        return std::invoke(function, script::retain(running),
+                           std::get<I>(arguments).get()...);
+      } else {
+        return std::invoke(function, std::get<I>(arguments).get()...);
+      }
+    };
     if constexpr (std::is_void_v<R>) {
-      std::invoke(function, std::get<I>(arguments).get()...);
+      invoke();
       return true;
     } else {
-      return write_result(
-        vm, std::invoke(function, std::get<I>(arguments).get()...), out);
+      return write_result(running, invoke(), out);
     }
   }
+};
+
+template <class F, class S = typename function_traits<F>::type>
+struct external;
+
+template <class F, class R, class... Args>
+struct external<F, signature<R, Args...>>
+  : external_call<F, false, R, Args...>
+{};
+
+template <class F, class R, class... Args>
+struct external<F, signature<R, const script&, Args...>>
+  : external_call<F, true, R, Args...>
+{};
+
+/* A copy of a function on the heap, which C releases when it took it */
+template <class F>
+class closure
+{
+public:
+  explicit closure(F function)
+    : pointer_(new (std::nothrow) F(std::move(function))) {}
+
+  explicit
+  operator bool() const { return pointer_ != nullptr; }
+
+  void*
+  get() const { return pointer_.get(); }
+
+  void
+  give_away() { static_cast<void>(pointer_.release()); }
+
+  static void
+  release(void* pointer) { delete static_cast<F*>(pointer); }
+
+private:
+  std::unique_ptr<F> pointer_;
 };
 
 template <class F>
@@ -1314,34 +1586,32 @@ public:
    * Implements an `external` function with a function pointer, a lambda or a
    * member of a handle type, which gets `self`. Methods are named after their
    * struct, for example "Texture.width". The types have to match the
-   * declaration in the script. Binding a name again replaces the function.
-   * Fails while a script runs.
+   * declaration in the script.
+   *
+   * With a `const jz::script&` before its other parameters, a function also
+   * gets the script that calls it. A name can be bound again, but scripts that
+   * are loaded keep the old function.
    */
   template <class F>
     requires detail::bindable<std::decay_t<F>>
   bool
   bind(const std::string& name, F&& function)
   {
-    if (!raw_) {
+    using type = std::decay_t<F>;
+    detail::closure<type> state(std::forward<F>(function));
+    if (!raw_ || !state
+        || !jz_vm_register(get(), name.c_str(), detail::external<type>::call,
+                           state.get(), state.release)) {
       return false;
     }
 
-    closure state = make_closure(std::forward<F>(function));
-    closure& bound = bindings_.try_emplace(name.c_str()).first->second;
-    if (!state
-        || !jz_vm_register(get(), name.c_str(),
-                           detail::external<std::decay_t<F>>::call,
-                           state.get())) {
-      return false;
-    }
-
-    bound = std::move(state);
+    state.give_away();
     return true;
   }
 
   /*
-   * The loader gets the path of an import, like "game/math.jz", and returns the
-   * text, or std::nullopt when there is no such file.
+   * The loader gets a path, like "game/math.jz", and returns the text, or
+   * std::nullopt when there is no such file.
    */
   template <class F>
     requires std::is_invocable_r_v<std::optional<std::string>,
@@ -1349,75 +1619,43 @@ public:
   bool
   set_loader(F&& loader)
   {
-    if (!raw_) {
+    using type = std::decay_t<F>;
+    detail::closure<type> state(std::forward<F>(loader));
+    if (!raw_ || !state) {
       return false;
     }
 
-    closure state = make_closure(std::forward<F>(loader));
-    if (!state) {
-      return false;
-    }
-
-    jz_vm_set_loader(get(), detail::load<std::decay_t<F>>, state.get());
-    loader_ = std::move(state);
+    jz_vm_set_loader(get(), detail::load<type>, state.get(), state.release);
+    state.give_away();
     return true;
   }
 
-  /* Checks, compiles and runs a script. Errors go to stderr */
-  bool
-  exec(const char* input) { return raw_ && jz_vm_exec(get(), input); }
-
-  bool
-  exec(const std::string& input) { return exec(input.c_str()); }
-
   /*
-   * What a type parameter of the running `external` function stands for. The
-   * name is spelled like in a script, for example "[int]"
+   * Gets the file from the loader, and checks and compiles it. Empty when
+   * something is wrong, which goes to stderr.
    */
-  std::optional<id>
-  type_arg(size_t index) const
+  [[nodiscard]] script
+  load(const std::string& path)
   {
-    jz_id type = raw_ ? jz_type_arg(get(), index) : 0;
-    return type ? std::optional(id::adopt(type)) : std::nullopt;
+    return raw_ ? script::adopt(jz_script_load(get(), path.c_str())) : script();
   }
 
-  std::optional<std::string_view>
-  type_arg_name(size_t index) const
+  /* The same with a text. The file is only for messages */
+  [[nodiscard]] script
+  load(const std::string& file, std::string_view text)
   {
-    const char* name = raw_ ? jz_type_arg_name(get(), index) : nullptr;
-    return name ? std::optional<std::string_view>(name) : std::nullopt;
+    return raw_ ? script::adopt(jz_script_load_text(
+                    get(), file.c_str(), text.data(), text.size()))
+                : script();
   }
 
 private:
-  struct closure_deleter
-  {
-    void (*release)(void* pointer);
-
-    void
-    operator()(void* pointer) const { release(pointer); }
-  };
-
-  /* Owns a function of any type, which the machine only points to */
-  using closure = std::unique_ptr<void, closure_deleter>;
-
-  template <class F>
-  static closure
-  make_closure(F&& function)
-  {
-    using type = std::decay_t<F>;
-    auto release = [](void* pointer) { delete static_cast<type*>(pointer); };
-    return closure(new (std::nothrow) type(std::forward<F>(function)),
-                   closure_deleter{release});
-  }
-
   struct deleter
   {
     void
     operator()(jz_vm* raw) const { jz_vm_free(raw); }
   };
 
-  std::unordered_map<std::string, closure> bindings_;
-  closure loader_;
   std::unique_ptr<jz_vm, deleter> raw_;
 };
 

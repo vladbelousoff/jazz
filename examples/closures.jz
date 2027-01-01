@@ -50,5 +50,5 @@ let button = Button { label: "Play" };
 print(button.onClick(button.label)); // => Play!
 
 let steps = [double, addFive, (n: int) => -n];
-print(reduce(steps, 1, (n: int, step: (int) -> int) => step(n)));
+print(steps.reduce(1, (n: int, step: (int) -> int) => step(n)));
 // => -7
