@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21...3.24)
-project(jazz VERSION 0.0.1 LANGUAGES C)
+project(jazz VERSION 0.0.2 LANGUAGES C)
 
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug CACHE STRING "Debug, Release or RelWithDebInfo" FORCE)

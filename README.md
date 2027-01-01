@@ -104,7 +104,7 @@ sudo cmake --install build --config RelWithDebInfo
 | `jazz file.jz one two` | Runs a script with the arguments `one` and `two` |
 | `jazz --ast file.jz` | Prints the syntax tree as JSON |
 | `jazz --bytecode file.jz` | Prints the compiled instructions |
-| `jazz --version` | Prints the version and the system, like `jazz 0.0.1 linux-x64` |
+| `jazz --version` | Prints the version and the system, like `jazz 0.0.2 linux-x64` |
 | `jazz --packages directory file.jz` | Also looks for [packages](docs/native-packages.md) in this directory |
 
 ## The library
