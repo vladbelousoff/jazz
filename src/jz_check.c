@@ -17,6 +17,9 @@
 /* The registers of an inline struct. Copies of larger ones cost too much */
 #define JZ_INLINE_MAX 4
 
+/* The same for a struct that the compiler keeps in them for a while */
+#define JZ_SPREAD_MAX 32
+
 /* Functions that call themselves with new types would never end otherwise */
 #define JZ_MAX_COPIES    1000
 #define JZ_MAX_TYPE_TEXT ((size_t)1 << 14)
@@ -4456,9 +4459,12 @@ jz_check_layout(jz_checker* checker, jz_struct_decl* decl)
   }
 
   info->is_plain = is_plain;
+  if (is_inline && width <= JZ_SPREAD_MAX) {
+    info->can_spread = true;
+    info->width = width;
+  }
   if (is_inline && width <= JZ_INLINE_MAX) {
     info->kind = JZ_STRUCT_INLINE;
-    info->width = width;
   }
 }
 

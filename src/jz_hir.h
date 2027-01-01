@@ -23,6 +23,7 @@ enum
   JZ_VARIABLE_CAPTURED = 1 << 2,   /* A copy that belongs to a closure */
   JZ_VARIABLE_NEVER_NULL = 1 << 3, /* Despite its type, only for such a copy */
   JZ_VARIABLE_BOXED = 1 << 4,      /* An inline struct that stays an object */
+  JZ_VARIABLE_SPREAD = 1 << 5,     /* A larger struct that is in registers */
 };
 
 typedef struct
@@ -35,15 +36,23 @@ typedef struct
   uint16_t reg;
   uint32_t borrow_count;
   uint32_t moved_in; /* The region that moved it, or zero */
-  int64_t box_gain;  /* What it saves to keep an inline struct boxed */
+  int64_t box_gain;  /* What it saves to have a struct boxed */
 } jz_variable;
 
-/* Whether the variable is an inline struct that is spread over registers */
+/* Whether the variable is a struct that is spread over registers */
 static inline bool
 jz_variable_is_flat(const jz_variable* variable)
 {
   return jz_type_is_flat(variable->type)
-      && !(variable->flags & JZ_VARIABLE_BOXED);
+         ? !(variable->flags & JZ_VARIABLE_BOXED)
+         : (variable->flags & JZ_VARIABLE_SPREAD) != 0;
+}
+
+/* The number of registers that the variable takes */
+static inline size_t
+jz_variable_width(const jz_variable* variable)
+{
+  return jz_variable_is_flat(variable) ? variable->type->struct_info->width : 1;
 }
 
 typedef enum

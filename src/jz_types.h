@@ -40,8 +40,9 @@ typedef struct
   jz_name name;
   size_t index;
   jz_struct_kind kind;
-  size_t width;  /* Registers that a variable takes, more than one if inline */
-  bool is_plain; /* Without strings, arrays and so on, also in its structs */
+  size_t width;    /* Registers that the fields take, if they can be in some */
+  bool is_plain;   /* Without strings, arrays and so on, also in its structs */
+  bool can_spread; /* See jz_type_can_spread */
   jz_field_list fields;
 } jz_struct_info;
 
@@ -182,7 +183,18 @@ jz_type_is_flat(const jz_type* type)
       && type->struct_info->kind == JZ_STRUCT_INLINE;
 }
 
-/* The number of registers that a variable of this type takes */
+/*
+ * Whether the fields can be in registers. That goes for all inline structs, and
+ * for larger ones while they are in a variable for which the compiler prefers
+ * it. Everywhere else the larger ones are objects.
+ */
+static inline bool
+jz_type_can_spread(const jz_type* type)
+{
+  return type->kind == JZ_TYPE_STRUCT && type->struct_info->can_spread;
+}
+
+/* The number of registers that a value of this type takes outside of those */
 static inline size_t
 jz_type_width(const jz_type* type)
 {

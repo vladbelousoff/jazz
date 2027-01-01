@@ -1,0 +1,176 @@
+// Larger structs of numbers can be in registers while they are in a variable,
+// which should only show in the speed
+enum Mode { Slow, Fast }
+struct Vec3 { x: float, y: float, z: float = 0.5 }
+struct Body { at: Vec3, by: Vec3, id: int, mode: Mode = Mode.Slow, next: ?int = null }
+struct Pack { body: Body, name: string }
+enum Item { One(body: Body), Two(a: Body, b: Body), Nothing }
+
+make(id: int) -> Body {
+  return Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 0.5, y: 0.25, z: 0.0 }, id: id };
+}
+step(body: Body) -> Body {
+  return Body { ..body, at.x: body.at.x + body.by.x, at.y: body.at.y + body.by.y };
+}
+
+updates(count: int) -> Body {
+  let body = Body { at: Vec3 { x: 0.0, y: 0.0 }, by: Vec3 { x: 0.5, y: 1.0 }, id: 1 };
+  for i in range(0, count) {
+    body = Body { ..body, at.x: body.at.y, at.y: body.at.x + body.by.x, next: i };
+    body = Body { ..body, by: body.at, at: body.by, id: body.id + (body.next ?? 0) };
+    if body.id % 2 == 0 {
+      body = Body { ..body, mode: Mode.Fast };
+      continue;
+    }
+  }
+  return body;
+}
+print(updates(0));
+// => {"at":{"x":0.0,"y":0.0,"z":0.5},"by":{"x":0.5,"y":1.0,"z":0.5},"id":1,"mode":"Slow","next":null}
+print(updates(1));
+// => {"at":{"x":0.5,"y":1.0,"z":0.5},"by":{"x":0.0,"y":0.5,"z":0.5},"id":1,"mode":"Slow","next":0}
+print(updates(4));
+// => {"at":{"x":0.5,"y":1.0,"z":0.5},"by":{"x":0.5,"y":1.5,"z":0.5},"id":7,"mode":"Fast","next":3}
+
+// A new struct can use the fields of the old one, and of another one
+swaps() -> string {
+  let a = Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 3.0, y: 4.0 }, id: 1 };
+  let b = Body { ..a, at: a.by, by: a.at, id: a.id + 1 };
+  a = Body { at: b.by, by: a.at, id: a.id + b.id, mode: Mode.Fast };
+  let c = a;
+  a = b;
+  b = c;
+  let at = a.at;
+  a = Body { ..a, at: Vec3 { ..at, x: a.by.z }, by: at };
+  return a.toString() + b.toString() + c.at.x.toString();
+}
+print(swaps());
+// => {"at":{"x":0.5,"y":4.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":2,"mode":"Slow","next":null}{"at":{"x":1.0,"y":2.0,"z":0.5},"by":{"x":1.0,"y":2.0,"z":0.5},"id":3,"mode":"Fast","next":null}1.0
+
+// The old struct stays whole while its fields go somewhere else
+taken(body: Body) -> float {
+  let other = Body { ..body, at: Vec3 { ..body.at, x: body.at.x * 2.0 }, by: body.by };
+  let sum = 0.0;
+  for i in range(0, 3) {
+    sum += other.at.x + other.at.y + other.by.x + other.by.y + other.at.z + other.by.z;
+  }
+  return sum;
+}
+print(taken(make(1))); // => 15.75
+
+orElse(maybe: ?Vec3, other: Vec3) -> Vec3 { return maybe ?? other; }
+givenAway(body: Body) -> float {
+  let other = Body { ..body, at: orElse(body.at, Vec3 { x: 7.0, y: 7.0 }), id: 3 };
+  let sum = 0.0;
+  for i in range(0, 3) {
+    sum += other.at.x + other.at.y + other.by.x + other.by.y + other.at.z + other.by.z;
+  }
+  return sum;
+}
+print(givenAway(make(1))); // => 12.75
+
+// Everywhere else they are objects
+passes(count: int) -> [Body] {
+  let result: [Body] = [];
+  for i in range(0, count) {
+    let body = Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 3.0, y: 4.0 }, id: i };
+    let sum = body.at.x + body.at.y + body.by.x + body.by.y;
+    sum += body.at.x + body.at.y + body.by.x + body.by.y;
+    sum += body.at.x + body.at.y + body.by.x + body.by.y;
+    sum += body.at.x + body.at.y + body.by.x + body.by.y;
+    sum += body.at.x + body.at.y + body.by.x + body.by.y;
+    sum += body.at.x + body.at.y + body.by.x + body.by.y;
+    if sum > 0.0 && i % 2 == 1 {
+      result = [..result, body, step(body)];
+    }
+  }
+  return result;
+}
+print(passes(4));
+// => [{"at":{"x":1.0,"y":2.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":1,"mode":"Slow","next":null},{"at":{"x":4.0,"y":6.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":1,"mode":"Slow","next":null},{"at":{"x":1.0,"y":2.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":3,"mode":"Slow","next":null},{"at":{"x":4.0,"y":6.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":3,"mode":"Slow","next":null}]
+
+wraps(id: int) -> string {
+  let body = Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 3.0, y: 4.0 }, id: id };
+  let n = body.at.x + body.at.y + body.by.x + body.by.y + body.at.z + body.by.z;
+  let maybe: ?Body = body;
+  let pack = Pack { body: body, name: "p" };
+  let named = ["k": body];
+  let get = () => body.id;
+  let item = Item.Two(body, step(body));
+  body = Body { ..body, id: body.id + 1 };
+  let same = maybe == body || pack.body == body;
+  return [(maybe ?? body).toString(), pack.toString(), get().toString(), named.toString(),
+          item.toString(), same.toString(), n.toString()].toString();
+}
+print(wraps(5));
+// => ["{\"at\":{\"x\":1.0,\"y\":2.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null}","{\"body\":{\"at\":{\"x\":1.0,\"y\":2.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null},\"name\":\"p\"}","5","{\"k\":{\"at\":{\"x\":1.0,\"y\":2.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null}}","{\"Two\":{\"a\":{\"at\":{\"x\":1.0,\"y\":2.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null},\"b\":{\"at\":{\"x\":4.0,\"y\":6.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null}}}","false","11.0"]
+
+unpacks(item: Item) -> float {
+  return match item {
+    One(body) => body.at.x + body.at.y + body.at.z + body.by.x + body.by.y + body.by.z
+                 + body.at.x + body.at.y + body.at.z + body.by.x + body.by.y + body.by.z,
+    Two(a, b) => a.at.x + b.at.x,
+    Nothing => 0.0,
+  };
+}
+print(unpacks(Item.One(make(1))) + unpacks(Item.Two(make(1), make(2)))); // => 10.5
+
+picks(bodies: [Body], id: int) -> ?Body {
+  for body in bodies {
+    let sum = body.at.x + body.at.y + body.at.z + body.by.x + body.by.y + body.by.z;
+    sum += body.at.x + body.at.y + body.at.z + body.by.x + body.by.y + body.by.z;
+    if body.id == id && sum > 0.0 {
+      return body;
+    }
+  }
+  return null;
+}
+print(picks([make(1), make(2)], 2));
+// => {"at":{"x":1.0,"y":2.0,"z":0.5},"by":{"x":0.5,"y":0.25,"z":0.0},"id":2,"mode":"Slow","next":null}
+print(picks([make(1), make(2)], 3)); // => null
+
+early(id: int) -> Body {
+  let body = Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 3.0, y: 4.0 }, id: id };
+  while body.id < 10 {
+    body = Body { ..body, id: body.id * 2, at.z: body.at.z + body.by.z };
+    if body.id == 6 { return step(body); }
+  }
+  return body;
+}
+print(early(3));
+// => {"at":{"x":4.0,"y":6.0,"z":1.0},"by":{"x":3.0,"y":4.0,"z":0.5},"id":6,"mode":"Slow","next":null}
+print(early(4));
+// => {"at":{"x":1.0,"y":2.0,"z":1.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":16,"mode":"Slow","next":null}
+
+// Comparisons, also with objects and with optional ones
+compares(other: Body, maybe: ?Body) -> [bool] {
+  let body = Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 0.5, y: 0.25, z: 0.0 }, id: 7 };
+  let copy = Body { ..body, id: body.id };
+  let changed = Body { ..body, next: body.id };
+  return [body == copy, body == changed, body != changed, body == other, other == body,
+          body == maybe, maybe != body, body.at == copy.at, changed.next == copy.next,
+          body == Body { ..other, mode: body.mode }];
+}
+print(compares(make(7), make(7))); // => [true,false,true,true,true,true,false,true,false,true]
+print(compares(make(8), null)); // => [true,false,true,false,false,false,true,true,false,false]
+
+// NaN is never equal to itself
+nan() -> [bool] {
+  let odd = Body { at: Vec3 { x: 0.0 / 0.0, y: 1.0 }, by: Vec3 { x: 1.0, y: 1.0 }, id: 1 };
+  let object = make(1);
+  object = Body { ..object, at.x: odd.at.x };
+  return [odd == odd, object == object, odd.at == odd.at, odd.by == odd.by];
+}
+print(nan()); // => [false,false,false,true]
+
+// One with large structs in it is always an object
+struct Huge { a: Body, b: Body }
+huge() -> string {
+  let huge = Huge { a: make(1), b: make(2) };
+  huge = Huge { ..huge, a: huge.b, b: huge.a, a.at.x: 9.0 };
+  let a = huge.a;
+  a = Body { ..a, id: a.id + huge.b.id };
+  return a.toString() + huge.b.id.toString();
+}
+print(huge());
+// => {"at":{"x":9.0,"y":2.0,"z":0.5},"by":{"x":0.5,"y":0.25,"z":0.0},"id":3,"mode":"Slow","next":null}1
