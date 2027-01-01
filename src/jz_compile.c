@@ -256,6 +256,15 @@ jz_alloc_registers(jz_compiler* compiler, const jz_type* type)
   return first;
 }
 
+/* The same for the form that the variable has */
+static int
+jz_alloc_variable(jz_compiler* compiler, const jz_variable* variable)
+{
+  return jz_variable_is_flat(variable)
+         ? jz_alloc_registers(compiler, variable->type)
+         : jz_alloc_register(compiler);
+}
+
 static void
 jz_emit_clear(jz_compiler* compiler,
               uint32_t line,
@@ -351,11 +360,19 @@ jz_is_moved(const jz_compiler* compiler, const jz_variable* local)
   return false;
 }
 
+/* Whether the register of the variable can own an object */
+static bool
+jz_variable_is_counted(const jz_variable* variable)
+{
+  return !jz_variable_is_flat(variable)
+      && (jz_type_is_flat(variable->type) || jz_type_is_counted(variable->type));
+}
+
 static void
 jz_clear_local(jz_compiler* compiler, uint32_t line, const jz_variable* local)
 {
-  if (!jz_is_moved(compiler, local)) {
-    jz_emit_clear(compiler, line, local->type, local->reg);
+  if (jz_variable_is_counted(local) && !jz_is_moved(compiler, local)) {
+    jz_emit_abc(compiler, line, JZ_OP_CLEAR, local->reg, 0, 0);
   }
 }
 
@@ -404,27 +421,17 @@ jz_compile_as(jz_compiler* compiler,
   }
 }
 
-/* Whether this is an inline struct that comes from a place where it is boxed */
-static bool
-jz_comes_boxed(const jz_expr* expr)
+/* Puts the value into the registers of a variable, in the form that it has */
+static void
+jz_compile_variable(jz_compiler* compiler,
+                    const jz_expr* expr,
+                    const jz_variable* variable,
+                    int dest)
 {
-  if (!jz_type_is_flat(expr->type)) {
-    return false;
-  }
-
-  switch (expr->kind) {
-    case JZ_EXPR_LOCAL:
-    case JZ_EXPR_GLOBAL: /* An optional one that can't be null here */
-      return !jz_type_is_flat(expr->variable->type);
-    case JZ_EXPR_FIELD:
-      return !jz_type_is_flat(expr->field.object->type)
-          || jz_comes_boxed(expr->field.object);
-    case JZ_EXPR_INDEX:
-      return true;
-    case JZ_EXPR_CALL:
-      return !expr->call.function || expr->call.function->external;
-    default:
-      return false;
+  if (jz_variable_is_flat(variable)) {
+    jz_compile_expr(compiler, expr, dest);
+  } else {
+    jz_compile_boxed(compiler, expr, dest);
   }
 }
 
@@ -646,11 +653,13 @@ jz_compile_local(jz_compiler* compiler, const jz_expr* expr, int dest)
    * object in place.
    */
   bool last = expr->is_last_use && local->borrow_count == 0;
-  if (last && jz_type_is_counted(local->type)) {
-    local->moved_in = compiler->region.id;
-    jz_emit_move(compiler, expr->line, local->type, dest, local->reg);
-  } else {
+  if (jz_variable_is_flat(local)) {
     jz_emit_copy(compiler, expr->line, local->type, dest, local->reg);
+  } else if (last && jz_variable_is_counted(local)) {
+    local->moved_in = compiler->region.id;
+    jz_emit_abc(compiler, expr->line, JZ_OP_MOVE, dest, local->reg, 0);
+  } else {
+    jz_emit_abc(compiler, expr->line, JZ_OP_COPY, dest, local->reg, 0);
   }
 }
 
@@ -1069,14 +1078,6 @@ jz_alloc_until(jz_compiler* compiler, int end)
   while (compiler->top < end) {
     jz_alloc_register(compiler);
   }
-}
-
-/* Whether a call knows the function, so that inline structs stay flat */
-static bool
-jz_is_direct_call(const jz_expr* expr)
-{
-  return expr->kind == JZ_EXPR_CALL && expr->call.function
-      && !expr->call.function->external;
 }
 
 /* Where the arguments for the first parameters end, counted in registers */
@@ -1602,7 +1603,7 @@ jz_compile_arm(jz_compiler* compiler,
       int reg = top + (int)i;
       if (!arm->locals[i]) {
         jz_emit_clear_boxed(compiler, arm->line, value_type, reg);
-      } else if (!jz_type_is_flat(value_type)) {
+      } else if (!jz_variable_is_flat(arm->locals[i])) {
         jz_add_local(compiler, arm->locals[i], reg);
       } else {
         int flat = jz_alloc_registers(compiler, value_type);
@@ -1867,7 +1868,7 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
   size_t start = compiler->code_count;
   jz_region parent;
   compiler->region = jz_enter_region(compiler, &parent);
-  if (jz_type_is_flat(stmt->local->type)) {
+  if (jz_variable_is_flat(stmt->local)) {
     int flat = jz_alloc_registers(compiler, stmt->local->type);
     jz_emit_unbox(compiler, stmt->line, flat, item);
     item = flat;
@@ -1965,7 +1966,7 @@ jz_compile_return(jz_compiler* compiler, const jz_stmt* stmt)
   const jz_variable* local = NULL;
   int reg;
   if (value->kind == JZ_EXPR_LOCAL
-      && jz_type_is_flat(value->variable->type) == is_flat) {
+      && jz_variable_is_flat(value->variable) == is_flat) {
     local = value->variable;
     reg = local->reg;
   } else {
@@ -1992,8 +1993,9 @@ jz_compile_assign_local(jz_compiler* compiler, const jz_stmt* stmt)
   bool is_early = value->kind == JZ_EXPR_AND || value->kind == JZ_EXPR_OR
                || value->kind == JZ_EXPR_COALESCE
                || value->kind == JZ_EXPR_CALL || value->kind == JZ_EXPR_MATCH;
-  bool is_flat = jz_type_is_flat(local->type);
-  if (!is_early && !is_flat && !jz_type_is_counted(local->type)) {
+  bool is_flat = jz_variable_is_flat(local);
+  bool is_counted = jz_variable_is_counted(local);
+  if (!is_early && !is_flat && !is_counted) {
     jz_compile_expr(compiler, value, local->reg);
     return;
   }
@@ -2005,13 +2007,17 @@ jz_compile_assign_local(jz_compiler* compiler, const jz_stmt* stmt)
     return;
   }
 
-  int reg = jz_alloc_registers(compiler, local->type);
+  int reg = jz_alloc_variable(compiler, local);
   local->moved_in = 0;
-  jz_compile_as(compiler, value, local->type, reg);
-  if (local->moved_in != compiler->region.id) {
-    jz_emit_clear(compiler, stmt->line, local->type, local->reg);
+  jz_compile_variable(compiler, value, local, reg);
+  if (is_flat) {
+    jz_emit_move(compiler, stmt->line, local->type, local->reg, reg);
+    return;
   }
-  jz_emit_move(compiler, stmt->line, local->type, local->reg, reg);
+  if (is_counted && local->moved_in != compiler->region.id) {
+    jz_emit_abc(compiler, stmt->line, JZ_OP_CLEAR, local->reg, 0, 0);
+  }
+  jz_emit_abc(compiler, stmt->line, JZ_OP_MOVE, local->reg, reg, 0);
 }
 
 static void
@@ -2046,9 +2052,8 @@ jz_compile_statement(jz_compiler* compiler, const jz_stmt* stmt)
       break;
     }
     case JZ_STMT_LET_LOCAL: {
-      const jz_type* type = stmt->local->type;
-      int reg = jz_alloc_registers(compiler, type);
-      jz_compile_as(compiler, stmt->value, type, reg);
+      int reg = jz_alloc_variable(compiler, stmt->local);
+      jz_compile_variable(compiler, stmt->value, stmt->local, reg);
       jz_add_local(compiler, stmt->local, reg);
       return;
     }
@@ -2139,7 +2144,7 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
     return;
   }
 
-  if (!jz_mark_last_uses(source)) {
+  if (!jz_analyze_locals(source)) {
     jz_compile_fail(compiler, "Out of memory");
   }
 

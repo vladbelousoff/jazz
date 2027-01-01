@@ -264,3 +264,88 @@ struct Wide { a: Vec2, b: Vec2, c: float }
 let wide = Wide { a: odd, b: a, c: 1.0 };
 print(wide == wide); // => false
 print(Wide { ..wide, a: a } == Wide { ..wide, a: a }); // => true
+
+// Variables that only pass them on keep the object, which has to work the same
+enum Spot { At(at: Vec2), Nowhere }
+passOn(points: [Vec2], skip: Vec2) -> [Vec2] {
+  let result: [Vec2] = [];
+  for point in points {
+    if point == skip {
+      continue;
+    }
+    result = [..result, point];
+    if length(result) == 3 {
+      break;
+    }
+  }
+  return result;
+}
+let many = [a, Vec2 { x: 1.0 }, Vec2 { x: 2.0 }, a, Vec2 { x: 3.0 }, Vec2 { x: 4.0 }];
+print(passOn(many, a)); // => [{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":3.0,"y":0.5}]
+print(length(many)); // => 6
+
+storeTwice(points: [Vec2]) -> [Vec2] {
+  let first = points[1];
+  let made = Vec2 { x: first.x, y: 7.0 };
+  let result = [first, made, made, first];
+  first = points[2];
+  result = [..result, first];
+  first = Vec2 { ..first, x: first.y, y: first.x };
+  result = [..result, first, first];
+  return [..result, first.plus(made)];
+}
+print(storeTwice(many));
+// => [{"x":1.0,"y":0.5},{"x":1.0,"y":7.0},{"x":1.0,"y":7.0},{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":0.5,"y":2.0},{"x":0.5,"y":2.0},{"x":1.5,"y":9.0}]
+
+spots(given: [Spot]) -> [?Vec2] {
+  let result: [?Vec2] = [];
+  for spot in given {
+    match spot {
+      At(at) => {
+        let again = at;
+        let get = () => again.flipped();
+        result = [..result, at, get(), again];
+      },
+      Nowhere => { result = [..result, null]; },
+    }
+  }
+  return result;
+}
+print(spots([Spot.At(many[1]), Spot.Nowhere]));
+// => [{"x":1.0,"y":0.5},{"x":0.5,"y":1.0},{"x":1.0,"y":0.5},null]
+
+findIn(points: [Vec2], x: float) -> ?Vec2 {
+  for point in points {
+    if point.x == x {
+      return point;
+    }
+  }
+  return null;
+}
+print(findIn(many, 2.0)); // => {"x":2.0,"y":0.5}
+print(findIn(many, 9.0)); // => null
+lastOf(points: [Vec2]) -> Vec2 {
+  let last = points[0];
+  for point in points {
+    last = point;
+  }
+  let kept = [last, last];
+  return sameOr(last, kept);
+}
+sameOr(one: Vec2, kept: [Vec2]) -> Vec2 {
+  if kept[0] == one && kept[1] == one { return kept[0]; }
+  return Vec2 { x: -1.0 };
+}
+print(lastOf(many)); // => {"x":4.0,"y":0.5}
+
+// The same with a struct inside of it
+mins(boxes: [Box]) -> [Vec2] {
+  let result: [Vec2] = [];
+  for box in boxes {
+    let min = box.min;
+    result = [..result, min, box.max, Vec2 { ..min, x: box.max.x }];
+  }
+  return result;
+}
+print(mins([Box { min: many[1], max: many[2] }]));
+// => [{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":2.0,"y":0.5}]

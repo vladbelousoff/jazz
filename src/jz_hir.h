@@ -22,6 +22,7 @@ enum
   JZ_VARIABLE_ASSIGNED = 1 << 1,   /* After its declaration */
   JZ_VARIABLE_CAPTURED = 1 << 2,   /* A copy that belongs to a closure */
   JZ_VARIABLE_NEVER_NULL = 1 << 3, /* Despite its type, only for such a copy */
+  JZ_VARIABLE_BOXED = 1 << 4,      /* An inline struct that stays an object */
 };
 
 typedef struct
@@ -34,7 +35,16 @@ typedef struct
   uint16_t reg;
   uint32_t borrow_count;
   uint32_t moved_in; /* The region that moved it, or zero */
+  int64_t box_gain;  /* What it saves to keep an inline struct boxed */
 } jz_variable;
+
+/* Whether the variable is an inline struct that is spread over registers */
+static inline bool
+jz_variable_is_flat(const jz_variable* variable)
+{
+  return jz_type_is_flat(variable->type)
+      && !(variable->flags & JZ_VARIABLE_BOXED);
+}
 
 typedef enum
 {
@@ -259,6 +269,14 @@ struct jz_hir_function
   jz_match* matches; /* All of them, also the ones inside expressions */
   jz_hir_function* next;
 };
+
+/* A call that knows the function, so that inline structs stay flat */
+static inline bool
+jz_is_direct_call(const jz_expr* expr)
+{
+  return expr->kind == JZ_EXPR_CALL && expr->call.function
+      && !expr->call.function->external;
+}
 
 typedef struct
 {

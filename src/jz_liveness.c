@@ -4,6 +4,18 @@
 
 #include <string.h>
 
+/*
+ * What an inline struct costs in each form, counted in simple instructions. To
+ * box it takes an allocation. Reading a boxed one takes an instruction more
+ * than reading registers.
+ */
+#define JZ_BOX_COST   16
+#define JZ_UNBOX_COST 1
+
+/* How often a loop is expected to run, and where nested ones stop to count */
+#define JZ_LOOP_WEIGHT     8
+#define JZ_LOOP_WEIGHT_MAX (1 << 18)
+
 /* The set of locals that are still needed, one bit for each */
 typedef uint64_t* jz_live_set;
 
@@ -32,9 +44,34 @@ typedef struct
   size_t depth;
   size_t max_depth;
   bool marking;
+  int64_t weight; /* How often this place is expected to run */
   jz_live_loop* loop;
   jz_live_update* update;
+  const jz_type* result;
 } jz_liveness;
+
+bool
+jz_comes_boxed(const jz_expr* expr)
+{
+  if (!jz_type_is_flat(expr->type)) {
+    return false;
+  }
+
+  switch (expr->kind) {
+    case JZ_EXPR_LOCAL:
+    case JZ_EXPR_GLOBAL: /* An optional one that can't be null here */
+      return !jz_variable_is_flat(expr->variable);
+    case JZ_EXPR_FIELD:
+      return !jz_type_is_flat(expr->field.object->type)
+          || jz_comes_boxed(expr->field.object);
+    case JZ_EXPR_INDEX:
+      return true;
+    case JZ_EXPR_CALL:
+      return !expr->call.function || expr->call.function->external;
+    default:
+      return false;
+  }
+}
 
 static void
 jz_live_copy(const jz_liveness* liveness, jz_live_set to, jz_live_set from)
@@ -72,13 +109,70 @@ jz_live_use(jz_liveness* liveness, jz_expr* expr)
   uint64_t bit = (uint64_t)1 << expr->variable->index % 64;
   if (liveness->marking) {
     expr->is_last_use = !(*word & bit);
+    expr->variable->box_gain -= liveness->weight * JZ_UNBOX_COST;
   }
   *word |= bit;
+}
+
+/* The local gets a value, which comes boxed or has to be boxed for it */
+static void
+jz_live_receive(const jz_liveness* liveness,
+                jz_variable* local,
+                bool comes_boxed)
+{
+  if (liveness->marking) {
+    local->box_gain +=
+      liveness->weight * (comes_boxed ? JZ_UNBOX_COST : -JZ_BOX_COST);
+  }
+}
+
+/*
+ * Ends a local where it is declared. All of its uses come later, and were
+ * visited before, so this is the place to choose its form.
+ */
+static void
+jz_live_declare(jz_liveness* liveness, jz_variable* local, bool comes_boxed)
+{
+  jz_live_end(liveness, local);
+  jz_live_receive(liveness, local, comes_boxed);
+  if (liveness->marking && jz_type_is_flat(local->type)
+      && local->box_gain > 0) {
+    local->flags |= JZ_VARIABLE_BOXED;
+  }
 }
 
 /* Everything is visited in the opposite order of its evaluation */
 static void
 jz_live_expr(jz_liveness* liveness, jz_expr* expr);
+
+/* The value goes to a place where an inline struct has to be boxed */
+static void
+jz_live_boxed(jz_liveness* liveness, jz_expr* expr)
+{
+  if (liveness->marking && jz_type_is_flat(expr->type)) {
+    const jz_expr* root = expr;
+    while (root->kind == JZ_EXPR_FIELD
+           && jz_type_is_flat(root->field.object->type)) {
+      root = root->field.object;
+    }
+    if (root->kind == JZ_EXPR_LOCAL) {
+      root->variable->box_gain += liveness->weight * JZ_BOX_COST;
+    }
+  }
+
+  jz_live_expr(liveness, expr);
+}
+
+/* The value goes to a place for the given type */
+static void
+jz_live_as(jz_liveness* liveness, jz_expr* expr, const jz_type* type)
+{
+  if (jz_type_is_flat(type)) {
+    jz_live_expr(liveness, expr);
+  } else {
+    jz_live_boxed(liveness, expr);
+  }
+}
 
 static void
 jz_live_field(jz_liveness* liveness, jz_expr* expr)
@@ -127,8 +221,14 @@ jz_live_struct(jz_liveness* liveness, jz_expr* expr)
     }
   }
 
+  bool is_flat = jz_type_is_flat(expr->type);
   for (size_t i = expr->structure.init_count; i > 0; --i) {
-    jz_live_expr(liveness, expr->structure.inits[i - 1].value);
+    jz_expr* value = expr->structure.inits[i - 1].value;
+    if (is_flat) {
+      jz_live_expr(liveness, value);
+    } else {
+      jz_live_boxed(liveness, value);
+    }
   }
 
   liveness->update = update.parent;
@@ -140,8 +240,11 @@ jz_live_struct(jz_liveness* liveness, jz_expr* expr)
 static void
 jz_live_block(jz_liveness* liveness, jz_stmt* first);
 
+/* The type is NULL if the match is a statement */
 static void
-jz_live_match(jz_liveness* liveness, const jz_match* match)
+jz_live_match(jz_liveness* liveness,
+              const jz_match* match,
+              const jz_type* type)
 {
   jz_live_set spare = liveness->spare;
   jz_live_set after = jz_live_save(liveness);
@@ -152,14 +255,14 @@ jz_live_match(jz_liveness* liveness, const jz_match* match)
     const jz_match_arm* arm = &match->arms[i];
     jz_live_copy(liveness, liveness->live, after);
     if (arm->value) {
-      jz_live_expr(liveness, arm->value);
+      jz_live_as(liveness, arm->value, type);
     } else {
       jz_live_block(liveness, arm->body);
     }
     size_t value_count = arm->member ? arm->member->values.count : 0;
     for (size_t j = 0; j < value_count; ++j) {
       if (arm->locals[j]) {
-        jz_live_end(liveness, arm->locals[j]);
+        jz_live_declare(liveness, arm->locals[j], true);
       }
     }
     jz_live_merge(liveness, before, liveness->live);
@@ -168,6 +271,44 @@ jz_live_match(jz_liveness* liveness, const jz_match* match)
   jz_live_copy(liveness, liveness->live, before);
   jz_live_expr(liveness, match->subject);
   liveness->spare = spare;
+}
+
+static void
+jz_live_call(jz_liveness* liveness, jz_expr* expr)
+{
+  bool is_direct = jz_is_direct_call(expr);
+  for (size_t i = expr->call.arg_count; i > 0; --i) {
+    const jz_call_arg* arg = &expr->call.args[i - 1];
+    if (is_direct) {
+      const jz_type* function = expr->call.function->type;
+      jz_live_as(liveness, arg->value,
+                 function->function.params.items[arg->slot]);
+    } else {
+      jz_live_boxed(liveness, arg->value);
+    }
+  }
+
+  if (!expr->call.function) {
+    jz_live_expr(liveness, expr->call.callee);
+  }
+}
+
+static void
+jz_live_binary(jz_liveness* liveness, jz_expr* expr)
+{
+  jz_expr* lhs = expr->binary.lhs;
+  jz_expr* rhs = expr->binary.rhs;
+  if (expr->kind == JZ_EXPR_COALESCE) {
+    jz_live_as(liveness, rhs, expr->type);
+    jz_live_expr(liveness, lhs);
+  } else if (lhs->type != rhs->type) {
+    /* Like an inline struct and an optional one, which are compared boxed */
+    jz_live_boxed(liveness, rhs);
+    jz_live_boxed(liveness, lhs);
+  } else {
+    jz_live_expr(liveness, rhs);
+    jz_live_expr(liveness, lhs);
+  }
 }
 
 static void
@@ -184,24 +325,26 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
       break;
     }
     case JZ_EXPR_CLOSURE: {
-      size_t count = expr->closure.function->capture_count;
-      for (size_t i = count; i > 0; --i) {
-        jz_live_expr(liveness, expr->closure.captures[i - 1]);
+      const jz_hir_function* function = expr->closure.function;
+      for (size_t i = function->capture_count; i > 0; --i) {
+        jz_live_as(liveness, expr->closure.captures[i - 1],
+                   function->captures[i - 1]->type);
       }
       break;
     }
     case JZ_EXPR_NOT:
     case JZ_EXPR_NEGATE:
     case JZ_EXPR_CONVERT:
-    case JZ_EXPR_WIDEN:
       jz_live_expr(liveness, expr->operand);
+      break;
+    case JZ_EXPR_WIDEN:
+      jz_live_boxed(liveness, expr->operand);
       break;
     case JZ_EXPR_BINARY:
     case JZ_EXPR_AND:
     case JZ_EXPR_OR:
     case JZ_EXPR_COALESCE:
-      jz_live_expr(liveness, expr->binary.rhs);
-      jz_live_expr(liveness, expr->binary.lhs);
+      jz_live_binary(liveness, expr);
       break;
     case JZ_EXPR_FIELD:
       jz_live_field(liveness, expr);
@@ -211,16 +354,11 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
       jz_live_expr(liveness, expr->index.object);
       break;
     case JZ_EXPR_MATCH:
-      jz_live_match(liveness, expr->match);
+      jz_live_match(liveness, expr->match, expr->type);
       break;
     case JZ_EXPR_VARIANT:
     case JZ_EXPR_CALL:
-      for (size_t i = expr->call.arg_count; i > 0; --i) {
-        jz_live_expr(liveness, expr->call.args[i - 1].value);
-      }
-      if (!expr->call.function) {
-        jz_live_expr(liveness, expr->call.callee);
-      }
+      jz_live_call(liveness, expr);
       break;
     case JZ_EXPR_STRUCT:
       jz_live_struct(liveness, expr);
@@ -229,7 +367,7 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
     case JZ_EXPR_DICT:
       for (size_t i = expr->collection.item_count; i > 0; --i) {
         const jz_collection_item* item = &expr->collection.items[i - 1];
-        jz_live_expr(liveness, item->value);
+        jz_live_boxed(liveness, item->value);
         if (item->key) {
           jz_live_expr(liveness, item->key);
         }
@@ -246,7 +384,7 @@ jz_live_loop_pass(jz_liveness* liveness, jz_stmt* stmt, jz_live_set after)
 {
   jz_live_block(liveness, stmt->body);
   if (stmt->kind == JZ_STMT_FOR) {
-    jz_live_end(liveness, stmt->local);
+    jz_live_declare(liveness, stmt->local, true);
   }
   jz_live_merge(liveness, liveness->live, after);
   if (stmt->kind == JZ_STMT_WHILE) {
@@ -264,6 +402,10 @@ jz_live_repeat(jz_liveness* liveness, jz_stmt* stmt)
     .parent = liveness->loop,
   };
   bool marking = liveness->marking;
+  int64_t weight = liveness->weight;
+  if (weight < JZ_LOOP_WEIGHT_MAX) {
+    liveness->weight *= JZ_LOOP_WEIGHT;
+  }
   liveness->loop = &loop;
   liveness->marking = false;
   jz_live_loop_pass(liveness, stmt, loop.at_break);
@@ -275,6 +417,7 @@ jz_live_repeat(jz_liveness* liveness, jz_stmt* stmt)
     jz_live_loop_pass(liveness, stmt, loop.at_break);
   }
 
+  liveness->weight = weight;
   liveness->loop = loop.parent;
   if (stmt->kind == JZ_STMT_FOR) {
     jz_live_expr(liveness, stmt->value);
@@ -288,16 +431,26 @@ jz_live_statement(jz_liveness* liveness, jz_stmt* stmt)
 
   switch (stmt->kind) {
     case JZ_STMT_LET_LOCAL:
+      jz_live_declare(liveness, stmt->local, jz_comes_boxed(stmt->value));
+      if (jz_variable_is_flat(stmt->local)) {
+        jz_live_expr(liveness, stmt->value);
+      } else {
+        jz_live_boxed(liveness, stmt->value);
+      }
+      break;
     case JZ_STMT_ASSIGN_LOCAL:
       jz_live_end(liveness, stmt->local);
-      jz_live_expr(liveness, stmt->value);
+      jz_live_receive(liveness, stmt->local, jz_comes_boxed(stmt->value));
+      jz_live_as(liveness, stmt->value, stmt->local->type);
       break;
     case JZ_STMT_EXPRESSION:
-    case JZ_STMT_LET_GLOBAL:
       jz_live_expr(liveness, stmt->value);
       break;
+    case JZ_STMT_LET_GLOBAL:
+      jz_live_as(liveness, stmt->value, stmt->global->type);
+      break;
     case JZ_STMT_ASSIGN_GLOBAL:
-      jz_live_expr(liveness, stmt->value);
+      jz_live_as(liveness, stmt->value, stmt->global->type);
       if (stmt->local) {
         jz_live_end(liveness, stmt->local);
       }
@@ -305,7 +458,7 @@ jz_live_statement(jz_liveness* liveness, jz_stmt* stmt)
     case JZ_STMT_RETURN:
       memset(liveness->live, 0, liveness->width * sizeof(*liveness->live));
       if (stmt->value) {
-        jz_live_expr(liveness, stmt->value);
+        jz_live_as(liveness, stmt->value, liveness->result);
       }
       break;
     case JZ_STMT_IF: {
@@ -319,7 +472,7 @@ jz_live_statement(jz_liveness* liveness, jz_stmt* stmt)
       break;
     }
     case JZ_STMT_MATCH:
-      jz_live_match(liveness, stmt->match);
+      jz_live_match(liveness, stmt->match, NULL);
       break;
     case JZ_STMT_WHILE:
     case JZ_STMT_FOR:
@@ -387,9 +540,13 @@ jz_live_prepare(jz_liveness* liveness, const jz_stmt* stmt)
 }
 
 bool
-jz_mark_last_uses(const jz_hir_function* function)
+jz_analyze_locals(const jz_hir_function* function)
 {
-  jz_liveness liveness = {.marking = true};
+  jz_liveness liveness = {
+    .marking = true,
+    .weight = 1,
+    .result = function->type->function.result,
+  };
   for (size_t i = 0; i < function->type->function.params.count; ++i) {
     function->params[i].index = liveness.local_count++;
   }
