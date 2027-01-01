@@ -98,7 +98,8 @@ foreach(name ticket missing_function wrong_type fails fails_silently foreign_nam
   jz_add_package(${name} native/library.c)
   target_compile_definitions(${name} PRIVATE NAME=${name})
   set_target_properties(${name} PROPERTIES OUTPUT_NAME library SUFFIX .so
-    LIBRARY_OUTPUT_DIRECTORY $<1:${output}/packages/${name}>)
+    LIBRARY_OUTPUT_DIRECTORY $<1:${output}/packages/${name}>
+    ARCHIVE_OUTPUT_DIRECTORY $<1:${output}/packages/${name}>)
 endforeach()
 target_compile_definitions(other_version PRIVATE OTHER_VERSION)
 set_target_properties(other_version PROPERTIES C_VISIBILITY_PRESET default)
