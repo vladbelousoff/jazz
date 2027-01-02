@@ -4,3 +4,4 @@ names.map((name: string) => {
   let copies = [name + "1", name + "2"];
   return copies[names.length()]; // runtime error in `closure`: The index 2 is out of range, the array has 2 items
 });
+// called from line 3 in `<main>`

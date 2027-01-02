@@ -503,6 +503,9 @@ jz_live_loop_pass(jz_liveness* liveness, jz_stmt* stmt, jz_live_set after)
   jz_live_block(liveness, stmt->body);
   if (stmt->kind == JZ_STMT_FOR) {
     jz_live_declare(liveness, stmt->local, jz_copy_cost(stmt->local->type));
+    if (stmt->key) {
+      jz_live_declare(liveness, stmt->key, jz_copy_cost(stmt->key->type));
+    }
     if (stmt->index) {
       jz_live_end(liveness, stmt->index);
     }
@@ -671,6 +674,9 @@ jz_live_prepare(jz_liveness* liveness, const jz_stmt* stmt)
     }
     if (stmt->index) {
       stmt->index->index = liveness->local_count++;
+    }
+    if (stmt->key) {
+      stmt->key->index = liveness->local_count++;
     }
     if (stmt->match) {
       jz_live_prepare_arms(liveness, stmt->match);

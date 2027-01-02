@@ -71,9 +71,24 @@ add_test(NAME debug_option COMMAND jazz --debug jazz
 set_tests_properties(debug_option PROPERTIES
   PASS_REGULAR_EXPRESSION "No debugger can connect to `jazz`")
 
+# Nothing runs, and nobody needs the functions of a program
+add_test(NAME check_option WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/crash
+  COMMAND jazz --check index.jz)
+add_test(NAME check_option_external WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/examples
+  COMMAND jazz --check externals.jz)
+add_test(NAME check_option_error WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/fail
+  COMMAND jazz --check globals.jz)
+set_tests_properties(check_option_error PROPERTIES
+  PASS_REGULAR_EXPRESSION "^Error at globals.jz:[0-9]+:[0-9]+: ")
+
 add_test(NAME packages_option WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tests/packages
   COMMAND check_script $<TARGET_FILE:jazz> scripts/option.jz ${output}/option.jz
     "--packages option")
+
+add_test(NAME packages_option_missing WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/examples
+  COMMAND jazz --packages nowhere math.jz)
+set_tests_properties(packages_option_missing PROPERTIES
+  PASS_REGULAR_EXPRESSION "^There is no directory nowhere\r?\n$")
 
 # The library and the packages next to jazz are found in every directory
 add_test(NAME unicode_path COMMAND ${CMAKE_COMMAND}
@@ -120,7 +135,7 @@ add_test(NAME native_build COMMAND ${CMAKE_COMMAND}
 
 find_package(Jazz REQUIRED NO_MODULE PATHS ${PROJECT_SOURCE_DIR}/include NO_DEFAULT_PATH)
 foreach(name ticket missing_function wrong_type fails fails_silently foreign_name
-    twice)
+    twice depends)
   jz_add_package(${name} native/library.c)
   target_compile_definitions(${name} PRIVATE NAME=${name})
   set_target_properties(${name} PROPERTIES OUTPUT_NAME library SUFFIX .so

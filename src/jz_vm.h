@@ -44,6 +44,14 @@ typedef struct
   bool boxes_result; /* The caller can't take an inline struct in registers */
 } jz_frame;
 
+/* Where the function is, or where it is declared if the host has it */
+uint32_t
+jz_frame_line(const jz_frame* frame);
+
+/* For the running `external` function. NULL if it has no such type */
+const jz_type*
+jz_script_arg_type(const jz_script* script, size_t index);
+
 /* All scripts of the machine, linked by `next` */
 jz_script*
 jz_vm_scripts(const jz_vm* vm);

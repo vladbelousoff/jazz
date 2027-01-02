@@ -26,8 +26,7 @@ template <>
 inline constexpr auto jz::type_of<point> =
   jz::as_struct("fast.Point", jz::field("x", &point::x), jz::field("y", &point::y));
 
-bool
-jz_package_init(jz_vm* vm)
+JZ_PACKAGE(vm)
 {
   return jz::bind(vm, "fast.twice", [](int32_t n) { return 2 * n; })
       && jz::bind(vm, "fast.each",

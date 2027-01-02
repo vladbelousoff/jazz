@@ -95,7 +95,9 @@ vm.set_reporter([&](const jz_report& report) {
 | `line`, `column` | Start at 1, or 0 if they aren't known. Only `JZ_REPORT_LOAD` has a column |
 | `function` | The function that was running, or `NULL` |
 | `message` | What is wrong |
-| `text` | Everything together, as it would be on `stderr` |
+| `text` | Everything above in one line |
+| `callers`, `caller_count` | The functions that led there, with the `file` and the `line` of each call. The innermost one comes first |
+| `hidden_caller_count` | How many more there were. Only the first 10 are listed |
 
 - **Every problem is reported once**, where it happens. So after a call fails, you don't have to
   report it again.
@@ -150,7 +152,7 @@ Functions are found by their text, so they never get mixed up.
 
 ## Imports
 
-`import game.math;` loads `game/math.jz`, and **paths start next to the script**, also for imports in
+`import game.vectors;` loads `game/vectors.jz`, and **paths start next to the script**, also for imports in
 other files:
 
 | You load the script with | Imports start |
@@ -334,6 +336,7 @@ vm.bind("spend", [&score](int32_t points) -> jz::result<int32_t> {
 | `[K: V]` | `std::unordered_map<K, V>`, or `std::vector<std::pair<K, V>>` to keep the order |
 | `struct` | Your type, or a `std::shared_ptr` to it, with [`jz::as_struct`](#structs) |
 | `enum` | An `enum class`, an `enum` or a `std::variant`, with [`jz::as_enum`](#enums) |
+| `Result<T>` and other generic enums | A `std::variant` for each `T`, also [with `jz::as_enum`](#enums) |
 | `external struct` | Your type, with [`jz::as_handle`](#handles) |
 | `(A) -> R`, or `(A)` without a result | [`jz::function<R(A)>`, `jz::function<void(A)>`](#calling-a-script) |
 | Anything | [`jz::value`](#values-of-any-type) |
@@ -430,6 +433,21 @@ template <>
 inline constexpr auto jz::type_of<event> = jz::as_enum(
   "Event", jz::member<hit>("Hit", jz::field("amount", &hit::amount)),
   jz::member<died>("Died"));
+```
+
+**A generic enum needs only its name**, without the types. So this is a `Result<T>` for every `T`:
+
+```cpp
+template <typename T>
+struct ok { T value; };
+struct failed { std::string message; };
+template <typename T>
+using outcome = std::variant<ok<T>, failed>;
+
+template <typename T>
+inline constexpr auto jz::type_of<outcome<T>> = jz::as_enum(
+  "result.Result", jz::member<ok<T>>("Ok", jz::field("value", &ok<T>::value)),
+  jz::member<failed>("Failed", jz::field("message", &failed::message)));
 ```
 
 **List every member**, because reading one that isn't listed fails.
@@ -647,6 +665,7 @@ Spell the type like in a script, but without the names of the parameters:
 | `external width() -> int;` in `Texture` | `"(Texture) -> int"`, as methods start with `self` |
 | `external onHit(handler: (int));` | `"((int))"` |
 | `external get<T>(entity: int) -> ?T;` | `"(int) -> ?_"`, as `_` is any type |
+| `external load() -> Result<int>;` | `"() -> result.Result<int>"`, or without `<int>` for all types |
 
 Pass `NULL` to turn the check off. Then look at every argument yourself, as in `add_score`.
 

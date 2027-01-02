@@ -13,33 +13,34 @@ is the **[playground](https://vladbelousoff.github.io/jazz/)**, where you can ch
 | 1 | [hello.jz](hello.jz) | Printing, and how these examples work |
 | 2 | [variables.jz](variables.jz) | `let`, types, and blocks |
 | 3 | [operators.jz](operators.jz) | Math, comparisons, logic and `cast` |
-| 4 | [strings.jz](strings.jz) | Joining, formatting, single characters, escapes like `\n` |
+| 4 | [strings.jz](strings.jz) | Joining, formatting, splitting, numbers from text, escapes like `\n` |
 | 5 | [control_flow.jz](control_flow.jz) | `if`, `for` and `while` |
 | 6 | [functions.jz](functions.jz) | Parameters, results, named arguments and recursion |
 | 7 | [closures.jz](closures.jz) | Functions as values, and functions without a name |
 | | **Working with data** | |
-| 8 | [collections.jz](collections.jz) | Arrays and dictionaries |
+| 8 | [collections.jz](collections.jz) | Arrays and dictionaries, and loops over both |
 | 9 | [structs.jz](structs.jz) | Fields, methods, and copies with a few changes |
-| 10 | [builtins.jz](builtins.jz) | `map`, `filter` and other methods of arrays, instead of loops |
+| 10 | [builtins.jz](builtins.jz) | `map`, `filter`, `sort` and other methods of arrays, instead of loops |
 | 11 | [enums.jz](enums.jz) | `match`, and members that carry values |
 | 12 | [optionals.jz](optionals.jz) | `?T`, `null`, `??`, and what a null check does to a type |
-| 13 | [errors.jz](errors.jz) | Failing without exceptions |
+| 13 | [errors.jz](errors.jz) | Failing without exceptions, with `Result` |
 | | **Reusing code** | |
-| 14 | [generics.jz](generics.jz) | One function for many types |
+| 14 | [generics.jz](generics.jz) | One function or enum for many types |
 | 15 | [traits.jz](traits.jz) | What a generic function can expect from a type |
-| 16 | [imports.jz](imports.jz) | A script in several files, with [game.jz](game.jz) and [game/math.jz](game/math.jz) |
+| 16 | [imports.jz](imports.jz) | A script in several files, with [game.jz](game.jz) and [game/vectors.jz](game/vectors.jz) |
 | | **Using the library** | |
-| 17 | [output.jz](output.jz) | `print`, `stderr` and JSON |
+| 17 | [output.jz](output.jz) | `print`, `stderr`, and JSON in both directions |
 | 18 | [input.jz](input.jz) | Questions with `prompt`, and lines with `input` |
 | 19 | [arguments.jz](arguments.jz) | The arguments of a script |
 | 20 | [files.jz](files.jz) | Reading and writing files, listing directories |
-| 21 | [parsing.jz](parsing.jz) | A calculator that lets Jazz read the formulas |
+| 21 | [math.jz](math.jz) | `sqrt`, `min`, `sin` and the like, and functions for both `int` and `float` |
+| 22 | [parsing.jz](parsing.jz) | A calculator that lets Jazz read the formulas |
 | | **Talking to C and C++** | |
-| 22 | [externals.jz](externals.jz) | Functions and types that come from your program |
-| 23 | [dice.jz](dice.jz) | A package with a library, in [packages/random](packages/random). Not in the playground |
+| 23 | [externals.jz](externals.jz) | Functions and types that come from your program |
+| 24 | [dice.jz](dice.jz) | A package with a library, in [packages/random](packages/random). Not in the playground |
 | | **Putting it together** | |
-| 24 | [battle.jz](battle.jz) | Ada against a dragon, with a bit of everything |
-| 25 | [life.jz](life.jz) | Conway's Game of Life |
+| 25 | [battle.jz](battle.jz) | Ada against a dragon, with a bit of everything |
+| 26 | [life.jz](life.jz) | Conway's Game of Life |
 
 ## Imports and packages
 
@@ -72,7 +73,8 @@ imported ones. If two imported packages have a `Player`, you have to write the p
 Good to know:
 
 - **Imports are at the top of a file**, before everything except `package`.
-- **Import what you use**, in every file. You don't get the imports of the files you import.
+- **Import what you use**, in every file. You don't get the imports of the files you import, except
+  other files of their own package.
 - **A file runs once**, no matter how many others import it.
 - **Variables stay in their file.** You can't export them, and functions can't see the global
   ones. Only closures can, and they get a copy. Pass an argument instead, or export a function

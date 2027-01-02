@@ -7,6 +7,7 @@
  *   // error 11: `+` needs two ints, two floats or two strings, not int and string
  *
  *   half(0); // runtime error in `half`: Division by zero
+ *   // called from line 5 in `<main>`
  *
  *   import broken; // fails: Error at broken.jz:1:5: Expected a name after `let`
  *
@@ -66,6 +67,7 @@ read_expectations(const std::string& script)
   static const std::regex error("// error (\\d+): (.*)$");
   static const std::regex runtime_error("// runtime error (in `.*`: .*)$");
   static const std::regex other_error("// (fails|stderr): (.*)$");
+  static const std::regex caller("// (called from .*|and \\d+ more)$");
   static const std::regex only_comment("^\\s*//.*");
 
   expectations expected;
@@ -93,6 +95,8 @@ read_expectations(const std::string& script)
     } else if (std::regex_search(line, match, other_error)) {
       expected.errors.push_back(match[2]);
       expected.fails |= match[1] == "fails";
+    } else if (std::regex_search(line, match, caller)) {
+      expected.errors.push_back("  " + match.str(1));
     }
   }
   return expected;

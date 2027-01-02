@@ -3,3 +3,14 @@ forever(names: [string]) -> int {
 }
 
 forever(["a"]);
+// called from line 2 in `forever`
+// called from line 2 in `forever`
+// called from line 2 in `forever`
+// called from line 2 in `forever`
+// called from line 2 in `forever`
+// called from line 2 in `forever`
+// called from line 2 in `forever`
+// called from line 2 in `forever`
+// called from line 2 in `forever`
+// called from line 2 in `forever`
+// and 65525 more

@@ -43,7 +43,7 @@ Two things can look odd:
 ## Visual Studio Code
 
 Run "Developer: Install Extension from Location..." from the command palette, and pick
-[editors/vscode](../editors/vscode). Then add this to `.vscode/launch.json`:
+[editors/vscode](../editors/vscode). It also colors your scripts. Then add this to `.vscode/launch.json`:
 
 ```json
 {

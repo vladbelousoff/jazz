@@ -33,15 +33,14 @@ print(hello.double(21)); // 42
 ```
 
 If you [installed](../README.md#getting-started) `jazz`, "next to `jazz`" means in
-`/usr/local/jazz`, or on Windows in `%LOCALAPPDATA%\Microsoft\WindowsApps`. **You need write access to
-a package there**, because `jazz` builds it in its directory.
+`/usr/local/jazz`, or on Windows in `%LOCALAPPDATA%\Microsoft\WindowsApps`.
 
 **Only use packages from people you trust.** A library can do everything on your computer that
 you can, and so can its `CMakeLists.txt`.
 
 If a package only has source code for your system, the first start takes a few seconds. You need
-CMake and a C or C++ compiler for it. The result stays in the `build` directory of the package, and
-**is made again when its files change**.
+CMake and a C or C++ compiler for it. The result stays in the `build` directory of the package, or
+[in your cache](#building) if you can't write there. It **is made again when its files change**.
 
 ### Where Jazz looks for imports
 
@@ -56,6 +55,9 @@ For `import hello;`, `jazz` tries these in order:
 Your files win over installed packages, so installing one never changes what your script means.
 Inside a package it's the other way around, so your files don't get in its way.
 
+**The names of the [library](../README.md#the-library) are taken**, so a package can't be called `math` or
+`json`.
+
 Only the files of a package can use its name. Otherwise, a script could declare its functions
 again with the wrong types. Paths passed to `fs` or `syntax` still start in the working
 directory.
@@ -69,11 +71,14 @@ program:
 | --- | --- |
 | The code of the package has a mistake | ``Can't build the package `hello`: hello.c:6:10: error: ...``, and where to find the rest |
 | There is no CMake | ``Can't build the package `hello`: It needs CMake, which isn't installed`` |
+| The library is for another version of Jazz, and there is no source code | ``Can't load packages/hello/linux-x64/hello.so for the package `hello`: It was built for Jazz 0.0.2, but this is 0.1.0`` |
 | No library for this system, and no source code | ``The package `hello` has no library for linux-arm64, only for windows-x64, linux-x64`` |
 | A function is missing in the library | `` `hello.add` is missing in packages/hello/linux-x64/hello.so`` |
 | A function has other types | `` `hello.add` is (float, int) -> int in the script, but (int, int) -> int in packages/hello/linux-x64/hello.so`` |
 | A dependency is missing | ``The package `http` needs `url` 1.2.0, which isn't installed`` |
-| A dependency is too old | ``The package `http` needs `url` 1.2.0, but packages/url has 1.0.3`` |
+| A dependency is too old, or too new | ``The package `http` needs `url` 1.2.0, but packages/url has 1.0.3`` |
+| The package isn't there | ``Can't read the module `hello` from hello.jz, and no package is called `hello` `` |
+| The name is taken | ``The package in packages/math needs another name, because `math` belongs to the library`` |
 | The program has Jazz inside | ``Can't load packages/hello/linux-x64/hello.so for the package `hello`: This program was built without JZ_SHARED`` |
 | The library can't start | ``The package `sound` can't start: No audio device`` |
 | Your own file has the package's name | ``Unknown name `hello`, hello.jz doesn't have `package hello;` `` |
@@ -126,7 +131,8 @@ A package without a library only needs the first two.
 Other keys, like `license`, are for people and tools. Jazz ignores them.
 
 An installed dependency fits if its first number is the same and the rest isn't lower. So
-**raise the first number when others have to change their code**.
+**raise the first number when others have to change their code**. Before `1.0.0`, raise the second one
+instead: `0.2.0` doesn't fit if somebody needs `0.1.0`.
 
 ### The .jz file
 
@@ -148,7 +154,7 @@ letter like `é` can change when an archive is unpacked on another system.
 
 ### The library
 
-Only `jz_package_init` is required. It registers the functions under their full names, with
+Only `JZ_PACKAGE` is required. It registers the functions under their full names, with
 [their types](embedding.md#types-in-c):
 
 ```c
@@ -168,8 +174,7 @@ add(jz_script* script, const jz_value* args, size_t arg_count,
   return true;
 }
 
-bool
-jz_package_init(jz_vm* vm)
+JZ_PACKAGE(vm)
 {
   return jz_vm_register(vm, "hello.add", "(int, int) -> int", add, NULL, NULL);
 }
@@ -180,8 +185,7 @@ C++ is shorter, and finds out the types itself:
 ```cpp
 #include "jz.hpp"
 
-bool
-jz_package_init(jz_vm* vm)
+JZ_PACKAGE(vm)
 {
   return jz::bind(vm, "hello.add", [](int32_t a, int32_t b) { return a + b; });
 }
@@ -192,7 +196,7 @@ So a library can also [call functions](embedding.md#calling-a-script-in-c) that 
 
 ### State
 
-`jz_package_init` runs for every script that imports the package. **Keep state there, not in
+`JZ_PACKAGE` runs for every script that imports the package. **Keep state there, not in
 global variables.** This package counts from one in every script:
 
 ```c
@@ -209,8 +213,7 @@ next(jz_script* script, const jz_value* args, size_t arg_count,
   return true;
 }
 
-bool
-jz_package_init(jz_vm* vm)
+JZ_PACKAGE(vm)
 {
   int32_t* number = calloc(1, sizeof(*number));
   if (!number
@@ -280,10 +283,13 @@ To spare others the compiler, add libraries that are ready. Take them from
 }
 ```
 
-A system is `windows`, `linux` or `macos`, followed by `-x64` or `-arm64`. A library in this list is
-always used as it is, and **the others are built from the source code**. They only work with the
-version of Jazz that they were built for. On Linux, build them on an old system, because they may not
-load on systems that are older than that.
+A system is `windows`, `linux` or `macos`, followed by `-x64` or `-arm64`.
+
+- **A library only works with the version of Jazz that it was built for.** So also share the source
+  code. Then `jazz` builds it for everybody with another version or system.
+- **A library that works is used as it is**, even after you change the source code. So list it when
+  you are done.
+- **On Linux, build on an old system**, because it may not load on systems that are older than that.
 
 ## Programs that embed Jazz
 
@@ -326,8 +332,9 @@ program and all packages use together**: `jz.dll`, `libjz.so` or `libjz.dylib`.
 `jz_add_package` links to it. The program has loaded it already, so a package never searches for it,
 and doesn't bring its own.
 
-Jazz still changes a lot, so **a library only works with the version it was built for**, and nothing
-checks that yet. Packages with source code are always right, because they are built again.
+Jazz still changes a lot, so **a library only works with the version it was built for**. `JZ_PACKAGE`
+remembers that version, and Jazz looks at it before it runs anything else. If it's another one, or if the
+library can't be loaded, Jazz builds the source code instead.
 
 ### Building
 
@@ -335,24 +342,27 @@ checks that yet. Packages with source code are always right, because they are bu
 stands for the files of the package and of Jazz, with their sizes and times. So nothing runs when there
 is already a library with the right number. A lock makes sure that only one process builds at a time.
 
+If you can't write to the package, it builds into `jazz` in the cache of the user. That is `~/.cache`,
+`~/Library/Caches` on macOS, and `%LOCALAPPDATA%` on Windows. Everything there can be deleted.
+
 ### From loading a script to unloading it
 
 1. **Check.** Jazz reads the `jazz.json` of each package, then parses and checks all files. With
-   `--ast`, `--bytecode` or a mistake in the script, it loads no library.
+   `--check`, `--ast`, `--bytecode` or a mistake in the script, it loads no library.
 2. **Load.** Dependencies first, Jazz builds and loads each library that the script needs, and calls
-   `jz_package_init`. A library can only register names of its own package. In
+   `JZ_PACKAGE`. A library can only register names of its own package. In
    the end, every `external` function must be there, with the right types.
 3. **Run and call.** The functions are already looked up, so calling a library costs about the same
    as calling the program.
 4. **Unload.** When nothing uses the script anymore, or its machine is freed, the functions of its
    packages are released.
 
-What `jz_package_init` registers **belongs to the script that is loading**, not to the machine. So
+What `JZ_PACKAGE` registers **belongs to the script that is loading**, not to the machine. So
 scripts don't share the state of a package, and a library never replaces a function of the program.
 If the program has a function with the same name, the one of the library is never called, but still
 released at the end.
 
-Libraries stay loaded until the process ends. The next script only calls `jz_package_init` again.
+Libraries stay loaded until the process ends. The next script only calls `JZ_PACKAGE` again.
 
 On Windows, a library finds others only in its own directory and the system, never in `PATH` or
 the working directory. On Linux and macOS, packages can't see each other's functions by accident.

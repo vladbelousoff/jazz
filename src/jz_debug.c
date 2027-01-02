@@ -847,14 +847,6 @@ jz_debug_collect_global(const jz_debugger* debugger,
       && jz_debug_collect(type, values, jz_type_is_flat(type), 0, out);
 }
 
-static uint32_t
-jz_debug_frame_line(const jz_frame* frame)
-{
-  const jz_function* function = frame->function;
-  return function->external ? function->line
-                            : function->lines[frame->pc - function->code - 1];
-}
-
 /* Returns NULL if the script goes on already */
 static const jz_frame*
 jz_debug_find_frame(const jz_debugger* debugger,
@@ -899,7 +891,7 @@ jz_debug_on_stack_trace(jz_debugger* debugger,
     yyjson_mut_obj_add_strcpy(doc, out, "name", function->name);
     yyjson_mut_obj_add_uint(
       doc, out, "line",
-      jz_debug_line_out(debugger, jz_debug_frame_line(frame)));
+      jz_debug_line_out(debugger, jz_frame_line(frame)));
     yyjson_mut_obj_add_uint(doc, out, "column", 1);
     const char* path = jz_debug_function_path(function->script, function);
     if (path) {

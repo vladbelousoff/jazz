@@ -1,0 +1,3 @@
+package parts;
+
+export second() -> int { return 2; }

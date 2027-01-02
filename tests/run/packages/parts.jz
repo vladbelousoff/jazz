@@ -1,0 +1,5 @@
+package parts;
+
+import packages.more_parts;
+
+export first() -> int { return second() - 1; }

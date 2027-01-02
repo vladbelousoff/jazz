@@ -1,0 +1,7 @@
+{
+  "name": "between",
+  "version": "1.0.0",
+  "dependencies": {
+    "fails": "1.0.0"
+  }
+}

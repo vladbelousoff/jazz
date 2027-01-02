@@ -266,7 +266,7 @@ struct jz_stmt
   jz_stmt_kind kind;
   uint32_t line;
   jz_stmt* next;
-  jz_expr* value; /* The condition or the array for if, while and for */
+  jz_expr* value; /* The condition of if and while, and what for goes through */
   /*
    * The value of an assignment to a global can use the old value through a
    * local. The old value moves there first, so updates can happen in place.
@@ -274,6 +274,7 @@ struct jz_stmt
   jz_variable* local;
   jz_variable* global;
   jz_variable* index; /* Counts the rounds of a for loop, can be NULL */
+  jz_variable* key;   /* Only for a loop over a dictionary */
   jz_stmt* body;
   jz_stmt* otherwise;
   jz_match* match;
@@ -284,6 +285,7 @@ struct jz_hir_function
   const char* name;
   const char* host_name; /* Without the types, only for external functions */
   const jz_name* type_args;
+  jz_type_list types; /* The same as in `type_args` */
   size_t type_arg_count;
   struct jz_generic* generic; /* Set when it can't run, only its copies can */
   size_t index;

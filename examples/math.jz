@@ -1,0 +1,35 @@
+// Everything beyond + - * / is in a package
+import math;
+
+print(math.max(3, 7)); // => 7
+print(math.min(0.5, 0.25)); // => 0.25
+print(math.abs(-4)); // => 4
+
+// Most functions only take floats
+print(math.sqrt(9.0)); // => 3.0
+print(math.pow(2.0, 8.0)); // => 256.0
+
+// These stay floats too. `cast` makes an int
+print(math.floor(2.7)); // => 2.0
+print(math.ceil(2.1)); // => 3.0
+print(cast::<int>(math.round(2.7))); // => 3
+
+// Angles are in radians, so half a turn is pi, and this is 30 degrees
+struct Point {
+  x: float,
+  y: float,
+}
+pointAt(angle: float, distance: float) -> Point {
+  return Point {
+    x: math.round(math.cos(angle) * distance),
+    y: math.round(math.sin(angle) * distance),
+  };
+}
+print(pointAt(math.pi() / 6.0, 10.0)); // => {"x":9.0,"y":5.0}
+
+// Your own functions can take both with the trait `Number`
+clamp<T: math.Number>(value: T, low: T, high: T) -> T {
+  return math.max(low, math.min(value, high));
+}
+print(clamp(150, 0, 100)); // => 100
+print(clamp(-0.5, 0.0, 1.0)); // => 0.0

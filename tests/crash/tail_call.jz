@@ -8,3 +8,4 @@ count(n: int, items: [string]) -> int {
 }
 
 count(100000, ["first"]);
+// called from line 10 in `<main>`

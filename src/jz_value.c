@@ -5,6 +5,7 @@
 #include "jz_utf8.h"
 #include "jz_value_json.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -233,6 +234,17 @@ jz_new_string(const char* text, size_t length, jz_value* out)
   return true;
 }
 
+/* Bytes of UTF-8 have the same order as the characters */
+int
+jz_string_compare(jz_value a, jz_value b)
+{
+  const jz_string_object* lhs = jz_value_string(a);
+  const jz_string_object* rhs = jz_value_string(b);
+  size_t length = lhs->length < rhs->length ? lhs->length : rhs->length;
+  int order = memcmp(lhs->data, rhs->data, length);
+  return order ? order : (lhs->length > rhs->length) - (lhs->length < rhs->length);
+}
+
 bool
 jz_string_concat(jz_value a, jz_value b, jz_value* out)
 {
@@ -323,12 +335,13 @@ jz_string_count(jz_value value)
   return string->char_count;
 }
 
-bool
-jz_string_char(jz_value value, size_t index, jz_value* out)
+/* Where a character starts. It isn't far from the last one in most cases */
+static size_t
+jz_string_seek(jz_value value, size_t index)
 {
   jz_string_object* string = jz_value_string(value);
   if (jz_string_count(value) == string->length) {
-    return jz_new_string(string->data + index, 1, out);
+    return index;
   }
 
   size_t at = string->char_index;
@@ -348,8 +361,106 @@ jz_string_char(jz_value value, size_t index, jz_value* out)
 
   string->char_index = at;
   string->char_offset = offset;
+  return offset;
+}
+
+bool
+jz_string_char(jz_value value, size_t index, jz_value* out)
+{
+  const jz_string_object* string = jz_value_string(value);
+  size_t offset = jz_string_seek(value, index);
   return jz_new_string(string->data + offset,
                        jz_string_next(string, offset) - offset, out);
+}
+
+static void
+jz_clamp_range(size_t count, int32_t start, int32_t end, size_t* from, size_t* to)
+{
+  *from = start < 0 ? 0 : (size_t)start < count ? (size_t)start : count;
+  *to = end < 0 ? 0 : (size_t)end < count ? (size_t)end : count;
+  if (*to < *from) {
+    *to = *from;
+  }
+}
+
+bool
+jz_string_slice(jz_value value, int32_t start, int32_t end, jz_value* out)
+{
+  const jz_string_object* string = jz_value_string(value);
+  size_t count = jz_string_count(value);
+  size_t from;
+  size_t to;
+  jz_clamp_range(count, start, end, &from, &to);
+  if (from == to) {
+    return jz_new_string("", 0, out);
+  }
+
+  size_t first = jz_string_seek(value, from);
+  size_t last = to < count ? jz_string_seek(value, to) : string->length;
+  return jz_new_string(string->data + first, last - first, out);
+}
+
+static bool
+jz_is_digit(char c)
+{
+  return c >= '0' && c <= '9';
+}
+
+bool
+jz_text_to_int(const char* text, size_t length, int32_t* out)
+{
+  bool is_negative = length > 0 && text[0] == '-';
+  size_t i = is_negative;
+  if (i == length) {
+    return false;
+  }
+
+  int64_t value = 0;
+  for (; i < length; ++i) {
+    value = value * 10 + (text[i] - '0');
+    if (!jz_is_digit(text[i]) || value > (int64_t)INT32_MAX + is_negative) {
+      return false;
+    }
+  }
+
+  *out = (int32_t)(is_negative ? -value : value);
+  return true;
+}
+
+static size_t
+jz_skip_digits(const char* text, size_t i)
+{
+  while (jz_is_digit(text[i])) {
+    ++i;
+  }
+
+  return i;
+}
+
+bool
+jz_text_to_float(const char* text, size_t length, float* out)
+{
+  /* strtof also accepts spaces, hexadecimal numbers, `inf` and `nan` */
+  size_t start = text[0] == '-';
+  size_t i = jz_skip_digits(text, start);
+  bool ok = i > start;
+  if (ok && text[i] == '.') {
+    start = i + 1;
+    i = jz_skip_digits(text, start);
+    ok = i > start;
+  }
+  if (ok && (text[i] == 'e' || text[i] == 'E')) {
+    start = i + 1;
+    start += text[start] == '-' || text[start] == '+';
+    i = jz_skip_digits(text, start);
+    ok = i > start;
+  }
+  if (!ok || i != length) {
+    return false;
+  }
+
+  *out = strtof(text, NULL);
+  return isfinite(*out);
 }
 
 static bool
@@ -410,7 +521,7 @@ jz_array_copy_items(jz_array_object* array, const jz_array_object* other)
   array->count += other->count;
 }
 
-static bool
+bool
 jz_array_make_unique(jz_value* value, size_t extra)
 {
   jz_array_object* array = jz_value_array(*value);
@@ -450,6 +561,43 @@ jz_array_extend(jz_value* value, jz_value other)
   }
 
   jz_array_copy_items(jz_value_array(*value), jz_value_array(other));
+  return true;
+}
+
+bool
+jz_array_slice(jz_value* value, int32_t start, int32_t end)
+{
+  jz_array_object* array = jz_value_array(*value);
+  size_t from;
+  size_t to;
+  jz_clamp_range(array->count, start, end, &from, &to);
+  if (from == 0 && to == array->count) {
+    return true;
+  }
+
+  if (array->object.count == 1) {
+    for (size_t i = 0; i < array->count; ++i) {
+      if (i < from || i >= to) {
+        jz_value_clear(&array->items[i]);
+      }
+    }
+    if (from > 0) {
+      memmove(array->items, array->items + from, (to - from) * sizeof(jz_value));
+    }
+    array->count = to - from;
+    return true;
+  }
+
+  jz_value part;
+  if (!jz_array_new(to - from, &part)) {
+    return false;
+  }
+  jz_array_object* copy = jz_value_array(part);
+  for (size_t i = from; i < to; ++i) {
+    copy->items[copy->count++] = jz_value_copy(array->items[i]);
+  }
+  jz_value_clear(value);
+  *value = part;
   return true;
 }
 
@@ -662,6 +810,36 @@ jz_dict_extend(jz_value* value, jz_value other)
     }
   }
 
+  return true;
+}
+
+bool
+jz_dict_remove(jz_value* value, jz_value key)
+{
+  if (jz_value_dict(*value)->count == 0
+      || *jz_dict_find(jz_value_dict(*value), key, jz_value_hash(key)) == 0) {
+    return true;
+  }
+  if (!jz_dict_make_unique(value)) {
+    return false;
+  }
+
+  jz_dict_object* dict = jz_value_dict(*value);
+  size_t index = *jz_dict_find(dict, key, jz_value_hash(key)) - 1;
+  jz_dict_entry removed = dict->entries[index];
+  --dict->count;
+  memmove(dict->entries + index, dict->entries + index + 1,
+          (dict->count - index) * sizeof(*dict->entries));
+
+  /* Without tombstones, every key has to find its place again */
+  memset(dict->slots, 0, dict->slot_count * sizeof(*dict->slots));
+  for (size_t i = 0; i < dict->count; ++i) {
+    const jz_dict_entry* entry = &dict->entries[i];
+    *jz_dict_find(dict, entry->key, entry->hash) = (uint32_t)i + 1;
+  }
+
+  jz_value_clear(&removed.key);
+  jz_value_clear(&removed.value);
   return true;
 }
 
@@ -1032,9 +1210,17 @@ jz_values_are_set(const jz_value* values, size_t count)
   return true;
 }
 
-bool
-jz_value_fits(jz_value value, const jz_type* type)
+static bool
+jz_value_fits_in(jz_value value,
+                 const jz_type* type,
+                 const jz_type_scope* scope,
+                 int depth)
 {
+  if (depth > JZ_VALUE_MAX_DEPTH) {
+    return false;
+  }
+
+  type = jz_type_resolve(type, &scope);
   switch (type->kind) {
     case JZ_TYPE_VOID:
     case JZ_TYPE_NULL:
@@ -1047,26 +1233,44 @@ jz_value_fits(jz_value value, const jz_type* type)
       return value.tag == JZ_TAG_FLOAT;
     case JZ_TYPE_STRING:
       return value.tag == JZ_TAG_STRING;
+    case JZ_TYPE_PARAM: /* Only the whole enum has the type, which comes later */
+      return value.tag != JZ_TAG_UNSET;
     case JZ_TYPE_OPTIONAL:
-      return value.tag == JZ_TAG_NULL || jz_value_fits(value, type->element);
-    case JZ_TYPE_ENUM:
+      return value.tag == JZ_TAG_NULL
+          || jz_value_fits_in(value, type->element, scope, depth);
+    case JZ_TYPE_ENUM: {
       if ((value.tag != JZ_TAG_ENUM && value.tag != JZ_TAG_VARIANT)
           || jz_value_enum(value)->info != type->enum_info) {
         return false;
       }
-      return value.tag == JZ_TAG_ENUM
-          || jz_values_are_set(jz_value_variant(value)->values,
-                               jz_value_enum(value)->values.count);
+      if (value.tag == JZ_TAG_ENUM) {
+        return true;
+      }
+      const jz_field_list fields = jz_value_enum(value)->values;
+      const jz_value* values = jz_value_variant(value)->values;
+      if (type->enum_args.count == 0) {
+        return jz_values_are_set(values, fields.count);
+      }
+      const jz_type_scope inner = {type->enum_args, scope};
+      for (size_t i = 0; i < fields.count; ++i) {
+        if (!jz_value_fits_in(values[i], fields.items[i].type, &inner,
+                              depth + 1)) {
+          return false;
+        }
+      }
+      return true;
+    }
     case JZ_TYPE_FUNCTION:
       return (value.tag == JZ_TAG_FUNCTION || value.tag == JZ_TAG_CLOSURE)
-          && jz_value_function(value)->type == type;
+          && jz_type_matches(jz_value_function(value)->type, type, scope);
     case JZ_TYPE_ARRAY: {
       if (value.tag != JZ_TAG_ARRAY) {
         return false;
       }
       const jz_array_object* array = jz_value_array(value);
       for (size_t i = 0; i < array->count; ++i) {
-        if (!jz_value_fits(array->items[i], type->element)) {
+        if (!jz_value_fits_in(array->items[i], type->element, scope,
+                              depth + 1)) {
           return false;
         }
       }
@@ -1078,8 +1282,10 @@ jz_value_fits(jz_value value, const jz_type* type)
       }
       const jz_dict_object* dict = jz_value_dict(value);
       for (size_t i = 0; i < dict->count; ++i) {
-        if (!jz_value_fits(dict->entries[i].key, type->dict.key)
-            || !jz_value_fits(dict->entries[i].value, type->dict.value)) {
+        const jz_dict_entry* entry = &dict->entries[i];
+        if (!jz_value_fits_in(entry->key, type->dict.key, scope, depth + 1)
+            || !jz_value_fits_in(entry->value, type->dict.value, scope,
+                                 depth + 1)) {
           return false;
         }
       }
@@ -1099,6 +1305,12 @@ jz_value_fits(jz_value value, const jz_type* type)
     default:
       return false;
   }
+}
+
+bool
+jz_value_fits(jz_value value, const jz_type* type)
+{
+  return jz_value_fits_in(value, type, NULL, 0);
 }
 
 static bool
@@ -1143,6 +1355,10 @@ jz_int_to_string(int32_t value, jz_value* out)
 static bool
 jz_float_to_string(float value, jz_value* out)
 {
+  if (isnan(value)) {
+    return jz_new_string("nan", 3, out); /* C can also give it a sign */
+  }
+
   char text[32];
   for (int digits = 6; digits <= 9; ++digits) {
     snprintf(text, sizeof(text), "%.*g", digits, value);

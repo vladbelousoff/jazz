@@ -1,5 +1,5 @@
 // A module for game.jz and imports.jz
-package math;
+package vectors;
 
 export struct Vec2 {
   x: float,

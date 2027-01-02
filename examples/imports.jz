@@ -1,8 +1,8 @@
 // Imports other files. They have to be at the top, and only `package` can come
 // before them. Each file runs once. Paths start next to the script that you run
 import game; // game.jz
-import game.math as m; // game/math.jz
-import json; // From the library, like `console`, `fs`, `process` and `syntax`
+import game.vectors as v; // game/vectors.jz
+import json; // From the library
 // => game.jz runs
 
 // You can use everything that these files `export`
@@ -14,7 +14,7 @@ print(hero.position.lengthSquared()); // => 25.0
 print(game.maxHp()); // => 100
 
 // If its name is too long or already taken, pick another one with `as`
-print(m.Vec2 { x: 1.0, y: 0.0 }.lengthSquared()); // => 1.0
+print(v.Vec2 { x: 1.0, y: 0.0 }.lengthSquared()); // => 1.0
 
 // Wrong, because game.jz doesn't export it:
 // print(game.hasHp(5));

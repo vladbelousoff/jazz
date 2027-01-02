@@ -50,6 +50,10 @@ jz_system_rename(const char* from, const char* to);
 bool
 jz_system_absolute(const char* path, char* buffer, size_t size);
 
+/* Where programs keep what they can make again. Returns false without one */
+bool
+jz_system_cache_directory(char* buffer, size_t size);
+
 /*
  * Waits until no other process has the lock on this file, which stays there.
  * Returns -1 after an error.

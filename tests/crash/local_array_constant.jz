@@ -4,3 +4,4 @@ last(n: int) -> int {
 }
 
 print(last(1));
+// called from line 6 in `<main>`

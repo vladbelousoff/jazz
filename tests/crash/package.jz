@@ -2,3 +2,4 @@ import packages.divide;
 
 print([1].map((n: int) => half(n)));
 // fails: Runtime error at line 4 of packages/divide.jz in `numbers.half`: Division by zero
+// called from line 3 in `<main>`

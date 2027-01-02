@@ -1,0 +1,37 @@
+import math;
+
+print(math.abs(-3)); // => 3
+print(math.abs(-1.5)); // => 1.5
+print(math.abs(-2147483647 - 1)); // => -2147483648
+print(math.min(2, 1)); // => 1
+print(math.max(2, 1)); // => 2
+print(math.min(-0.5, 1.5)); // => -0.5
+print(math.max(-0.5, 1.5)); // => 1.5
+
+print(math.sqrt(16.0)); // => 4.0
+print(math.sqrt(-1.0)); // => nan
+print(math.pow(2.0, 10.0)); // => 1024.0
+print(math.exp(0.0)); // => 1.0
+print(math.log(1.0)); // => 0.0
+print(math.floor(-1.5)); // => -2.0
+print(math.ceil(-1.5)); // => -1.0
+print(math.round(0.5)); // => 1.0
+print(math.round(-2.5)); // => -3.0
+print(cast::<int>(math.round(2.4))); // => 2
+
+near(a: float, b: float) -> bool {
+  return math.abs(a - b) < 0.0001;
+}
+print(near(math.pi(), 3.14159)); // => true
+print(near(math.sin(math.pi() / 2.0), 1.0)); // => true
+print(near(math.cos(math.pi()), -1.0)); // => true
+print(near(math.tan(math.pi() / 4.0), 1.0)); // => true
+print(near(math.atan2(1.0, -1.0), math.pi() * 0.75)); // => true
+
+// Generic functions can ask for numbers
+clamp<T: math.Number>(value: T, low: T, high: T) -> T {
+  return math.max(low, math.min(value, high));
+}
+print(clamp(12, 0, 10)); // => 10
+print(clamp(-0.5, 0.0, 1.0)); // => 0.0
+print([3, 9, 4].reduce(0, (a: int, b: int) => math.max(a, b))); // => 9

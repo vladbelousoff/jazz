@@ -9,3 +9,4 @@ countdown(n: int) {
 countdown(2);
 // => 2
 // => 1
+// called from line 9 in `<main>`

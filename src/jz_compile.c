@@ -781,9 +781,15 @@ jz_arithmetic_opcode(jz_binary_op op, const jz_type* type)
       return is_float ? JZ_OP_MOD_F32 : JZ_OP_MOD_I32;
     case JZ_BINARY_LT:
     case JZ_BINARY_GT:
+      if (type->kind == JZ_TYPE_STRING) {
+        return JZ_OP_LT_STRING;
+      }
       return is_float ? JZ_OP_LT_F32 : JZ_OP_LT_I32;
     case JZ_BINARY_LE:
     case JZ_BINARY_GE:
+      if (type->kind == JZ_TYPE_STRING) {
+        return JZ_OP_LE_STRING;
+      }
       return is_float ? JZ_OP_LE_F32 : JZ_OP_LE_I32;
     default:
       return is_float ? JZ_OP_EQ_F32 : JZ_OP_EQ_I32;
@@ -1063,7 +1069,8 @@ jz_compile_binary(jz_compiler* compiler, const jz_expr* expr, int dest)
   }
 
   /* Comparing any two values needs their tags */
-  bool typed = op == JZ_OP_ADD_STRING || op == JZ_OP_EQ_STRING;
+  bool typed = op == JZ_OP_ADD_STRING || op == JZ_OP_EQ_STRING
+            || op == JZ_OP_LT_STRING || op == JZ_OP_LE_STRING;
   int top = compiler->top;
   jz_operand lhs = typed ? jz_compile_borrowed(compiler, expr->binary.lhs)
                          : jz_compile_boxed_operand(compiler, expr->binary.lhs);
@@ -1325,7 +1332,8 @@ jz_compile_call(jz_compiler* compiler, const jz_expr* expr, int dest)
   }
 
   int top = compiler->top;
-  if (jz_is_builtin_call(expr, ".length")) {
+  if (jz_is_builtin_call(expr, ".length")
+      && expr->call.args[0].value->type->kind != JZ_TYPE_DICT) {
     jz_operand items =
       jz_compile_borrowed(compiler, expr->call.args[0].value);
     jz_emit_abc(compiler, expr->line,
@@ -2349,6 +2357,7 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
   int array = jz_alloc_register(compiler);
   int index = jz_alloc_register(compiler);
   int item = jz_alloc_register(compiler);
+  int key = stmt->key ? jz_alloc_register(compiler) : 0;
   jz_compile_expr(compiler, stmt->value, array);
   jz_emit_abx(compiler, stmt->line, JZ_OP_LOAD_INT, index, 0);
 
@@ -2358,7 +2367,8 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
 
   jz_loop loop;
   jz_begin_loop(compiler, &loop);
-  size_t skip = jz_emit_jump(compiler, stmt->line, JZ_OP_NEXT, array);
+  size_t skip = jz_emit_jump(
+    compiler, stmt->line, key ? JZ_OP_NEXT_ENTRY : JZ_OP_NEXT, array);
   size_t start = compiler->code_count;
   jz_region parent;
   compiler->region = jz_enter_region(compiler, &parent);
@@ -2367,12 +2377,16 @@ jz_compile_for(jz_compiler* compiler, const jz_stmt* stmt)
     jz_emit_unbox(compiler, stmt->line, flat, item);
     item = flat;
   }
+  if (key) {
+    jz_add_local(compiler, stmt->key, key);
+  }
   jz_add_local(compiler, stmt->local, item);
   jz_compile_for_body(compiler, stmt, counter);
   jz_clear_locals(compiler, stmt->line, loop.local_count);
   compiler->region = parent;
   jz_patch_jumps(compiler, loop.continues);
-  size_t repeat = jz_emit_jump(compiler, stmt->line, JZ_OP_LOOP, array);
+  size_t repeat = jz_emit_jump(
+    compiler, stmt->line, key ? JZ_OP_LOOP_ENTRY : JZ_OP_LOOP, array);
   jz_patch_jump_to(compiler, repeat, start);
   jz_patch_jump(compiler, skip);
   jz_end_loop(compiler);
@@ -2871,6 +2885,7 @@ jz_compile_function(jz_compiler* compiler, const jz_hir_function* source)
   function->host_name = source->host_name;
   function->type_args = source->type_args;
   function->type_arg_count = source->type_arg_count;
+  function->types = source->types;
   function->file = source->file;
   function->line = source->line;
   function->column = source->column;

@@ -379,20 +379,44 @@ jz_vm_fail_call(jz_vm* vm, const char* fmt, ...)
   }
 }
 
+uint32_t
+jz_frame_line(const jz_frame* frame)
+{
+  const jz_function* function = frame->function;
+  return function->external ? function->line
+                            : function->lines[frame->pc - function->code - 1];
+}
+
 static void
 jz_vm_report(jz_vm* vm, const jz_frame* frame)
 {
-  const jz_function* function = frame->function;
-  jz_report_send(&vm->reporter,
-                 (jz_report){
-                   .kind = JZ_REPORT_RUN,
-                   .file = function->file,
-                   .line = function->external
-                           ? function->line
-                           : function->lines[frame->pc - function->code - 1],
-                   .function = function->name,
-                   .message = vm->error,
-                 });
+  jz_report report = {
+    .kind = JZ_REPORT_RUN,
+    .file = frame->function->file,
+    .line = jz_frame_line(frame),
+    .function = frame->function->name,
+    .message = vm->error,
+  };
+
+  /* After a stack overflow there are far too many */
+  jz_caller callers[10];
+  report.callers = callers;
+  while (frame-- > vm->frames) {
+    const jz_function* function = frame->function;
+    if (!function) {
+      continue;
+    }
+    if (report.caller_count == jz_countof(callers)) {
+      ++report.hidden_caller_count;
+      continue;
+    }
+    callers[report.caller_count++] = (jz_caller){
+      .file = function->file,
+      .line = jz_frame_line(frame),
+      .function = function->name,
+    };
+  }
+  jz_report_send(&vm->reporter, report);
 }
 
 void
@@ -424,6 +448,15 @@ jz_script_type_arg(const jz_script* script, size_t index, jz_name* out)
 
   *out = function->type_args[index];
   return true;
+}
+
+const jz_type*
+jz_script_arg_type(const jz_script* script, size_t index)
+{
+  const jz_function* function = script->vm->native.function;
+  return function && index < function->types.count
+         ? function->types.items[index]
+         : NULL;
 }
 
 void
@@ -1107,6 +1140,12 @@ next:
   OP(EQ_STRING)
     A = jz_vm_bool(jz_string_equal(B, C));
     NEXT;
+  OP(LT_STRING)
+    A = jz_vm_bool(jz_string_compare(B, C) < 0);
+    NEXT;
+  OP(LE_STRING)
+    A = jz_vm_bool(jz_string_compare(B, C) <= 0);
+    NEXT;
   OP(EQ_SAME)
     A = jz_vm_bool(jz_value_same(B, C));
     NEXT;
@@ -1203,6 +1242,31 @@ next:
     if ((size_t)loop[1].i32 != array->count) {
       STEP;
       loop[2] = jz_value_copy(array->items[loop[1].i32++]);
+      pc += jz_decode_sbx(code);
+    }
+    NEXT;
+  }
+
+  OP(NEXT_ENTRY) {
+    jz_value* loop = &A;
+    const jz_dict_object* dict = jz_value_dict(loop[0]);
+    if ((size_t)loop[1].i32 == dict->count) {
+      pc += jz_decode_sbx(code);
+    } else {
+      const jz_dict_entry* entry = &dict->entries[loop[1].i32++];
+      loop[2] = jz_value_copy(entry->value);
+      loop[3] = jz_value_copy(entry->key);
+    }
+    NEXT;
+  }
+  OP(LOOP_ENTRY) {
+    jz_value* loop = &A;
+    const jz_dict_object* dict = jz_value_dict(loop[0]);
+    if ((size_t)loop[1].i32 != dict->count) {
+      STEP;
+      const jz_dict_entry* entry = &dict->entries[loop[1].i32++];
+      loop[2] = jz_value_copy(entry->value);
+      loop[3] = jz_value_copy(entry->key);
       pc += jz_decode_sbx(code);
     }
     NEXT;
@@ -1952,11 +2016,11 @@ jz_script_package(const jz_script* script, const char* name)
 static bool
 jz_script_init_package(jz_script* script, jz_manifest* manifest)
 {
-  if (!manifest->is_needed) {
+  if (manifest->is_started) {
     return true;
   }
 
-  manifest->is_needed = false;
+  manifest->is_started = true;
   const jz_dependency* dependency = manifest->dependencies;
   for (; dependency; dependency = dependency->next) {
     jz_manifest* other = script->program.manifests;
@@ -1966,6 +2030,10 @@ jz_script_init_package(jz_script* script, jz_manifest* manifest)
     if (other && !jz_script_init_package(script, other)) {
       return false;
     }
+  }
+
+  if (!manifest->is_needed) {
+    return true;
   }
 
   jz_vm* vm = script->vm;
@@ -2023,20 +2091,21 @@ jz_script_bind_function(jz_script* script, jz_function* function)
   function->host = jz_find_external(script->vm->externals, name);
   if (!function->host) {
     const jz_manifest* manifest = jz_script_package(script, name);
+    const char* message = "The host has no function `%s`";
     if (manifest && manifest->file) {
       origin = manifest->file;
+      message = "`%s` is missing in %s";
+    } else if (manifest) {
+      origin = manifest->directory;
+      message = "The host has no function `%s`, and %s has no library";
     }
-    function->host = jz_find_external(script->externals, name);
-  }
 
-  if (!function->host) {
-    bool is_host = strcmp(origin, "the host") == 0;
-    jz_report_mistake(&script->vm->reporter, function->file, function->line,
-                      function->column,
-                      is_host ? "The host has no function `%s`"
-                              : "`%s` is missing in %s",
-                      name, origin);
-    return false;
+    function->host = jz_find_external(script->externals, name);
+    if (!function->host) {
+      jz_report_mistake(&script->vm->reporter, function->file, function->line,
+                        function->column, message, name, origin);
+      return false;
+    }
   }
 
   return jz_script_check_type(script, function, function->host->type, origin,

@@ -1,4 +1,6 @@
 // A small battle, with most of what the other examples show
+import math;
+
 enum Action {
   Attack(damage: int),
   Heal(amount: int),
@@ -55,16 +57,9 @@ afterOwn<T: Fighter>(fighter: T, action: Action) -> T {
 }
 afterOther<T: Fighter>(fighter: T, action: Action) -> T {
   return match action {
-    Attack(damage) => fighter.withHp(max(fighter.hp() - damage, 0)),
+    Attack(damage) => fighter.withHp(math.max(fighter.hp() - damage, 0)),
     _ => fighter,
   };
-}
-
-max(a: int, b: int) -> int {
-  if a > b {
-    return a;
-  }
-  return b;
 }
 
 describe(action: Action) -> string {

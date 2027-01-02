@@ -1,8 +1,8 @@
 {
   "name": "jazz",
   "displayName": "Jazz",
-  "description": "Debug scripts that run with jazz --debug",
-  "version": "0.0.2",
+  "description": "Colors for Jazz scripts, and a debugger for jazz --debug",
+  "version": "0.1.0",
   "publisher": "vladbelousoff",
   "license": "BSD-3-Clause",
   "repository": "https://github.com/vladbelousoff/jazz",
@@ -17,6 +17,13 @@
         "aliases": ["Jazz"],
         "extensions": [".jz"],
         "configuration": "./language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "jazz",
+        "scopeName": "source.jazz",
+        "path": "./grammar.json"
       }
     ],
     "breakpoints": [{ "language": "jazz" }],

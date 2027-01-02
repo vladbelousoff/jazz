@@ -5,3 +5,4 @@ pick(index: int) -> int {
 
 print(pick(0)); // => 1
 print(pick(-1));
+// called from line 7 in `<main>`

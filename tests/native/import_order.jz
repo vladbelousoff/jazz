@@ -1,0 +1,3 @@
+import fails;
+import depends; // It can't start either, but needs the other one first
+// fails: Error: The package `fails` can't start: No audio device

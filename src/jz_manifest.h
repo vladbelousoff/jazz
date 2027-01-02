@@ -37,6 +37,7 @@ typedef struct jz_manifest
   const char* systems; /* All that have a library, or NULL */
   const char* file;    /* The library, once it is loaded */
   bool is_needed;      /* Whether a script uses functions from the library */
+  bool is_started;
   struct jz_manifest* next;
 } jz_manifest;
 
@@ -54,6 +55,9 @@ jz_manifest_find(const jz_directory* directories,
 const jz_dependency*
 jz_manifest_dependency(const jz_manifest* manifest, jz_id name);
 
-/* Whether an installed version works for somebody who needs the other one */
+/*
+ * Whether an installed version works for somebody who needs the other one. Until
+ * 1.0.0, the second number changes when something breaks, and then the first
+ */
 bool
 jz_version_fits(const jz_version* installed, const jz_version* needed);

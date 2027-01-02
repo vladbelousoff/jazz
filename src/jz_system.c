@@ -288,6 +288,18 @@ jz_system_absolute(const char* path, char* buffer, size_t size)
            > 0;
 }
 
+bool
+jz_system_cache_directory(char* buffer, size_t size)
+{
+  jz_wide_path wide;
+  DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", wide.text,
+                                         (DWORD)jz_countof(wide.text));
+  return length > 0 && length < jz_countof(wide.text)
+      && WideCharToMultiByte(CP_UTF8, 0, wide.text, -1, buffer, (int)size, NULL,
+                             NULL)
+           > 0;
+}
+
 intptr_t
 jz_system_lock(const char* path)
 {
@@ -576,6 +588,25 @@ jz_system_absolute(const char* path, char* buffer, size_t size)
   }
   free(full);
   return ok;
+}
+
+bool
+jz_system_cache_directory(char* buffer, size_t size)
+{
+#ifdef __APPLE__
+  const char* cache = NULL;
+  const char* inside = "/Library/Caches";
+#else
+  const char* cache = getenv("XDG_CACHE_HOME");
+  const char* inside = "/.cache";
+#endif
+  if (cache && *cache == '/') {
+    inside = "";
+  } else {
+    cache = getenv("HOME");
+  }
+  return cache && *cache == '/'
+      && (size_t)snprintf(buffer, size, "%s%s", cache, inside) < size;
 }
 
 intptr_t

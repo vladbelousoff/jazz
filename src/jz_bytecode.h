@@ -62,6 +62,8 @@
   X(LT_F32, ABC)                                                               \
   X(LE_F32, ABC)                                                               \
   X(EQ_STRING, ABC)                                                            \
+  X(LT_STRING, ABC)                                                            \
+  X(LE_STRING, ABC)                                                            \
   X(EQ_SAME, ABC) /* For enums */                                              \
   X(EQ, ABC)                                                                   \
   X(IS_NULL, AB)                                                               \
@@ -88,6 +90,8 @@
   X(TEST_LE_F32, ABC)                                                          \
   X(NEXT, TEST)  /* R[A+2] = R[A][R[A+1]++], or jumps by sBx at the end */     \
   X(LOOP, TEST)  /* The same, but jumps by sBx unless at the end */            \
+  X(NEXT_ENTRY, TEST) /* For dictionaries. Also puts the key into R[A+3] */    \
+  X(LOOP_ENTRY, TEST)                                                          \
   X(NEXT_INT, TEST) /* R[A+2] = R[A]++, or jumps by sBx when R[A] >= R[A+1] */ \
   X(LOOP_INT, TEST) /* The same, but jumps by sBx unless at the end */         \
   X(NEXT_VALUE, ABS) /* R[A+1] = R[B+R[A]++], or jumps when R[A] is sC. The */ \
@@ -233,6 +237,7 @@ typedef struct jz_function
   const char* name;
   const char* host_name;    /* Without the types, only for external functions */
   const jz_name* type_args; /* The same */
+  jz_type_list types;       /* The same as in `type_args` */
   size_t type_arg_count;
   const char* file; /* NULL when the script has none */
   uint32_t line;

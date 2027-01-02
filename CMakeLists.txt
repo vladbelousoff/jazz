@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.21...3.24)
-project(jazz VERSION 0.0.2 LANGUAGES C)
+file(STRINGS include/jz.h version REGEX "define JZ_VERSION")
+string(REGEX MATCH "[0-9.]+" version "${version}")
+project(jazz VERSION ${version} LANGUAGES C)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS include/jz.h)
 
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug CACHE STRING "Debug, Release or RelWithDebInfo" FORCE)
@@ -46,6 +49,7 @@ add_library(jz ${type}
   src/jz_check.c
   src/jz_compile.c
   src/jz_debug.c
+  src/jz_decode.c
   src/jz_fs.c
   src/jz_host.c
   src/jz_lexer.c
@@ -53,6 +57,7 @@ add_library(jz ${type}
   src/jz_liveness.c
   src/jz_log.c
   src/jz_manifest.c
+  src/jz_math.c
   src/jz_memory.c
   src/jz_module.c
   src/jz_names.c
@@ -94,7 +99,6 @@ endif()
 
 add_executable(jazz jazz.c jazz_print.c)
 target_link_libraries(jazz PRIVATE jz yyjson)
-target_compile_definitions(jazz PRIVATE JAZZ_VERSION="${PROJECT_VERSION}")
 
 # The program looks for everything next to itself, also when it's installed
 set_target_properties(jazz PROPERTIES

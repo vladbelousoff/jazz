@@ -32,8 +32,7 @@ add(jz_vm* vm, const char* name)
   return true;
 }
 
-bool
-jz_package_init(jz_vm* vm)
+JZ_PACKAGE(vm)
 {
   const char* name = TEXT(NAME);
   if (strcmp(name, "ticket") == 0) {
@@ -44,7 +43,7 @@ jz_package_init(jz_vm* vm)
     jz_package_error(vm, "No %s device", "audio");
     return false;
   }
-  if (strcmp(name, "fails_silently") == 0) {
+  if (strcmp(name, "fails_silently") == 0 || strcmp(name, "depends") == 0) {
     return false;
   }
   if (strcmp(name, "foreign_name") == 0) {

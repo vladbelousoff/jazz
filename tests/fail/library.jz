@@ -16,11 +16,11 @@ json.Indent.Tabs;
 // error 13: The enum `json.Indent` has no member `Tabs`
 
 fs.read("a").text;
-// error 14: fs.ReadResult has no field `text`
+// error 14: result.Result<string> has no field `text`
 fs.delete("a");
 // error 4: The package `fs` has no name `delete`
 let saved: string = fs.write("a", "b");
-// error 24: The value of `saved` must be string, not fs.Result
+// error 24: The value of `saved` must be string, not fs.WriteResult
 
 syntax.parse(1);
 // error 14: The argument `source` must be string, not int

@@ -48,8 +48,7 @@ template <>
 inline constexpr auto jz::type_of<generator> = jz::as_handle("random.Random");
 
 /* Runs for every script that uses the package */
-bool
-jz_package_init(jz_vm* vm)
+JZ_PACKAGE(vm)
 {
   return jz::bind(vm, "random.create",
                   [] { return std::make_unique<generator>(std::random_device{}()); })

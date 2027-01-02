@@ -11,6 +11,9 @@
 #define JZ_CONSTEXPR
 #endif
 
+/* The library of a package only works with the version it was built for */
+#define JZ_VERSION "0.1.0"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -176,6 +179,14 @@ typedef enum
   JZ_REPORT_RUN,  /* Something failed while the script was running */
 } jz_report_kind;
 
+/* A function that was waiting for the next one when something failed */
+typedef struct
+{
+  const char* file;     /* NULL when it isn't known */
+  uint32_t line;        /* Of the call */
+  const char* function;
+} jz_caller;
+
 /* Valid until the reporter returns. New fields can follow at the end */
 typedef struct
 {
@@ -185,7 +196,10 @@ typedef struct
   uint32_t column;      /* The same, and always 0 for JZ_REPORT_RUN */
   const char* function; /* The one that was running, or NULL */
   const char* message;
-  const char* text; /* All of it in one line, as printed without a reporter */
+  const char* text; /* Everything above in one line */
+  const jz_caller* callers; /* The innermost one comes first */
+  size_t caller_count;
+  size_t hidden_caller_count; /* More than these, far outside */
 } jz_report;
 
 typedef void (*jz_reporter_fn)(const jz_report* report, void* user);
@@ -460,15 +474,29 @@ jz_release(jz_value value);
 #define JZ_EXPORT __attribute__((visibility("default")))
 #endif
 
-/*
- * The library of a package defines this function. It runs for every script that
- * needs the library, and registers functions with names like "hello.add". They
- * are released together with the script. Return false when it can't start.
- */
+JZ_EXPORT const char*
+jz_package_version(void);
+
 JZ_EXPORT bool
 jz_package_init(jz_vm* vm);
 
-/* Explains why jz_package_init returns false */
+/*
+ * Starts the function that every library of a package needs, like
+ * JZ_PACKAGE(vm) { ... }. It runs for every script that needs the library, and
+ * registers functions with names like "hello.add". They are released together
+ * with the script. Return false when it can't start.
+ */
+#define JZ_PACKAGE(vm)     \
+  const char*              \
+  jz_package_version(void) \
+  {                        \
+    return JZ_VERSION;     \
+  }                        \
+                           \
+  bool                     \
+  jz_package_init(jz_vm* vm)
+
+/* Explains why JZ_PACKAGE returns false */
 void
 jz_package_error(jz_vm* vm, const char* fmt, ...);
 

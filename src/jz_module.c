@@ -26,7 +26,9 @@ typedef struct
   jz_names* known;
 } jz_module_loader;
 
-static const char* const jz_libraries[] = {"console", "fs", "json", "process", "syntax"};
+static const char* const jz_libraries[] = {
+  "console", "fs", "json", "math", "process", "result", "syntax",
+};
 
 bool
 jz_source_set(jz_source* source, const char* text, size_t length)
@@ -508,7 +510,20 @@ jz_module_import(jz_module_loader* loader,
     return NULL;
   }
 
-  if (!module && !is_library) {
+  if (is_library) {
+    const jz_manifest* installed;
+    if (!jz_module_find_installed(loader, path.token, &installed)) {
+      return NULL;
+    }
+    if (installed) {
+      jz_report_mistake(loader->reporter, path.token->file, path.token->line,
+                        path.token->column,
+                        "The package in %s needs another name, because `%s` "
+                        "belongs to the library",
+                        installed->directory, installed->name.text);
+      return NULL;
+    }
+  } else if (!module) {
     const jz_manifest* installed;
     if (from && from->name.id == path.token->ident.id) {
       installed = from;
@@ -530,7 +545,12 @@ jz_module_import(jz_module_loader* loader,
   if (!module) {
     jz_report_mistake(loader->reporter, path.token->file, path.token->line,
                       path.token->column,
-                      "Can't read the module `%s` from %s", text, path.file);
+                      loader->directories && !is_library
+                        ? "Can't read the module `%s` from %s, and no package "
+                          "is called `%.*s`"
+                        : "Can't read the module `%s` from %s",
+                      text, path.file, (int)path.token->ident.length,
+                      path.token->ident.start);
   }
   return module;
 }
@@ -544,12 +564,14 @@ jz_module_import_name(jz_module_loader* loader,
                       jz_name* out)
 {
   const jz_ast_node* alias = node->children.first->next->next;
+  bool has_alias = alias->kind == JZ_AST_NODE_RULE;
+  const jz_token* token =
+    has_alias ? alias->children.last->token
+              : node->children.first->next->children.first->token;
   *out = package->name;
-  if (alias->kind != JZ_AST_NODE_RULE) {
+  if (!has_alias && !package->name.id) {
     return true;
   }
-
-  const jz_token* token = alias->children.last->token;
   if (!package->name.id) {
     jz_report_mistake(loader->reporter, token->file, token->line, token->column,
                       "`as` needs a package, and this file has no "
@@ -557,19 +579,25 @@ jz_module_import_name(jz_module_loader* loader,
     return false;
   }
 
+  jz_id id = has_alias ? token->ident.id : package->name.id;
   const jz_import* other = module->imports;
   while (other
-         && (other->name.id != token->ident.id
+         && (other->name.id != id
              || other->module->package == package)) {
     other = other->next;
   }
   if (other
       || (module->package != package
-          && module->package->name.id == token->ident.id)) {
+          && module->package->name.id == id)) {
+    const char* name = has_alias ? token->ident.start : package->name.text;
+    int length = has_alias ? (int)token->ident.length : (int)strlen(name);
     jz_report_mistake(loader->reporter, token->file, token->line, token->column,
-                      "`%.*s` is already the name of another package",
-                      (int)token->ident.length, token->ident.start);
+                      "`%.*s` is already the name of another package", length,
+                      name);
     return false;
+  }
+  if (!has_alias) {
+    return true;
   }
 
   char* text = jz_arena_alloc(loader->arena, token->ident.length + 1);
@@ -676,7 +704,8 @@ jz_module_load(jz_module_loader* loader,
     for (; node; node = node->next) {
       if (node->kind == JZ_AST_NODE_RULE && node->rule == JZ_RULE_IMPORT) {
         const jz_module* imported = jz_module_import(loader, node, manifest);
-        ok &= imported && jz_module_add_import(loader, node, module, imported);
+        ok &= imported && imported->package /* Otherwise it failed before */
+           && jz_module_add_import(loader, node, module, imported);
       }
     }
   }
@@ -687,6 +716,37 @@ jz_module_load(jz_module_loader* loader,
   *loader->last = module;
   loader->last = &module->next;
   return ok ? module : NULL;
+}
+
+static bool
+jz_module_add_visible(jz_module_loader* loader,
+                      jz_module* module,
+                      const jz_module* imported)
+{
+  const jz_module_list* known = module->visible;
+  while (known && known->module != imported) {
+    known = known->next;
+  }
+  if (known) {
+    return true;
+  }
+
+  jz_module_list* visible = jz_arena_alloc(loader->arena, sizeof(*visible));
+  if (!visible) {
+    jz_report_out_of_memory(loader->reporter);
+    return false;
+  }
+
+  *visible = (jz_module_list){imported, module->visible};
+  module->visible = visible;
+  const jz_import* import = imported->imports;
+  for (; import; import = import->next) {
+    if (import->module->package == imported->package
+        && !jz_module_add_visible(loader, module, import->module)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool
@@ -729,7 +789,19 @@ jz_modules_load(jz_module** modules,
     }
   }
 
-  return jz_module_load(&loader, (jz_name){0}, NULL, file, disk, input) != NULL;
+  if (!jz_module_load(&loader, (jz_name){0}, NULL, file, disk, input)) {
+    return false;
+  }
+
+  for (jz_module* module = *modules; module; module = module->next) {
+    const jz_import* import = module->imports;
+    for (; import; import = import->next) {
+      if (!jz_module_add_visible(&loader, module, import->module)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 void

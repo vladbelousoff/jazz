@@ -34,3 +34,14 @@ print(json.pretty(player, json.Indent.TwoSpaces));
 // =>   "name": "Ada",
 // =>   "hp": 100
 // => }
+
+// And back. The type goes after ::, and you get a `Result`. Fields that
+// are missing get their default, or null if they are optional
+match json.decode::<Player>("{\"name\": \"Bob\"}") {
+  Ok(loaded) => { print(loaded.hp); } // => 100
+  Failed(message) => { print(message); }
+}
+match json.decode::<Player>("{\"name\": 5}") {
+  Ok(loaded) => { print(loaded.hp); }
+  Failed(message) => { print(message); } // => `name` must be string, not 5
+}

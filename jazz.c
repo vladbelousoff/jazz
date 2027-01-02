@@ -4,6 +4,7 @@
 
 #include "jazz_print.h"
 #include "src/jz_native.h"
+#include "src/jz_vm.h"
 #include "src/jz_system.h"
 #include "src/jz_util.h"
 
@@ -238,13 +239,38 @@ jazz_wait_for_debugger(jz_vm* vm, uint16_t port)
   return jz_vm_wait_for_debugger(vm);
 }
 
+/*
+ * Finds the mistakes without running anything, also in a script of another
+ * program, whose functions aren't here. The errors have the file, because a
+ * tool can check many.
+ */
+static bool
+jazz_check(jz_vm* vm, const char* path, const char* input)
+{
+  jz_program program;
+  if (!jz_program_load(&program, vm, "", path, NULL, input)) {
+    return false;
+  }
+
+  jz_program_free(&program);
+  return true;
+}
+
+typedef enum
+{
+  JAZZ_RUN,
+  JAZZ_CHECK,
+  JAZZ_PRINT_AST,
+  JAZZ_PRINT_BYTECODE,
+} jazz_mode;
+
 static bool
 jazz_run(const char* path,
          const char* input,
          jazz_directories* directories,
          jazz_args* args,
          const char* debug,
-         bool prints_bytecode)
+         jazz_mode mode)
 {
   jz_vm* vm = jz_vm_new();
   if (!vm) {
@@ -259,8 +285,10 @@ jazz_run(const char* path,
 #ifdef __EMSCRIPTEN__
   ok = ok && jazz_register_host(vm);
 #endif
-  if (ok && prints_bytecode) {
+  if (ok && mode == JAZZ_PRINT_BYTECODE) {
     ok = jazz_print_bytecode(vm, input);
+  } else if (ok && mode == JAZZ_CHECK) {
+    ok = jazz_check(vm, path, input);
   } else if (ok) {
     uint16_t port = debug ? jz_vm_debug(vm, debug) : 0;
     jz_script* script = NULL;
@@ -314,8 +342,7 @@ jazz_read_args(int* count)
 static bool
 jazz_main(int argc, char* argv[])
 {
-  bool prints_bytecode = false;
-  bool prints_ast = false;
+  jazz_mode mode = JAZZ_RUN;
   const char* path = NULL;
   const char* packages = NULL;
   const char* debug = NULL;
@@ -325,13 +352,15 @@ jazz_main(int argc, char* argv[])
   /* The script gets everything after its path, also options */
   for (int i = 1; i < argc && !path; ++i) {
     if (strcmp(argv[i], "--version") == 0) {
-      printf("jazz %s %s\n", JAZZ_VERSION, jz_native_system());
+      printf("jazz %s %s\n", JZ_VERSION, jz_native_system());
       return true;
     }
     if (strcmp(argv[i], "--ast") == 0) {
-      prints_ast = true;
+      mode = JAZZ_PRINT_AST;
     } else if (strcmp(argv[i], "--bytecode") == 0) {
-      prints_bytecode = true;
+      mode = JAZZ_PRINT_BYTECODE;
+    } else if (strcmp(argv[i], "--check") == 0) {
+      mode = JAZZ_CHECK;
     } else if (strcmp(argv[i], "--packages") == 0 && i + 1 < argc) {
       packages = argv[++i];
     } else if (strcmp(argv[i], "--debug") == 0 && i + 1 < argc) {
@@ -344,11 +373,19 @@ jazz_main(int argc, char* argv[])
     }
   }
 
-  if (!valid || !path) {
+  if (!valid || !path || (debug && mode != JAZZ_RUN)) {
     fprintf(stderr,
-            "Usage: %s [--ast | --bytecode] [--packages <directory>] "
-            "[--debug [<host>:]<port>] <file> [<argument>...]\n",
+            "Usage: %s [--check | --ast | --bytecode | --debug "
+            "[<host>:]<port>] [--packages <directory>] <file> "
+            "[<argument>...]\n",
             jz_path_basename(argv[0]));
+    return false;
+  }
+
+  uint64_t size;
+  uint64_t time;
+  if (packages && !jz_system_stat(packages, &size, &time)) {
+    fprintf(stderr, "There is no directory %s\n", packages);
     return false;
   }
 
@@ -372,9 +409,9 @@ jazz_main(int argc, char* argv[])
     return false;
   }
 
-  bool ok = prints_ast ? jazz_print_ast(input)
-                       : jazz_run(path, input, &directories, &args, debug,
-                                  prints_bytecode);
+  bool ok = mode == JAZZ_PRINT_AST
+            ? jazz_print_ast(input)
+            : jazz_run(path, input, &directories, &args, debug, mode);
   free(input);
   return ok;
 }

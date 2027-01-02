@@ -20,8 +20,7 @@ add(jz_script* script, const jz_value* args, size_t arg_count,
   return true;
 }
 
-bool
-jz_package_init(jz_vm* vm)
+JZ_PACKAGE(vm)
 {
   return jz_vm_register(vm, "hello.add", "(int, int) -> int", add, NULL, NULL)
       && jz_vm_register(vm, "hello.half", "(int) -> int", half, NULL, NULL);

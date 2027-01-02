@@ -35,24 +35,13 @@ struct World impl {
   next() -> Self {
     return World { rows: (0..self.rows.length()).map((y: int) => {
       let xs = 0..self.rows[y].length();
-      return join(xs.map((x: int) => self.cell(x, y)), "");
+      return xs.map((x: int) => self.cell(x, y)).join("");
     }) };
   }
 }
 
 wrap(n: int, size: int) -> int {
   return (n + size) % size;
-}
-
-join(texts: [string], between: string) -> string {
-  let joined = "";
-  for i, text in texts {
-    if i > 0 {
-      joined += between;
-    }
-    joined += text;
-  }
-  return joined;
 }
 
 // A glider, which moves over the board
@@ -70,7 +59,7 @@ while worlds.length() < 5 {
 // All generations next to each other. Try another start, or more rounds
 for y in 0..worlds[0].rows.length() {
   let row = worlds.map((world: World) => world.rows[y]);
-  print(join(row, "   "));
+  print(row.join("   "));
 }
 // => .#....   ......   ......   ......   ......
 // => ..#...   #.#...   ..#...   .#....   ..#...

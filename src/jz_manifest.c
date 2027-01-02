@@ -2,6 +2,7 @@
 
 #include "jz_native.h"
 #include "jz_source.h"
+#include "jz_system.h"
 #include "jz_utf8.h"
 
 #include <yyjson.h>
@@ -41,7 +42,8 @@ jz_version_fits(const jz_version* installed, const jz_version* needed)
 {
   const uint32_t* a = installed->parts;
   const uint32_t* b = needed->parts;
-  return a[0] == b[0] && (a[1] > b[1] || (a[1] == b[1] && a[2] >= b[2]));
+  return a[0] == b[0]
+      && (a[1] == b[1] ? a[2] >= b[2] : a[0] > 0 && a[1] > b[1]);
 }
 
 /* Returns NULL after an error */
@@ -117,7 +119,10 @@ jz_manifest_dependencies(const jz_manifest_reader* reader,
       return false;
     }
 
-    *dependency = (jz_dependency){{name, jz_id_of(name)}, {0}, *out};
+    *dependency = (jz_dependency){
+      .name = {name, jz_id_of(name)},
+      .next = *out,
+    };
     if (!jz_manifest_version(reader, value, name, &dependency->version)) {
       return false;
     }
@@ -265,18 +270,18 @@ jz_manifest_find(const jz_directory* directories,
   for (; directories; directories = directories->next) {
     const char* file =
       jz_manifest_path(arena, directories, name.text, "jazz", ".json");
-    const char* main =
-      jz_manifest_path(arena, directories, name.text, name.text, ".jz");
     const char* directory =
       jz_manifest_path(arena, directories, name.text, "", "");
-    if (!file || !main || !directory) {
+    if (!file || !directory) {
       jz_report_out_of_memory(reporter);
       return false;
     }
 
     jz_loader disk = {0};
     const char* text = jz_loader_read(disk, arena, file, NULL);
-    if (!text && jz_loader_read(disk, arena, main, NULL)) {
+    uint64_t size;
+    uint64_t time;
+    if (!text && jz_system_stat(directory, &size, &time)) {
       jz_report_mistake(reporter, file, 0, 0,
                         "The package in %s has no jazz.json", directory);
       return false;

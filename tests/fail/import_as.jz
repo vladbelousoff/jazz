@@ -1,0 +1,18 @@
+import packages.parts as p;
+import packages.uses_parts;
+
+// What another file imports isn't here, also from the same package
+p.second();
+// error 3: Unknown name `second`, it needs `import packages.more_parts;`
+second();
+// error 1: Unknown name `second`, it needs `import packages.more_parts;`
+let type: p.Second = 1;
+// error 13: Unknown type `Second`, it needs `import packages.more_parts;`
+
+// Errors have the name that this file uses
+p.missing;
+// error 3: The package `p` has no name `missing`
+p.missing = 1;
+// error 3: The package `p` has no name `missing`
+let missing: p.Missing = 1;
+// error 16: The package `p` has no type `Missing`

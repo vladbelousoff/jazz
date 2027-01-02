@@ -58,3 +58,46 @@ expect(${directory} other.jz
   "^Error: The package `other_system` has no library for [a-z]+-[a-z0-9]+, only for amiga, commodore\r?\n$")
 expect(${directory} no_file_here.jz
   "^Error: Can't load [^\n]*/missing.so for the package `no_file`: [^\n]+\n$")
+
+# A library that was built for another version is built again, if it can be
+set(directory ${OUTPUT}/old)
+set(hello ${directory}/packages/hello)
+file(REMOVE_RECURSE ${directory})
+file(COPY ${SOURCE}/packages/hello ${SOURCE}/packages/fast DESTINATION ${directory}/packages)
+file(WRITE ${directory}/main.jz "import hello;\nprint(hello.add(1, 2));\n")
+file(READ ${hello}/hello.c text)
+string(REPLACE "#include \"jz.h\"\n"
+  "#include \"jz.h\"\n#undef JZ_VERSION\n#define JZ_VERSION \"0.0.0\"\n" old "${text}")
+file(WRITE ${hello}/hello.c "${old}")
+set(reason "It was built for Jazz 0.0.0, but this is [0-9.]+")
+expect(${directory} main.jz "^Error: Can't load [^\n]* for the package `hello`: ${reason}\r?\n$")
+
+file(GLOB library ${hello}/build/*/hello-*)
+file(RENAME ${library} ${hello}/finished)
+get_filename_component(system ${library} DIRECTORY)
+get_filename_component(system ${system} NAME)
+file(REMOVE_RECURSE ${hello}/build)
+file(WRITE ${hello}/hello.c "${text}")
+file(WRITE ${hello}/jazz.json "{\"name\": \"hello\", \"version\": \"1.0.0\",
+  \"dependencies\": {\"fast\": \"1.0.0\"}, \"libraries\": {\"${system}\": \"finished\"}}")
+set(ENV{PATH} "")
+expect(${directory} main.jz "^Error: Can't build the package `hello`: It needs CMake, which isn't installed\r?
+Its finished library doesn't work: ${reason}\r?\n$")
+set(ENV{PATH} "${path}")
+expect(${directory} main.jz "^3\r?\n$")
+file(REMOVE ${hello}/CMakeLists.txt)
+expect(${directory} main.jz "^Error: Can't load [^\n]*finished for the package `hello`: ${reason}\r?\n$")
+
+# Packages that can't be written to are built somewhere else. Here, a file is in
+# the way
+set(directory ${OUTPUT}/read_only)
+file(REMOVE_RECURSE ${directory})
+file(COPY ${SOURCE}/packages/hello ${SOURCE}/packages/fast DESTINATION ${directory}/packages)
+file(WRITE ${directory}/packages/hello/build "")
+file(WRITE ${directory}/main.jz "import hello;\nprint(hello.add(1, 2));\n")
+foreach(variable XDG_CACHE_HOME HOME LOCALAPPDATA)
+  set(ENV{${variable}} ${directory}/home)
+endforeach()
+expect(${directory} main.jz "^3\r?\n$")
+set(ENV{PATH} "")
+expect(${directory} main.jz "^3\r?\n$")

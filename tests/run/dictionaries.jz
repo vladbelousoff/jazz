@@ -1,0 +1,90 @@
+let scores = ["b" + "!": 2, "a": 1, "c": 3];
+
+// In the order of the keys
+for name, score in scores {
+  print("{} {}".format(name, score));
+}
+// => b! 2
+// => a 1
+// => c 3
+
+for name, score in scores {
+  if score == 2 {
+    continue;
+  }
+  if name == "c" {
+    break;
+  }
+  print(name); // => a
+}
+
+// The loop keeps the dictionary that it started with
+for name, score in scores {
+  scores = [..scores, name + "2": score];
+}
+print(scores.length()); // => 6
+
+// Both are variables of their own
+for key, value in [1: [1, 2], 2: []] {
+  key += 1;
+  value = [..value, key];
+  print(value);
+}
+// => [1,2,2]
+// => [3]
+
+find(ids: [string: int], wanted: int) -> ?string {
+  for name, id in ids {
+    if id == wanted {
+      return name;
+    }
+  }
+  return null;
+}
+print(find(scores, 3)); // => c
+print(find(scores, 9)); // => null
+
+// Small structs are in registers
+struct Point {
+  x: int,
+  y: int,
+}
+enum Side { Left, Right }
+for side, point in [Side.Left: Point { x: 1, y: 2 }, Side.Right: Point { x: 3, y: 4 }] {
+  print("{} {}".format(side, point.x * point.y));
+}
+// => Side.Left 2
+// => Side.Right 12
+
+let empty: [string: int] = [:];
+for name, score in empty { print("never"); }
+print(empty.length()); // => 0
+print(empty.keys()); // => []
+print(empty.without("a")); // => {}
+
+print(scores.keys()); // => ["b!","a","c","b!2","a2","c2"]
+print([true: 1].keys()); // => [true]
+
+// The others keep their order, and the original stays as it was
+let fewer = scores.without("a").without("missing");
+print(fewer.keys()); // => ["b!","c","b!2","a2","c2"]
+print(fewer["a"]); // => null
+print(fewer["c2"]); // => 3
+print(scores["a"]); // => 1
+
+shrink(count: int) -> [int: string] {
+  let items: [int: string] = [:];
+  for i in 0..count {
+    items = [..items, i: i.toString()];
+  }
+  for i in 0..count {
+    if i % 3 != 0 {
+      items = items.without(i);
+    }
+  }
+  return items;
+}
+print(shrink(10)); // => {"0":"0","3":"3","6":"6","9":"9"}
+let big = shrink(100);
+print(big.length()); // => 34
+print(big.keys().all((key: int) => big[key] == key.toString())); // => true

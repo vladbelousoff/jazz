@@ -1,0 +1,3 @@
+package early;
+
+export version() -> string { return "0.2.1"; }

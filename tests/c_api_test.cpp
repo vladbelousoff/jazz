@@ -35,6 +35,31 @@ struct machine
   }
 };
 
+TEST_CASE_FIXTURE(machine, "types can name the ones of a generic enum")
+{
+  auto nothing = [](jz_script* script, const jz_value*, size_t, jz_value* out, void*) {
+    return jz_new_enum(script, jz_id_of("Option"), jz_id_of("None"), out);
+  };
+  const char* text = R"(
+    enum Option<T> { None, Some(value: T) }
+    external f(from: Option<[int]>) -> Option<string>;
+    f(Option.None);
+  )";
+  for (const char* type : {"(Option<[int]>) -> Option<string>", "(Option) -> Option",
+                           "( Option < [int] > ) -> Option<string>", "(Option<[?int]>) -> Option<string>"}) {
+    CAPTURE(type);
+    REQUIRE(jz_vm_register(vm, "f", type, nothing, nullptr, nullptr));
+    CHECK(exec(text));
+  }
+  for (const char* type : {"(Option<int>) -> Option<string>", "(Option<[int]>) -> Option<?string>",
+                           "(Option<[int], int>) -> Option", "([int<string>]) -> Option",
+                           "(Option<[int]) -> Option", "(Option<>) -> Option"}) {
+    CAPTURE(type);
+    REQUIRE(jz_vm_register(vm, "f", type, nothing, nullptr, nullptr));
+    CHECK_FALSE(exec(text));
+  }
+}
+
 TEST_CASE_FIXTURE(machine, "a machine works after errors")
 {
   CHECK_FALSE(run(vm, "let a: int = null;"));

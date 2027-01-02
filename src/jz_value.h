@@ -321,6 +321,10 @@ jz_string_equal(jz_value a, jz_value b)
           && memcmp(left->data, right->data, left->length) == 0);
 }
 
+/* By characters. Returns less than, equal to or greater than zero */
+int
+jz_string_compare(jz_value a, jz_value b);
+
 bool
 jz_string_concat(jz_value a, jz_value b, jz_value* out);
 
@@ -343,8 +347,30 @@ jz_string_count(jz_value string);
 bool
 jz_string_char(jz_value string, size_t index, jz_value* out);
 
+/*
+ * A part of the string, or of the array. Indices outside of it mean its start
+ * or its end. The array changes in place if nothing else uses it.
+ */
+bool
+jz_string_slice(jz_value string, int32_t start, int32_t end, jz_value* out);
+
+bool
+jz_array_slice(jz_value* array, int32_t start, int32_t end);
+
+/* Return false unless all of the text is a number in range */
+bool
+jz_text_to_int(const char* text, size_t length, int32_t* out);
+
+/* The text has to be null-terminated */
+bool
+jz_text_to_float(const char* text, size_t length, float* out);
+
 bool
 jz_array_new(size_t capacity, jz_value* out);
+
+/* Copies the array when it is shared, and makes room for more items */
+bool
+jz_array_make_unique(jz_value* array, size_t extra);
 
 bool
 jz_array_append(jz_value* array, jz_value value);
@@ -360,6 +386,10 @@ jz_dict_set(jz_value* dict, jz_value key, jz_value value);
 
 bool
 jz_dict_extend(jz_value* dict, jz_value other);
+
+/* Keeps the order of the others. Nothing happens if the key is missing */
+bool
+jz_dict_remove(jz_value* dict, jz_value key);
 
 /* The result is borrowed, and NULL when the key is missing */
 const jz_value*

@@ -8,3 +8,4 @@ divideBy(names: [string], by: int) -> (int) -> int {
 let names = ["Ada", "Bob"];
 print(divideBy(names, 2)(10)); // => 5
 print(divideBy(names, 0)(10));
+// called from line 10 in `<main>`

@@ -66,6 +66,7 @@ static const jz_grammar_item jz_grammar[][11] = {
   [JZ_RULE_ENUM] = {
     {.keyword = JZ_TOKEN_KEYWORD_ENUM},
     {.token = JZ_TOKEN_IDENT},
+    {.rule = JZ_RULE_TYPE_PARAMS, .flags = JZ_OPTIONAL},
     {.punct = JZ_TOKEN_PUNCT_LBRACE},
     {.rule = JZ_RULE_ENUM_MEMBER, .separator = JZ_TOKEN_PUNCT_COMMA},
     {.punct = JZ_TOKEN_PUNCT_RBRACE},
@@ -170,6 +171,12 @@ static const jz_grammar_item jz_grammar[][11] = {
   },
   [JZ_RULE_NAMED_TYPE] = {
     {.rule = JZ_RULE_PATH},
+    {.rule = JZ_RULE_TYPE_LIST, .flags = JZ_OPTIONAL},
+  },
+  [JZ_RULE_TYPE_LIST] = {
+    {.punct = JZ_TOKEN_PUNCT_LESS},
+    {.rule = JZ_RULE_TYPE, .separator = JZ_TOKEN_PUNCT_COMMA},
+    {.punct = JZ_TOKEN_PUNCT_GREATER},
   },
   [JZ_RULE_OPTIONAL_TYPE] = {
     {.punct = JZ_TOKEN_PUNCT_QUESTION},
@@ -374,6 +381,7 @@ static const char* const jz_rule_spellings[] = {
   [JZ_RULE_TYPE_ANNOTATION] = "type_annotation",
   [JZ_RULE_TYPE_ARGS] = "type_args",
   [JZ_RULE_NAMED_TYPE] = "named_type",
+  [JZ_RULE_TYPE_LIST] = "type_list",
   [JZ_RULE_OPTIONAL_TYPE] = "optional_type",
   [JZ_RULE_ARRAY_TYPE] = "array_type",
   [JZ_RULE_DICT_TYPE] = "dict_type",

@@ -1,0 +1,4 @@
+// The items have to be released, whatever happened to them so far
+let names = ["c" + "1", "a" + "1", "b" + "1", "d" + "1", "e" + "1"];
+names.sortBy((a: string, b: string) => a < b && 1 / (b.length() - 2) > 0); // runtime error in `closure`: Division by zero
+// called from line 3 in `<main>`

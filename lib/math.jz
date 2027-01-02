@@ -1,0 +1,26 @@
+package math;
+
+// Only int and float have it. Use it for your own functions, like in
+// `<T: math.Number>`
+export trait Number {}
+
+export external abs<T: Number>(x: T) -> T;
+export external min<T: Number>(a: T, b: T) -> T;
+export external max<T: Number>(a: T, b: T) -> T;
+
+// The result is still a float. `cast::<int>(x)` makes an int
+export external floor(x: float) -> float;
+export external ceil(x: float) -> float;
+export external round(x: float) -> float; // 0.5 and -0.5 go away from zero
+
+export external sqrt(x: float) -> float; // NaN for negative numbers
+export external pow(x: float, y: float) -> float;
+export external exp(x: float) -> float;
+export external log(x: float) -> float; // The opposite of `exp`
+
+// Angles are in radians, so a full turn is `2.0 * pi()`
+export external pi() -> float;
+export external sin(x: float) -> float;
+export external cos(x: float) -> float;
+export external tan(x: float) -> float;
+export external atan2(y: float, x: float) -> float; // From -pi to pi

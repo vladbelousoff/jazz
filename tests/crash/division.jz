@@ -6,3 +6,4 @@ half(n: int) -> int {
 print("before"); // => before
 print(half(4));
 print("after");
+// called from line 7 in `<main>`

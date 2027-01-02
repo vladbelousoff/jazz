@@ -1,9 +1,6 @@
 package fs;
 
-export enum ReadResult {
-  Ok(text: string),
-  Failed(message: string),
-}
+import result;
 
 // A link counts as what it points to
 export enum EntryKind {
@@ -16,32 +13,27 @@ export struct Entry {
   kind: EntryKind,
 }
 
-export enum ListResult {
-  Ok(entries: [Entry]),
-  Failed(message: string),
-}
-
-export enum Result {
+export enum WriteResult {
   Ok,
   Failed(message: string),
 }
 
 // Paths start in the working directory
-export external read(path: string) -> ReadResult;
+export external read(path: string) -> Result<string>;
 
 // Replaces the file if there is one
-export external write(path: string, text: string) -> Result;
+export external write(path: string, text: string) -> WriteResult;
 
-export external append(path: string, text: string) -> Result;
+export external append(path: string, text: string) -> WriteResult;
 
 // Only true for a file that can be read, so not for a directory
 export external exists(path: string) -> bool;
 
 // Also removes a directory, but only an empty one
-export external remove(path: string) -> Result;
+export external remove(path: string) -> WriteResult;
 
 // Sorted by name
-export external list(path: string) -> ListResult;
+export external list(path: string) -> Result<[Entry]>;
 
 // Does nothing if it is already there. The directory around it must exist
-export external createDirectory(path: string) -> Result;
+export external createDirectory(path: string) -> WriteResult;

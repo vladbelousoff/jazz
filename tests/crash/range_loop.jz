@@ -6,3 +6,4 @@ pick(items: [string]) {
 }
 
 pick(["a"]); // => item 0: a
+// called from line 8 in `<main>`

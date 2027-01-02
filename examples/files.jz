@@ -2,7 +2,7 @@
 // after each run. Otherwise paths start where you run `jazz`
 import fs;
 
-// Anything can go wrong with files, so you get an enum as the result.
+// Anything can go wrong with files, so you get a `Result` or a `WriteResult`.
 // `write` replaces a file that exists
 match fs.write("scores.txt", "Ada: 10") {
   Ok => { print("saved"); }, // => saved
@@ -47,4 +47,4 @@ match fs.list("saves") {
 // => saves/bob.txt has level 1
 
 // This only works for an empty directory
-print(fs.remove("saves")); // => fs.Result.Ok
+print(fs.remove("saves")); // => fs.WriteResult.Ok

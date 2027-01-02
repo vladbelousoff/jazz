@@ -20,6 +20,7 @@ typedef struct
 {
   jz_name name;
   const jz_type* type;
+  size_t default_function; /* Its index plus one if `json.decode` needs it */
 } jz_field;
 
 typedef struct
@@ -56,9 +57,11 @@ typedef struct
   jz_field_list values;
 } jz_enum_member;
 
+/* All types of a generic enum share it, so `T` stays in the values */
 struct jz_enum_info
 {
   jz_name name;
+  jz_type_list params; /* Empty unless it is generic */
   bool has_values; /* Whether any member does */
   size_t member_count;
   jz_enum_member* members;
@@ -81,8 +84,18 @@ typedef enum
   JZ_TYPE_FUNCTION,
   JZ_TYPE_STRUCT,
   JZ_TYPE_ENUM,
-  JZ_TYPE_PARAM, /* The T of a generic function, only while checking it */
+  JZ_TYPE_PARAM,   /* The T of a generic enum, or of a generic function while
+                      it is checked */
+  JZ_TYPE_UNKNOWN, /* The T of an enum when a member has no value for it */
 } jz_type_kind;
+
+/* How a parameter is used, which decides what fits */
+typedef enum
+{
+  JZ_PARAM_ANY,
+  JZ_PARAM_EXACT, /* Inside of a function type, which fits no other */
+  JZ_PARAM_KEY,   /* Only for builtins. The first argument decides it */
+} jz_param_use;
 
 struct jz_type
 {
@@ -102,8 +115,17 @@ struct jz_type
       const jz_type* result;
     } function;
     const jz_struct_info* struct_info;
-    const jz_enum_info* enum_info;
-    jz_name param;
+    struct
+    {
+      const jz_enum_info* enum_info;
+      jz_type_list enum_args; /* One for each parameter */
+    };
+    struct
+    {
+      jz_name param;
+      size_t param_index;
+      jz_param_use param_use;
+    };
   };
 };
 
@@ -116,6 +138,7 @@ extern const jz_type jz_type_float;
 extern const jz_type jz_type_string;
 extern const jz_type jz_type_empty_array;
 extern const jz_type jz_type_empty_dict;
+extern const jz_type jz_type_unknown;
 
 /*
  * Equal types are the same pointer. Everything below that takes a table
@@ -145,13 +168,35 @@ const jz_type*
 jz_type_struct(jz_type_table* table, const jz_struct_info* info);
 
 const jz_type*
-jz_type_enum(jz_type_table* table, const jz_enum_info* info);
+jz_type_enum(jz_type_table* table,
+             const jz_enum_info* info,
+             jz_type_list args);
+
+/*
+ * What the parameters stand for inside of a generic enum. Its arguments can
+ * have parameters too, which belong to the enum around it.
+ */
+typedef struct jz_type_scope
+{
+  jz_type_list args;
+  const struct jz_type_scope* outer;
+} jz_type_scope;
+
+/* The type of a parameter, and the scope for that. Others stay as they are */
+const jz_type*
+jz_type_resolve(const jz_type* type, const jz_type_scope** scope);
+
+/* Whether the pattern is this type. Parameters without a scope are any type */
+bool
+jz_type_matches(const jz_type* type,
+                const jz_type* pattern,
+                const jz_type_scope* scope);
 
 /* Whether both have the same types in the same order */
 bool
 jz_type_list_same(jz_type_list a, jz_type_list b);
 
-/* Values are immutable, so arrays and dictionaries are covariant */
+/* Values are immutable, so arrays, dictionaries and enums are covariant */
 bool
 jz_type_assignable(const jz_type* from, const jz_type* to);
 

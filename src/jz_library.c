@@ -1,7 +1,9 @@
 #include "jz_library.h"
 
 #include "jz_debug.h"
+#include "jz_decode.h"
 #include "jz_fs.h"
+#include "jz_math.h"
 #include "jz_syntax.h"
 #include "jz_system.h"
 #include "jz_utf8.h"
@@ -170,7 +172,7 @@ jz_library_format(jz_script* script,
   return jz_value_format(args[0], values, result);
 }
 
-/* For arrays and strings */
+/* For arrays, strings and dictionaries */
 static bool
 jz_library_length(jz_script* script,
                   const jz_value* args,
@@ -182,7 +184,8 @@ jz_library_length(jz_script* script,
   (void)user;
   size_t length = args[0].tag == JZ_TAG_STRING
                   ? jz_string_count(args[0])
-                  : jz_value_array(args[0])->count;
+                : args[0].tag == JZ_TAG_DICT ? jz_value_dict(args[0])->count
+                                             : jz_value_array(args[0])->count;
   if (length > INT32_MAX) {
     jz_script_error(script, "The string is too long to count its characters");
     return false;
@@ -190,6 +193,353 @@ jz_library_length(jz_script* script,
 
   *result = jz_int((int32_t)length);
   return true;
+}
+
+/* Returns NULL if it isn't there */
+static const char*
+jz_library_find_text(const char* text,
+                     const char* end,
+                     const jz_string_object* wanted)
+{
+  if (wanted->length == 0) {
+    return text;
+  }
+
+  while ((size_t)(end - text) >= wanted->length) {
+    size_t starts = (size_t)(end - text) - wanted->length + 1;
+    text = memchr(text, wanted->data[0], starts);
+    if (!text || memcmp(text, wanted->data, wanted->length) == 0) {
+      return text;
+    }
+    ++text;
+  }
+
+  return NULL;
+}
+
+static bool
+jz_library_contains_text(const jz_value* args, jz_value* result)
+{
+  const jz_string_object* string = jz_value_string(args[0]);
+  const char* end = string->data + string->length;
+  *result = jz_bool(
+    jz_library_find_text(string->data, end, jz_value_string(args[1])) != NULL);
+  return true;
+}
+
+/*
+ * The registers of the arguments belong to the call, and nothing reads them
+ * afterwards. So what only they own can change in place.
+ */
+static jz_value
+jz_library_take(const jz_value* arg)
+{
+  return jz_value_take((jz_value*)arg);
+}
+
+static bool
+jz_library_slice(jz_script* script,
+                 const jz_value* args,
+                 size_t arg_count,
+                 jz_value* result,
+                 void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  if (args[0].tag == JZ_TAG_STRING) {
+    return jz_string_slice(args[0], args[1].i32, args[2].i32, result);
+  }
+
+  *result = jz_library_take(&args[0]);
+  return jz_array_slice(result, args[1].i32, args[2].i32);
+}
+
+/* Nothing between two characters means every one of them */
+static bool
+jz_library_split(jz_script* script,
+                 const jz_value* args,
+                 size_t arg_count,
+                 jz_value* result,
+                 void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  const jz_string_object* string = jz_value_string(args[0]);
+  const jz_string_object* separator = jz_value_string(args[1]);
+  bool by_character = separator->length == 0;
+  if (!jz_array_new(by_character ? jz_string_count(args[0]) : 0, result)) {
+    return false;
+  }
+
+  const char* start = string->data;
+  const char* end = start + string->length;
+  while (!by_character || start < end) {
+    const char* next = by_character
+                       ? start + 1
+                       : jz_library_find_text(start, end, separator);
+    while (by_character && next < end && jz_utf8_is_continuation(*next)) {
+      ++next;
+    }
+    jz_value part;
+    if (!jz_new_string(start, (size_t)((next ? next : end) - start), &part)
+        || !jz_array_push(result, part)) {
+      return false;
+    }
+    if (!next) {
+      break;
+    }
+    start = next + separator->length;
+  }
+  return true;
+}
+
+static bool
+jz_library_join(jz_script* script,
+                const jz_value* args,
+                size_t arg_count,
+                jz_value* result,
+                void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  const jz_array_object* array = jz_value_array(args[0]);
+  bool ok = jz_new_string("", 0, result);
+  for (size_t i = 0; ok && i < array->count; ++i) {
+    ok = (i == 0 || jz_string_append(result, args[1]))
+      && jz_string_append(result, array->items[i]);
+  }
+  return ok;
+}
+
+static bool
+jz_library_to_int(jz_script* script,
+                  const jz_value* args,
+                  size_t arg_count,
+                  jz_value* result,
+                  void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  const jz_string_object* text = jz_value_string(args[0]);
+  int32_t value;
+  if (jz_text_to_int(text->data, text->length, &value)) {
+    *result = jz_int(value);
+  }
+  return true;
+}
+
+static bool
+jz_library_to_float(jz_script* script,
+                    const jz_value* args,
+                    size_t arg_count,
+                    jz_value* result,
+                    void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  const jz_string_object* text = jz_value_string(args[0]);
+  float value;
+  if (jz_text_to_float(text->data, text->length, &value)) {
+    *result = jz_float(value);
+  }
+  return true;
+}
+
+static bool
+jz_library_keys(jz_script* script,
+                const jz_value* args,
+                size_t arg_count,
+                jz_value* result,
+                void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  const jz_dict_object* dict = jz_value_dict(args[0]);
+  if (!jz_array_new(dict->count, result)) {
+    return false;
+  }
+
+  jz_array_object* keys = jz_value_array(*result);
+  for (size_t i = 0; i < dict->count; ++i) {
+    keys->items[keys->count++] = jz_value_copy(dict->entries[i].key);
+  }
+  return true;
+}
+
+static bool
+jz_library_without(jz_script* script,
+                   const jz_value* args,
+                   size_t arg_count,
+                   jz_value* result,
+                   void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  *result = jz_library_take(&args[0]);
+  return jz_dict_remove(result, args[1]);
+}
+
+static bool
+jz_library_with(jz_script* script,
+                const jz_value* args,
+                size_t arg_count,
+                jz_value* result,
+                void* user)
+{
+  (void)arg_count;
+  (void)user;
+  size_t count = jz_value_array(args[0])->count;
+  int32_t index = args[1].i32;
+  if (index < 0 || (size_t)index >= count) {
+    jz_script_error(script,
+                    "The index %d is out of range, the array has %zu item%s",
+                    index, count, count == 1 ? "" : "s");
+    return false;
+  }
+
+  *result = jz_library_take(&args[0]);
+  if (!jz_array_make_unique(result, 0)) {
+    return false;
+  }
+  jz_value* item = &jz_value_array(*result)->items[index];
+  jz_value_clear(item);
+  *item = jz_library_take(&args[2]);
+  return true;
+}
+
+/* NaN comes last, because qsort needs an order for everything */
+static int
+jz_library_compare(const void* a, const void* b)
+{
+  jz_value lhs = *(const jz_value*)a;
+  jz_value rhs = *(const jz_value*)b;
+  switch (lhs.tag) {
+    case JZ_TAG_STRING:
+      return jz_string_compare(lhs, rhs);
+    case JZ_TAG_FLOAT: {
+      bool lhs_is_nan = lhs.f32 != lhs.f32;
+      bool rhs_is_nan = rhs.f32 != rhs.f32;
+      return lhs_is_nan || rhs_is_nan
+             ? lhs_is_nan - rhs_is_nan
+             : (lhs.f32 > rhs.f32) - (lhs.f32 < rhs.f32);
+    }
+    default:
+      return (lhs.i32 > rhs.i32) - (lhs.i32 < rhs.i32);
+  }
+}
+
+static bool
+jz_library_sort(jz_script* script,
+                const jz_value* args,
+                size_t arg_count,
+                jz_value* result,
+                void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  *result = jz_library_take(&args[0]);
+  if (!jz_array_make_unique(result, 0)) {
+    return false;
+  }
+
+  jz_array_object* array = jz_value_array(*result);
+  if (array->count > 1) {
+    qsort(array->items, array->count, sizeof(*array->items),
+          jz_library_compare);
+  }
+  return true;
+}
+
+/*
+ * Merges two sorted parts, from `start` to `middle` and from there to `end`.
+ * Any answers of the function lead to an order with the same items.
+ */
+static bool
+jz_library_merge(jz_callback* callback,
+                 const jz_value* from,
+                 jz_value* to,
+                 size_t start,
+                 size_t middle,
+                 size_t end)
+{
+  size_t left = start;
+  size_t right = middle;
+  for (size_t i = start; i < end; ++i) {
+    bool takes_right = left == middle;
+    if (left < middle && right < end) {
+      callback->args[0] = jz_value_copy(from[right]);
+      callback->args[1] = jz_value_copy(from[left]);
+      jz_value answer;
+      if (!jz_callback_call(callback, &answer)
+          || !jz_get_bool(answer, &takes_right)) {
+        return false;
+      }
+    }
+    to[i] = from[takes_right ? right++ : left++];
+  }
+  return true;
+}
+
+/* Items that are equal stay in the same order */
+static bool
+jz_library_sort_by(jz_script* script,
+                   const jz_value* args,
+                   size_t arg_count,
+                   jz_value* result,
+                   void* user)
+{
+  (void)arg_count;
+  (void)user;
+  jz_callback callback;
+  if (!jz_callback_init(&callback, script, args[1])) {
+    return false;
+  }
+
+  *result = jz_library_take(&args[0]);
+  if (!jz_array_make_unique(result, 0)) {
+    return false;
+  }
+
+  jz_array_object* array = jz_value_array(*result);
+  size_t count = array->count;
+  if (count < 2) {
+    return true;
+  }
+  jz_value* other = malloc(count * sizeof(*other));
+  if (!other) {
+    return false;
+  }
+
+  bool ok = true;
+  jz_value* from = array->items;
+  jz_value* to = other;
+  for (size_t size = 1; size < count && ok; size *= 2) {
+    for (size_t start = 0; start < count && ok; start += 2 * size) {
+      size_t middle = start + size < count ? start + size : count;
+      size_t end = middle + size < count ? middle + size : count;
+      ok = jz_library_merge(&callback, from, to, start, middle, end);
+    }
+    if (ok) {
+      jz_value* sorted = to;
+      to = from;
+      from = sorted;
+    }
+  }
+
+  /* `from` has every item once, even after a failure */
+  if (from == other) {
+    memcpy(array->items, other, count * sizeof(*other));
+  }
+  free(other);
+  return ok;
 }
 
 static bool
@@ -201,6 +551,10 @@ jz_library_contains(jz_script* script,
 {
   (void)arg_count;
   (void)user;
+  if (args[0].tag == JZ_TAG_STRING) {
+    return jz_library_contains_text(args, result);
+  }
+
   bool found = false;
   const jz_array_object* array = jz_value_array(args[0]);
   for (size_t i = 0; i < array->count && !found; ++i) {
@@ -482,6 +836,16 @@ jz_library_register(jz_vm* vm)
     {".length", jz_library_length},
     {".contains", jz_library_contains},
     {".reverse", jz_library_reverse},
+    {".slice", jz_library_slice},
+    {".split", jz_library_split},
+    {".join", jz_library_join},
+    {".toInt", jz_library_to_int},
+    {".toFloat", jz_library_to_float},
+    {".keys", jz_library_keys},
+    {".without", jz_library_without},
+    {".with", jz_library_with},
+    {".sort", jz_library_sort},
+    {".sortBy", jz_library_sort_by},
     {".range", jz_library_range},
     {".find", jz_library_find},
     {".any", jz_library_any},
@@ -498,6 +862,7 @@ jz_library_register(jz_vm* vm)
     {"fs.createDirectory", jz_fs_create_directory},
     {"json.encode", jz_library_encode},
     {"json.pretty", jz_library_pretty},
+    {"json.decode", jz_json_decode},
     {"process.args", jz_library_args},
     {"console.write", jz_library_write},
     {"console.error", jz_library_error},
@@ -514,5 +879,5 @@ jz_library_register(jz_vm* vm)
     }
   }
 
-  return true;
+  return jz_math_register(vm);
 }

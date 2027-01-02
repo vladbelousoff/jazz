@@ -54,4 +54,24 @@ struct Settings impl {
 }
 print(Settings {}.either("LA LA", "la la")); // => la la
 
+// Enums can be generic. Give them a type where you use them
+enum Slot<T> {
+  Empty,
+  Full(item: T),
+}
+take<T>(slot: Slot<T>, other: T) -> T {
+  return match slot {
+    Full(item) => item,
+    Empty => other,
+  };
+}
+let pocket: Slot<string> = Slot.Empty;
+print(take(pocket, "nothing")); // => nothing
+pocket = Slot.Full("key");
+print(take(pocket, "nothing")); // => key
+
+// Wrong, because the type of the item is missing:
+// let bag: Slot = Slot.Empty;
+// let bag = Slot.Empty;
+
 // traits.jz shows how to do more with a `T`

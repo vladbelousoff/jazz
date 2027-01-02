@@ -25,6 +25,22 @@ for i in 0..name.length() {
 }
 print(spelled); // => A.d.a.
 
+// Take a part, from the first index up to the second one
+print("sword.png".slice(0, 5)); // => sword
+
+// Look for a text, or split it there. [string] has a `join`
+print("sword.png".contains(".png")); // => true
+print("1,2,3".split(",")); // => ["1","2","3"]
+print("abc".split("")); // => ["a","b","c"]
+
+// Turn it into a number, or null if it isn't one
+print("12".toInt()); // => 12
+print("twelve".toInt()); // => null
+print("1.5".toFloat() ?? 0.0); // => 1.5
+
+// Compare like in a dictionary, but all big letters come first
+print("apple" < "banana"); // => true
+
 // Strings can have any character, and each counts as one
 print("né🎮".length()); // => 3
 print("né🎮"[2]); // => 🎮

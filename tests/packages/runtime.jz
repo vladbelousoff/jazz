@@ -3,3 +3,4 @@ import hello;
 print(hello.greet("Ada")); // => Hello Ada
 hello.fail();
 // fails: Runtime error at line 11 of packages/hello/hello.jz in `hello.fail`: The index 5 is out of range, the array has 1 item
+// called from line 4 in `<main>`

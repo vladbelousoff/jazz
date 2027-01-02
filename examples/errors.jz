@@ -1,5 +1,6 @@
 // Jazz has no exceptions. A function that can fail says so in the type
 // of its result, so nobody can forget about it
+import result;
 
 // An optional is enough when the reason is clear
 priceOf(item: string) -> ?int {
@@ -8,33 +9,32 @@ priceOf(item: string) -> ?int {
 print(priceOf("bread")); // => 5
 print(priceOf("moon")); // => null
 
-// An enum can also explain what went wrong
-enum Purchase {
-  Bought(coinsLeft: int),
-  Failed(reason: string),
-}
-
-buy(item: string, coins: int) -> Purchase {
+// A `Result` can also explain what went wrong. It's an enum with the
+// members `Ok` and `Failed`, and you decide what an `Ok` has
+buy(item: string, coins: int) -> Result<int> {
   let price = priceOf(item);
   if price == null {
-    return Purchase.Failed("Nobody sells a " + item);
+    return Result.Failed("Nobody sells a " + item);
   }
   if price > coins {
-    return Purchase.Failed("You need {} more".format(price - coins));
+    return Result.Failed("You need {} more".format(price - coins));
   }
-  return Purchase.Bought(coins - price);
+  return Result.Ok(coins - price);
 }
 
 // The only way to the coins is a `match`, which has to handle both
 for item in ["bread", "sword", "moon"] {
   match buy(item, 20) {
-    Bought(coinsLeft) => { print("{} coins left".format(coinsLeft)); },
-    Failed(reason) => { print(reason); },
+    Ok(coinsLeft) => { print("{} coins left".format(coinsLeft)); },
+    Failed(message) => { print(message); },
   }
 }
 // => 15 coins left
 // => You need 30 more
 // => Nobody sells a moon
+
+// The library has it too, and only its name needs the import. Write an
+// enum of your own if you need more than a message
 
 // A few mistakes only show up while the script runs. They stop it, and
 // you can't catch them, so check first

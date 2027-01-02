@@ -33,6 +33,12 @@ typedef struct jz_import
   const struct jz_import* next;
 } jz_import;
 
+typedef struct jz_module_list
+{
+  const struct jz_module* module;
+  const struct jz_module_list* next;
+} jz_module_list;
+
 /* A parsed file. The script itself has no name, and maybe no file */
 typedef struct jz_module
 {
@@ -43,6 +49,7 @@ typedef struct jz_module
   const jz_ast_node* root;
   const jz_package* package;
   const jz_import* imports;
+  const jz_module_list* visible; /* With what imports have of their package */
   struct jz_module* next;
 } jz_module;
 

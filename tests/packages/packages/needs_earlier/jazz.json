@@ -1,0 +1,7 @@
+{
+  "name": "needs_earlier",
+  "version": "1.0.0",
+  "dependencies": {
+    "early": "0.1.0"
+  }
+}

@@ -1,0 +1,5 @@
+replace(items: [string], index: int) -> [string] {
+  return items.with(index, "x" + "y"); // runtime error in `replace`: The index 2 is out of range, the array has 2 items
+}
+replace(["a" + "b", "c"], 2);
+// called from line 4 in `<main>`

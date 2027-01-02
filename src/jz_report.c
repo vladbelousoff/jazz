@@ -32,6 +32,15 @@ jz_report_send(jz_reporter* reporter, jz_report report)
   } else {
     fflush(stdout);
     fprintf(stderr, "%s\n", text);
+    for (size_t i = 0; i < report.caller_count; ++i) {
+      const jz_caller* caller = &report.callers[i];
+      fprintf(stderr, "  called from line %u%s%s in `%s`\n", caller->line,
+              caller->file ? " of " : "", caller->file ? caller->file : "",
+              caller->function);
+    }
+    if (report.hidden_caller_count > 0) {
+      fprintf(stderr, "  and %zu more\n", report.hidden_caller_count);
+    }
   }
 }
 

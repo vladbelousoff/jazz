@@ -1,5 +1,7 @@
 package json;
 
+import result;
+
 export enum Indent {
   TwoSpaces,
   FourSpaces,
@@ -7,3 +9,8 @@ export enum Indent {
 
 export external encode<T>(value: T) -> string;
 export external pretty<T>(value: T, indent: Indent) -> string;
+
+// The opposite, like in `json.decode::<[int]>("[1, 2]")`. Fields that the
+// struct doesn't have are ignored. A missing one gets its default, or null if
+// it is optional
+export external decode<T>(text: string) -> Result<T>;

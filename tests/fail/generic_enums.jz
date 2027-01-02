@@ -1,0 +1,65 @@
+import result;
+
+enum Option<T> {
+  None,
+  Some(value: T),
+}
+enum Action<T> {
+  Call(f: (T) -> bool),
+  Skip,
+}
+struct Player {}
+nothing() {}
+
+// Declarations
+enum Empty<> { A }
+// error 6: `Empty` has no type parameters, remove the `<>`
+enum Twice<T, T> { A(value: T) }
+// error 15: The type `T` is already declared
+enum Bound<T: Named> { A(value: T) }
+// error 12: The types of an enum can't need a trait
+enum Keys<T> { A(value: [T: int]) }
+// error 26: Dictionary keys must be int, bool, string or an enum, not T
+
+// Types
+let a: Option = Option.Some(1);
+// error 8: `Option` needs a type, like in `Option<int>`
+let b: Option<int, int> = Option.Some(1);
+// error 8: `Option` has 1 type parameter, not 2
+let c: int<int> = 1;
+// error 8: `int` is not generic
+let d: Player<int> = Player {};
+// error 8: `Player` is not generic
+let e: Option<Missing> = Option.None;
+// error 15: Unknown type `Missing`
+let f: Option<int> = Option.Some("a");
+// error 29: The value of `f` must be Option<int>, not Option<string>
+let g = Option.None;
+// error 16: The type of Option<_> is not known here, add one like in `let g: Option<int>`
+let h = Option.Some(null);
+// error 16: The type of Option<null> is not known here, add one like in `let h: Option<int>`
+match Option.None { _ => {} }
+// error 14: The type of Option<_> is not known here, give it to a variable with a type first
+let i = Option.Some::<int>("a");
+// error 28: The argument `value` must be int, not string
+let j = Option.Some(nothing());
+// error 16: The type `T` of `Option.Some` can't be nothing
+let k: [Option<int>: int] = [:];
+// error 9: Dictionary keys can't be Option, because its members have values
+Option.Some(1) == Option.Some("a");
+// error 16: `==` can't compare Option<int> and Option<string>
+narrow(value: Option<?int>) -> Option<int> { return value; }
+// error 53: The returned value must be Option<int>, not Option<?int>
+
+// A function has to take exactly what the type says
+let l: Action<?int> = Action.Call((n: int) => true);
+// error 30: The value of `l` must be Action<?int>, not Action<int>
+
+// The values have the type of the whole enum
+unwrap(from: Result<int>) -> string {
+  return match from {
+    Ok(value) => value,
+    Failed(message) => message,
+    // error 24: Arms must have the same type, not int and string
+  };
+}

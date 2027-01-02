@@ -3,8 +3,8 @@
 const GROUPS = [
   ["The basics", ["hello", "variables", "operators", "strings", "control_flow", "functions", "closures"]],
   ["Working with data", ["collections", "structs", "builtins", "enums", "optionals", "errors"]],
-  ["Reusing code", ["generics", "traits", "imports", "game", "game/math"]],
-  ["Using the library", ["output", "input", "arguments", "files", "parsing"]],
+  ["Reusing code", ["generics", "traits", "imports", "game", "game/vectors"]],
+  ["Using the library", ["output", "input", "arguments", "files", "math", "parsing"]],
   ["Talking to C and C++", ["externals"]],
   ["Putting it together", ["battle", "life"]],
 ];

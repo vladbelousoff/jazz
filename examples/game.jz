@@ -2,7 +2,7 @@
 package game;
 
 // Every file has to import what it uses
-import game.math;
+import game.vectors;
 
 // Code outside of functions runs when the file is imported
 print("game.jz runs"); // => game.jz runs

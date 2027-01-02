@@ -5,3 +5,14 @@ deep(text: string, n: int) -> string {
 }
 
 deep("a", 0);
+// called from line 3 in `closure`
+// called from line 4 in `deep`
+// called from line 3 in `closure`
+// called from line 4 in `deep`
+// called from line 3 in `closure`
+// called from line 4 in `deep`
+// called from line 3 in `closure`
+// called from line 4 in `deep`
+// called from line 3 in `closure`
+// called from line 4 in `deep`
+// and 393 more

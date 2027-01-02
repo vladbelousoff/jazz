@@ -202,6 +202,21 @@ template <>
 inline constexpr auto jz::type_of<old_event> = jz::as_enum(
   "Event", jz::member<old_hit>("Hit", jz::field("damage", &old_hit::damage)));
 
+/* All types of a generic enum have the same name */
+template <typename T>
+struct found
+{
+  T value;
+};
+
+template <typename T>
+using option = std::variant<died, found<T>>;
+
+template <typename T>
+inline constexpr auto jz::type_of<option<T>> = jz::as_enum(
+  "Option", jz::member<died>("None"),
+  jz::member<found<T>>("Some", jz::field("value", &found<T>::value)));
+
 static_assert(jz::readable<std::vector<std::optional<event>>>);
 static_assert(!jz::readable<std::variant<int32_t>>);
 static_assert(jz::readable<const texture*> && !jz::writable<const texture*>);
@@ -1066,6 +1081,43 @@ TEST_CASE_FIXTURE(machine, "a loader can replace the library")
   CHECK_FALSE(exec("import json;")); /* It needs `package json;` */
 }
 
+TEST_CASE_FIXTURE(machine, "generic enums go in and out")
+{
+  const std::string declarations = R"(
+    enum Option<T> { None, Some(value: T) }
+    external half(from: Option<int>) -> Option<int>;
+    external name(from: Option<[string]>) -> Option<?string>;
+    external wrong() -> Option<int>;
+  )";
+  vm.bind("half", [](option<int> from) -> option<int> {
+    const found<int>* number = std::get_if<found<int>>(&from);
+    return number ? option<int>(found<int>{number->value / 2}) : from;
+  });
+  vm.bind("name", [](const option<std::vector<std::string>>& from) -> option<std::string> {
+    return found<std::string>{std::get<1>(from).value.at(0)};
+  });
+  vm.bind("wrong", []() -> option<std::string> { return found<std::string>{"one"}; });
+
+  CHECK(exec(declarations + R"(
+    expect(half(Option.Some(4)) == Option.Some(2));
+    expect(half(Option.None) == Option.None);
+    expect(name(Option.Some(["a"])) == Option.Some("a"));
+  )"));
+  CHECK_FALSE(exec(declarations + "wrong();"));
+
+  jz::script script = vm.load("test.jz", R"(
+    enum Option<T> { None, Some(value: T) }
+    twice(from: Option<int>) -> Option<int> {
+      return match from { Some(n) => Option.Some(n * 2), None => from };
+    }
+  )");
+  auto twice = script.find<option<int>(option<int>)>("twice");
+  std::optional<option<int>> result = twice(found<int>{4});
+  CHECK((result && std::get<1>(*result).value == 8));
+  auto mistaken = script.find<option<int>(option<std::string>)>("twice");
+  CHECK((!mistaken || !mistaken(found<std::string>{"4"})));
+}
+
 /* The functions in C must not trust the declarations of another library */
 TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
 {
@@ -1093,6 +1145,29 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   for (const char* call : {R"(parse(""))", R"(parse("let"))", "tokenize()"}) {
     CAPTURE(call);
     CHECK_FALSE(run(vm, "import syntax; syntax."s + call + ";"));
+  }
+
+  library = R"(
+    package json;
+    export enum Result { Ok, Failed }
+    export external decode<T>(text: T) -> Result;
+  )";
+  CHECK_FALSE(run(vm, "import json; json.decode(1);"));
+  CHECK_FALSE(run(vm, "import json; json.decode(\"1\");"));
+
+  library = R"(
+    package math;
+    export trait Number { half() -> int; }
+    export external sqrt(x: int) -> float;
+    export external pow(x: float) -> float;
+    export external max<T>(a: T, b: T) -> T;
+    export external min<T>(a: T) -> T;
+    export external abs<T>(a: T) -> T;
+    half<T: Number>(a: T) -> int { return a.half(); }
+  )";
+  for (const char* call : {"sqrt(4)", "pow(1.0)", R"(max("a", "b"))", "min(1)", R"(abs("a"))"}) {
+    CAPTURE(call);
+    CHECK_FALSE(run(vm, "import math; math."s + call + ";"));
   }
 
   library = R"(
@@ -1483,6 +1558,40 @@ TEST_CASE_FIXTURE(reporting_machine, "mistakes in scripts are reported")
   CHECK(problems[0].column == 14);
   CHECK(problems[0].function == "");
   CHECK(problems[0].message == "The value of `a` must be int, not string");
+}
+
+TEST_CASE_FIXTURE(reporting_machine, "problems have the functions that led to them")
+{
+  std::vector<std::string> callers;
+  size_t hidden = 0;
+  vm.set_reporter([&](const jz_report& report) {
+    callers.clear();
+    hidden = report.hidden_caller_count;
+    for (size_t i = 0; i < report.caller_count; ++i) {
+      const jz_caller& caller = report.callers[i];
+      callers.push_back(caller.file + ":"s + std::to_string(caller.line) + " " + caller.function);
+    }
+  });
+
+  jz::script script = vm.load("game.jz",
+                              "half(n: int) -> int { return n / (n - n); }\n"
+                              "start() {\n"
+                              "  [1].map((n: int) => half(n) + 1);\n"
+                              "}\n"
+                              "again(n: int) -> int { return 1 + again(n); }\n");
+  CHECK_FALSE(script.find<void()>("start")());
+  CHECK(callers == std::vector<std::string>{"game.jz:3 start"});
+  CHECK(hidden == 0);
+
+  CHECK_FALSE(script.find<int(int)>("half")(1));
+  CHECK(callers.empty());
+
+  CHECK_FALSE(script.find<int(int)>("again")(1));
+  CHECK(callers.size() == 10);
+  CHECK(hidden > 1000);
+
+  CHECK_FALSE(vm.load("game.jz", "let a = ;"));
+  CHECK(callers.empty());
 }
 
 TEST_CASE_FIXTURE(reporting_machine, "scripts can import packages")

@@ -50,7 +50,8 @@ typedef struct
 {
   const jz_manifest* manifest;
   jz_reporter* reporter;
-  char directory[JZ_NATIVE_PATH_MAX]; /* In the package */
+  const char* problem; /* Of the finished library, or empty */
+  char directory[JZ_NATIVE_PATH_MAX];
   char built[JZ_NATIVE_PATH_MAX];     /* What CMake makes */
   char file[JZ_NATIVE_PATH_MAX];      /* What it is renamed to */
   char log[JZ_NATIVE_PATH_MAX];
@@ -119,7 +120,7 @@ static uint64_t
 jz_native_stamp(const jz_manifest* manifest, const char* include)
 {
   const char* const directories[] = {manifest->directory, include};
-  uint64_t stamp = 0;
+  uint64_t stamp = jz_id_of(JZ_VERSION);
   for (size_t i = 0; i < jz_countof(directories); ++i) {
     jz_native_scan scan = {
       .path = directories[i],
@@ -136,8 +137,11 @@ static void
 jz_native_build_fail(const jz_native_build* build, const char* reason)
 {
   jz_report_mistake(build->reporter, NULL, 0, 0,
-                    "Can't build the package `%s`: %s",
-                    build->manifest->name.text, reason);
+                    "Can't build the package `%s`: %s%s%s",
+                    build->manifest->name.text, reason,
+                    *build->problem ? "\nIts finished library doesn't work: "
+                                    : "",
+                    build->problem);
 }
 
 static bool
@@ -310,33 +314,83 @@ jz_native_exists(const char* path)
   return jz_system_stat(path, &size, &time);
 }
 
+/* Also creates the directories that it is in */
+static bool
+jz_native_create_directory(const char* path)
+{
+  char copy[JZ_NATIVE_PATH_MAX];
+  strcpy(copy, path);
+  for (char* c = copy + (*copy != 0); *c; ++c) {
+    if (*c == '/') {
+      *c = 0;
+      jz_system_create_directory(copy);
+      *c = '/';
+    }
+  }
+
+  return jz_system_create_directory(copy);
+}
+
+static bool
+jz_native_set_directory(jz_native_build* build,
+                        const char* directory,
+                        uint64_t stamp)
+{
+  const char* package = build->manifest->name.text;
+  char built[JZ_NATIVE_PATH_MAX];
+  char file[JZ_NATIVE_PATH_MAX];
+  snprintf(built, sizeof(built), "%s" JZ_NATIVE_EXTENSION, package);
+  snprintf(file, sizeof(file), "%s-%016llx" JZ_NATIVE_EXTENSION, package,
+           (unsigned long long)stamp);
+  return jz_native_join(build->directory, directory, jz_native_system())
+      && jz_native_join(build->log, build->directory, "build.log")
+      && jz_native_join(build->built, build->directory, built)
+      && jz_native_join(build->file, build->directory, file);
+}
+
+/* For packages that the user can't write to. Each place has its own */
+static bool
+jz_native_set_cache(jz_native_build* build, uint64_t stamp)
+{
+  const jz_manifest* manifest = build->manifest;
+  char full[JZ_NATIVE_PATH_MAX];
+  char cache[JZ_NATIVE_PATH_MAX];
+  char directory[JZ_NATIVE_PATH_MAX];
+  return jz_system_absolute(manifest->directory, full, sizeof(full))
+      && jz_system_cache_directory(cache, sizeof(cache))
+      && (size_t)snprintf(directory, sizeof(directory), "%s/jazz/%s-%016llx",
+                          cache, manifest->name.text,
+                          (unsigned long long)jz_id_of(full))
+           < sizeof(directory)
+      && jz_native_set_directory(build, directory, stamp);
+}
+
+static intptr_t
+jz_native_lock(const jz_native_build* build)
+{
+  char file[JZ_NATIVE_PATH_MAX];
+  return jz_native_join(file, build->directory, "build.lock")
+          && jz_native_create_directory(build->directory)
+         ? jz_system_lock(file)
+         : -1;
+}
+
 /* Fills in the file of the build, which can be there already */
 static bool
 jz_native_build_package(jz_native_build* build, const char* include)
 {
-  const jz_manifest* manifest = build->manifest;
   char full[JZ_NATIVE_PATH_MAX];
-  char parent[JZ_NATIVE_PATH_MAX];
-  char lock_file[JZ_NATIVE_PATH_MAX];
-  char name[JZ_NATIVE_PATH_MAX];
+  char directory[JZ_NATIVE_PATH_MAX];
+  char reason[JZ_NATIVE_PATH_MAX];
   if (!jz_system_absolute(include, full, sizeof(full))) {
-    char reason[JZ_NATIVE_PATH_MAX];
     jz_utf8_format(reason, sizeof(reason), "%s is missing", include);
     jz_native_build_fail(build, reason);
     return false;
   }
 
-  unsigned long long stamp = jz_native_stamp(manifest, full);
-  bool fits = jz_native_join(parent, manifest->directory, "build")
-           && jz_native_join(build->directory, parent, jz_native_system())
-           && jz_native_join(build->log, build->directory, "build.log")
-           && jz_native_join(lock_file, build->directory, "build.lock");
-  snprintf(name, sizeof(name), "%s" JZ_NATIVE_EXTENSION, manifest->name.text);
-  fits = fits && jz_native_join(build->built, build->directory, name);
-  snprintf(name, sizeof(name), "%s-%016llx" JZ_NATIVE_EXTENSION,
-           manifest->name.text, stamp);
-  fits = fits && jz_native_join(build->file, build->directory, name);
-  if (!fits) {
+  uint64_t stamp = jz_native_stamp(build->manifest, full);
+  if (!jz_native_join(directory, build->manifest->directory, "build")
+      || !jz_native_set_directory(build, directory, stamp)) {
     jz_native_build_fail(build, "The path is too long");
     return false;
   }
@@ -344,15 +398,18 @@ jz_native_build_package(jz_native_build* build, const char* include)
     return true;
   }
 
-  intptr_t lock = -1;
-  if (jz_system_create_directory(parent)
-      && jz_system_create_directory(build->directory)) {
-    lock = jz_system_lock(lock_file);
-  }
+  intptr_t lock = jz_native_lock(build);
   if (lock == -1) {
-    char reason[JZ_NATIVE_PATH_MAX];
     jz_utf8_format(reason, sizeof(reason), "Can't write to %s: %s",
                    build->directory, strerror(errno));
+    if (jz_native_set_cache(build, stamp)) {
+      if (jz_native_exists(build->file)) {
+        return true;
+      }
+      lock = jz_native_lock(build);
+    }
+  }
+  if (lock == -1) {
     jz_native_build_fail(build, reason);
     return false;
   }
@@ -369,70 +426,93 @@ jz_native_build_package(jz_native_build* build, const char* include)
 
 /* Loading */
 
+/* Returns NULL with a message when the library doesn't work */
 static jz_package_init_fn
-jz_native_open(const jz_manifest* manifest, jz_reporter* reporter)
+jz_native_open(const char* file, char* message, size_t size)
 {
 #if JZ_SHARED
-  char message[256] = "It has no jz_package_init";
-  jz_package_init_fn init = (jz_package_init_fn)jz_system_load(
-    manifest->file, "jz_package_init", message, sizeof(message));
+  typedef const char* (*jz_package_version_fn)(void);
+  jz_utf8_format(message, size, "It has no `JZ_PACKAGE(vm)`");
+  jz_package_version_fn version = (jz_package_version_fn)jz_system_load(
+    file, "jz_package_version", message, size);
+  if (!version) {
+    return NULL;
+  }
+  if (strcmp(version(), JZ_VERSION) != 0) {
+    jz_utf8_format(message, size, "It was built for Jazz %s, but this is %s",
+                   version(), JZ_VERSION);
+    return NULL;
+  }
+
+  return (jz_package_init_fn)jz_system_load(file, "jz_package_init", message,
+                                            size);
 #else
   /* It would bring another Jazz, which doesn't know the values of this one */
-  const char* message = "This program was built without JZ_SHARED";
-  jz_package_init_fn init = NULL;
+  (void)file;
+  jz_utf8_format(message, size, "This program was built without JZ_SHARED");
+  return NULL;
 #endif
-  if (!init) {
-    jz_report_mistake(reporter, manifest->file, 0, 0,
-                      "Can't load %s for the package `%s`: %s", manifest->file,
-                      manifest->name.text, message);
-  }
-  return init;
 }
 
-/* Returns false after an error */
+/* Fills in the path, and NULL if there is no library. Returns false after an error */
 static bool
-jz_native_find(jz_manifest* manifest,
+jz_native_find(const jz_manifest* manifest,
                const char* include,
-               jz_arena* arena,
-               jz_reporter* reporter)
+               jz_reporter* reporter,
+               char* path,
+               jz_package_init_fn* out)
 {
-  char path[JZ_NATIVE_PATH_MAX];
-  jz_native_build build = {.manifest = manifest, .reporter = reporter};
-  const char* file = NULL;
+  *out = NULL;
+  char message[256] = "";
   if (manifest->library) {
-    file = jz_native_join(path, manifest->directory, manifest->library) ? path
-                                                                        : "";
-  } else if (jz_native_join(path, manifest->directory, "CMakeLists.txt")
-             && jz_native_exists(path)) {
-    if (!include || !JZ_SHARED) {
+    if (jz_native_join(path, manifest->directory, manifest->library)) {
+      *out = jz_native_open(path, message, sizeof(message));
+    } else {
+      jz_utf8_format(message, sizeof(message), "The path is too long");
+    }
+    if (*out) {
+      return true;
+    }
+  }
+
+  char source[JZ_NATIVE_PATH_MAX];
+  bool has_source =
+    jz_native_join(source, manifest->directory, "CMakeLists.txt")
+    && jz_native_exists(source);
+  if (has_source && include && JZ_SHARED) {
+    jz_native_build build = {
+      .manifest = manifest,
+      .reporter = reporter,
+      .problem = message,
+    };
+    if (!jz_native_build_package(&build, include)) {
+      return false;
+    }
+
+    strcpy(path, build.file);
+    *out = jz_native_open(path, message, sizeof(message));
+    if (*out) {
+      return true;
+    }
+  } else if (!manifest->library) {
+    if (has_source) {
       jz_report_mistake(reporter, NULL, 0, 0,
                         "The package `%s` has no library for %s, and this "
                         "program can't build it",
                         manifest->name.text, jz_native_system());
-      return false;
+    } else if (manifest->systems) {
+      jz_report_mistake(reporter, NULL, 0, 0,
+                        "The package `%s` has no library for %s, only for %s",
+                        manifest->name.text, jz_native_system(),
+                        manifest->systems);
     }
-    if (!jz_native_build_package(&build, include)) {
-      return false;
-    }
-    file = build.file;
-  } else if (manifest->systems) {
-    jz_report_mistake(reporter, NULL, 0, 0,
-                      "The package `%s` has no library for %s, only for %s",
-                      manifest->name.text, jz_native_system(),
-                      manifest->systems);
-    return false;
-  }
-  if (!file) {
-    return true;
+    return !has_source && !manifest->systems;
   }
 
-  char* copy = jz_arena_alloc(arena, strlen(file) + 1);
-  if (!copy) {
-    jz_report_out_of_memory(reporter);
-    return false;
-  }
-  manifest->file = strcpy(copy, file);
-  return true;
+  jz_report_mistake(reporter, path, 0, 0,
+                    "Can't load %s for the package `%s`: %s", path,
+                    manifest->name.text, message);
+  return false;
 }
 
 bool
@@ -442,13 +522,19 @@ jz_native_load(jz_manifest* manifest,
                jz_reporter* reporter,
                jz_package_init_fn* out)
 {
-  *out = NULL;
+  char path[JZ_NATIVE_PATH_MAX] = "";
   jz_mutex_lock(&jz_native_mutex);
-  bool ok = jz_native_find(manifest, include, arena, reporter);
-  if (ok && manifest->file) {
-    *out = jz_native_open(manifest, reporter);
-    ok = *out != NULL;
-  }
+  bool ok = jz_native_find(manifest, include, reporter, path, out);
   jz_mutex_unlock(&jz_native_mutex);
-  return ok;
+  if (!*out) {
+    return ok;
+  }
+
+  char* copy = jz_arena_alloc(arena, strlen(path) + 1);
+  if (!copy) {
+    jz_report_out_of_memory(reporter);
+    return false;
+  }
+  manifest->file = strcpy(copy, path);
+  return true;
 }

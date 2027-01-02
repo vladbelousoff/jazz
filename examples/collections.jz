@@ -46,6 +46,19 @@ for n in 1..4 {
 }
 print(squares); // => {"1":1,"2":4,"3":9}
 
+// A loop goes through both, in the order that they were added
+for name, score in scores {
+  print("{} has {}".format(name, score));
+}
+// => Ada has 11
+// => Bob has 20
+// => Eve has 15
+
+// Like the methods of arrays in builtins.jz, these change nothing
+print(scores.length()); // => 3
+print(scores.keys()); // => ["Ada","Bob","Eve"]
+print(scores.without("Bob")); // => {"Ada":11,"Eve":15}
+
 // Arrays are equal with the same items in the same order. For
 // dictionaries, the order doesn't matter
 print([1, 2] == [2, 1]); // => false
