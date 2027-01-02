@@ -1,0 +1,2 @@
+import process;
+process.run([], process.Options {}); // runtime error in `<main>`: `process.run` needs a program to run

@@ -1,0 +1,11 @@
+export struct Vec2 {
+  x: float,
+  y: float,
+}
+
+// Methods don't need an `export`
+struct Vec2 impl {
+  lengthSquared() -> float {
+    return self.x * self.x + self.y * self.y;
+  }
+}

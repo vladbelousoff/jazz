@@ -26,7 +26,7 @@ jz_report_mistake(jz_reporter* reporter,
                   const char* fmt,
                   ...);
 
-void
+JZ_API void
 jz_report_syntax(jz_reporter* reporter,
                  const char* file,
                  const jz_syntax_error* error);

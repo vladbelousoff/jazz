@@ -14,6 +14,19 @@
 /* The library of a package only works with the version it was built for */
 #define JZ_VERSION "0.1.0"
 
+#if defined(_WIN32)
+#define JZ_EXPORT __declspec(dllexport)
+#else
+#define JZ_EXPORT __attribute__((visibility("default")))
+#endif
+
+/* Only defined while Jazz itself becomes a shared library */
+#if defined(JZ_SHARED) && JZ_SHARED
+#define JZ_API JZ_EXPORT
+#else
+#define JZ_API
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -90,17 +103,17 @@ typedef bool (*jz_external_fn)(jz_script* script,
                                jz_value* result,
                                void* user);
 
-jz_vm*
+JZ_API jz_vm*
 jz_vm_new(void);
 
 /* The scripts can't run anymore, but their values can still be read */
-void
+JZ_API void
 jz_vm_free(jz_vm* vm);
 
 /*
- * Methods are named after their struct, for example "Texture.width". In a file
- * with `package game;`, all names start with it, like "game.Texture". A name
- * can be registered again, but scripts that are loaded keep the old function.
+ * Methods are named after their struct, for example "Texture.width". In a
+ * package, all names start with its own, like "game.Texture". A name can be
+ * registered again, but scripts that are loaded keep the old function.
  *
  * The type is spelled like in a script, for example "(string, [int]) -> bool",
  * and starts with the struct for a method. `_` is any type. Scripts that
@@ -109,7 +122,7 @@ jz_vm_free(jz_vm* vm);
  * `release` can be NULL. It gets `user` when nothing needs the function
  * anymore, at the latest when the machine is freed, but not when this fails.
  */
-bool
+JZ_API bool
 jz_vm_register(jz_vm* vm,
                const char* name,
                const char* type,
@@ -126,7 +139,7 @@ jz_vm_register(jz_vm* vm,
  * Only works for scripts that are loaded after this, and makes them slower.
  * Returns the port, or 0 after reporting what is wrong.
  */
-uint16_t
+JZ_API uint16_t
 jz_vm_debug(jz_vm* vm, const char* address);
 
 /*
@@ -134,7 +147,7 @@ jz_vm_debug(jz_vm* vm, const char* address);
  * can connect while a script runs. Returns false when the debugger doesn't want
  * the script to run.
  */
-bool
+JZ_API bool
 jz_vm_wait_for_debugger(jz_vm* vm);
 
 typedef struct jz_source jz_source;
@@ -151,7 +164,7 @@ typedef bool (*jz_loader_fn)(jz_source* source, const char* path, void* user);
  * `release` can be NULL. It gets `user` when the loader is replaced or the
  * machine is freed.
  */
-void
+JZ_API void
 jz_vm_set_loader(jz_vm* vm,
                  jz_loader_fn loader,
                  void* user,
@@ -162,16 +175,16 @@ jz_vm_set_loader(jz_vm* vm,
  * have such a file. The directory added first wins, and it doesn't have to
  * exist. Returns false when out of memory.
  */
-bool
+JZ_API bool
 jz_vm_add_packages(jz_vm* vm, const char* directory);
 
 /*
- * Runs CMake for packages with source code but without a library for this
- * system. Until this is called, scripts can't use them. Needs the directory with
- * this file and JazzConfig.cmake.
+ * Runs Meson for packages with source code but without a library for this
+ * system. Until this is called, scripts can't use them. Needs the directory of
+ * Jazz, which has its shared library, and this file in `include`.
  */
-bool
-jz_vm_build_packages(jz_vm* vm, const char* include);
+JZ_API bool
+jz_vm_build_packages(jz_vm* vm, const char* directory);
 
 typedef enum
 {
@@ -208,7 +221,7 @@ typedef void (*jz_reporter_fn)(const jz_report* report, void* user);
  * Without a reporter, or with NULL, problems go to stderr. It can't use the
  * machine. `release` works like for the loader.
  */
-void
+JZ_API void
 jz_vm_set_reporter(jz_vm* vm,
                    jz_reporter_fn reporter,
                    void* user,
@@ -223,7 +236,7 @@ typedef bool (*jz_guard_fn)(void* user);
  * guard can't use the machine. With NULL, scripts can run forever. `release`
  * works like for the loader.
  */
-void
+JZ_API void
 jz_vm_set_guard(jz_vm* vm,
                 uint32_t steps,
                 jz_guard_fn guard,
@@ -231,14 +244,14 @@ jz_vm_set_guard(jz_vm* vm,
                 void (*release)(void* user));
 
 /* Copies the text */
-bool
+JZ_API bool
 jz_source_set(jz_source* source, const char* text, size_t length);
 
-bool
+JZ_API bool
 jz_source_read(jz_source* source, const char* path);
 
 /* Otherwise the host or `syntax.parseFile` asked for this path */
-bool
+JZ_API bool
 jz_source_is_import(const jz_source* source);
 
 /*
@@ -246,27 +259,27 @@ jz_source_is_import(const jz_source* source);
  * after reporting what is wrong, also when the host lacks a function. The
  * caller owns the script, and has to release its values before it.
  */
-jz_script*
+JZ_API jz_script*
 jz_script_load(jz_vm* vm, const char* path);
 
 /*
  * The same with a text. The file is only for reports, and can be NULL. Without a
  * loader, imports start in the working directory.
  */
-jz_script*
+JZ_API jz_script*
 jz_script_load_text(jz_vm* vm,
                     const char* file,
                     const char* text,
                     size_t length);
 
-jz_script*
+JZ_API jz_script*
 jz_script_retain(jz_script* script);
 
-void
+JZ_API void
 jz_script_release(jz_script* script);
 
 /* Runs what is outside of functions. Calls don't need it */
-bool
+JZ_API bool
 jz_script_run(jz_script* script);
 
 /*
@@ -274,7 +287,7 @@ jz_script_run(jz_script* script);
  * Generic and external functions can't be found. The type is the same as for
  * jz_vm_register, and another one is reported. The caller owns the result.
  */
-bool
+JZ_API bool
 jz_script_find(const jz_script* script,
                const char* name,
                const char* type,
@@ -286,14 +299,14 @@ jz_script_find(const jz_script* script,
  * which nobody else has can change without a copy. The caller owns the result,
  * and `out` can be NULL.
  */
-bool
+JZ_API bool
 jz_call(jz_value function, jz_value* args, size_t arg_count, jz_value* out);
 
 /*
  * Explains why the running `external` function returns false. Outside of one,
  * it reports the message right away.
  */
-void
+JZ_API void
 jz_script_error(jz_script* script, const char* fmt, ...);
 
 /*
@@ -301,24 +314,24 @@ jz_script_error(jz_script* script, const char* fmt, ...);
  * like in a script, for example "[int]". Returns false when there is none.
  * Generic functions are registered once for all types.
  */
-bool
+JZ_API bool
 jz_script_type_arg(const jz_script* script, size_t index, jz_name* out);
 
 /* Whether the script has a struct, an enum or an external struct like this */
-bool
+JZ_API bool
 jz_script_has_type(const jz_script* script, jz_id name);
 
 /* These need no memory, so they can't fail and don't have to be released */
-jz_value
+JZ_API jz_value
 jz_null(void);
 
-jz_value
+JZ_API jz_value
 jz_bool(bool value);
 
-jz_value
+JZ_API jz_value
 jz_int(int32_t value);
 
-jz_value
+JZ_API jz_value
 jz_float(float value);
 
 /*
@@ -328,24 +341,24 @@ jz_float(float value);
  */
 
 /* The text should be UTF-8, and the length is in bytes */
-bool
+JZ_API bool
 jz_new_string(const char* text, size_t length, jz_value* out);
 
-bool
+JZ_API bool
 jz_new_array(jz_value* out);
 
-bool
+JZ_API bool
 jz_new_dict(jz_value* out);
 
 /* The host must set every field, defaults do not apply */
-bool
+JZ_API bool
 jz_new_struct(jz_script* script, jz_id name, jz_value* out);
 
 /* The host must set every value that the member has */
-bool
+JZ_API bool
 jz_new_enum(jz_script* script, jz_id name, jz_id member, jz_value* out);
 
-bool
+JZ_API bool
 jz_new_handle(jz_script* script,
               jz_id name,
               void* pointer,
@@ -357,7 +370,7 @@ jz_new_handle(jz_script* script,
  * for the script, like a counted reference, and is released instead of the
  * pointer. It can't be NULL.
  */
-bool
+JZ_API bool
 jz_new_shared_handle(jz_script* script,
                      jz_id name,
                      void* pointer,
@@ -366,18 +379,18 @@ jz_new_shared_handle(jz_script* script,
                      jz_value* out);
 
 /* These take over the value, even when they fail */
-bool
+JZ_API bool
 jz_array_push(jz_value* array, jz_value value);
 
 /*
  * Replaces the value when the key exists. Takes over the key too, which must be
  * an int, a bool, a string or a member of an enum, like all others in there.
  */
-bool
+JZ_API bool
 jz_dict_put(jz_value* dict, jz_value key, jz_value value);
 
 /* For the fields of a struct, and the values of a member of an enum */
-bool
+JZ_API bool
 jz_set_field(jz_value* target, jz_id field, jz_value value);
 
 typedef enum
@@ -396,10 +409,10 @@ typedef enum
   JZ_KIND_FUNCTION,
 } jz_kind;
 
-jz_kind
+JZ_API jz_kind
 jz_get_kind(jz_value value);
 
-bool
+JZ_API bool
 jz_is_null(jz_value value);
 
 /*
@@ -408,71 +421,65 @@ jz_is_null(jz_value value);
  */
 
 /* Of a struct, an enum or a handle */
-bool
+JZ_API bool
 jz_get_type(jz_value value, jz_name* out);
 
-bool
+JZ_API bool
 jz_get_bool(jz_value value, bool* out);
 
-bool
+JZ_API bool
 jz_get_int(jz_value value, int32_t* out);
 
-bool
+JZ_API bool
 jz_get_float(jz_value value, float* out);
 
-bool
+JZ_API bool
 jz_get_string(jz_value value, const char** text, size_t* length);
 
-bool
+JZ_API bool
 jz_get_handle(jz_value value, jz_id name, void** out);
 
 /* Only for a handle that was made with jz_new_shared_handle */
-bool
+JZ_API bool
 jz_get_handle_owner(jz_value value, jz_id name, void** out);
 
-bool
+JZ_API bool
 jz_get_enum(jz_value value, jz_id name, jz_id* member);
 
 /* For a value of any enum */
-bool
+JZ_API bool
 jz_get_member(jz_value value, jz_name* out);
 
 /* The same fields as for jz_set_field */
-bool
+JZ_API bool
 jz_get_field(jz_value value, jz_id field, jz_value* out);
 
 /* In the order of the script. The index after the last one returns false */
-bool
+JZ_API bool
 jz_get_field_at(jz_value value, size_t index, jz_name* name, jz_value* out);
 
 /* Of an array or a dictionary */
-bool
+JZ_API bool
 jz_get_count(jz_value value, size_t* out);
 
-bool
+JZ_API bool
 jz_get_item(jz_value array, size_t index, jz_value* out);
 
 /* Only borrows the key */
-bool
+JZ_API bool
 jz_get_entry(jz_value dict, jz_value key, jz_value* out);
 
 /* The entries are in the order in which their keys were added */
-bool
+JZ_API bool
 jz_get_entry_at(jz_value dict, size_t index, jz_value* key, jz_value* out);
 
-jz_value
+JZ_API jz_value
 jz_retain(jz_value value);
 
-void
+JZ_API void
 jz_release(jz_value value);
 
 /* For the libraries of packages */
-
-#if defined(_WIN32)
-#define JZ_EXPORT __declspec(dllexport)
-#else
-#define JZ_EXPORT __attribute__((visibility("default")))
-#endif
 
 JZ_EXPORT const char*
 jz_package_version(void);
@@ -497,7 +504,7 @@ jz_package_init(jz_vm* vm);
   jz_package_init(jz_vm* vm)
 
 /* Explains why JZ_PACKAGE returns false */
-void
+JZ_API void
 jz_package_error(jz_vm* vm, const char* fmt, ...);
 
 #ifdef __cplusplus

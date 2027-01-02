@@ -1,5 +1,3 @@
-package console;
-
 // Like `print`, but without a new line at the end
 export external write<T>(value: T);
 

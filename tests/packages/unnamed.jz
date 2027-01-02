@@ -1,4 +1,4 @@
 import helper;
 
 print(helper.help());
-// error 7: Unknown name `helper`, helper.jz doesn't have `package helper;`
+// error 7: Unknown name `helper`, helper.jz is only a file and not a package

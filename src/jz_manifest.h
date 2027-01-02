@@ -26,12 +26,20 @@ typedef struct jz_dependency
   const struct jz_dependency* next;
 } jz_dependency;
 
+/* A file of a package, like "packages/hello/words.jz" */
+typedef struct jz_manifest_file
+{
+  const char* path;
+  const struct jz_manifest_file* next;
+} jz_manifest_file;
+
 /* What is in the jazz.json of an installed package */
 typedef struct jz_manifest
 {
   jz_name name;
   const char* directory; /* Like "packages/hello" */
   jz_version version;
+  const jz_manifest_file* files; /* At least one */
   const jz_dependency* dependencies;
   const char* library; /* For this system, relative to the directory, or NULL */
   const char* systems; /* All that have a library, or NULL */

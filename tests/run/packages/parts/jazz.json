@@ -1,0 +1,5 @@
+{
+  "name": "parts",
+  "version": "1.0.0",
+  "files": ["parts.jz", "more_parts.jz"]
+}

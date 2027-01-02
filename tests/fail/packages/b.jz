@@ -1,5 +1,0 @@
-package b;
-
-export both() -> int { return 1; }
-export struct Both {}
-export struct Point { x: int }

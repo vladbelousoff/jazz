@@ -1,6 +1,7 @@
 {
   "name": "needs_new",
   "version": "1.0.0",
+  "files": ["needs_new.jz"],
   "dependencies": {
     "url": "1.4.0"
   }

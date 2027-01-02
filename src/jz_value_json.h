@@ -15,5 +15,5 @@ typedef enum
  * JSON has no enums, functions or handles, so these become strings, and
  * numbers that aren't finite become null.
  */
-bool
+JZ_API bool
 jz_value_json_string(jz_value value, jz_json_style style, jz_value* out);

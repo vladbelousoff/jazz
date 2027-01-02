@@ -1,30 +1,26 @@
-// Imports other files. They have to be at the top, and only `package` can come
-// before them. Each file runs once. Paths start next to the script that you run
-import game; // game.jz
-import game.vectors as v; // game/vectors.jz
-import json; // From the library
+// Imports have to be at the top. Each file runs once, and paths start next to
+// the script that you run
+import game; // The file game.jz
+import geometry; // A package: all files listed in packages/geometry/jazz.json
+import json; // A package of the library
 // => game.jz runs
 
-// You can use everything that these files `export`
+// You can use everything that they `export`
 let hero = Player { position: Vec2 { x: 3.0, y: 4.0 } };
 print(hero.position.lengthSquared()); // => 25.0
+print(isAlive(hero)); // => true
 
-// It also works with the name of the package, which is in the first
-// line of the file. You need it when two packages have the same name
-print(game.maxHp()); // => 100
-
-// If its name is too long or already taken, pick another one with `as`
-print(v.Vec2 { x: 1.0, y: 0.0 }.lengthSquared()); // => 1.0
+// For a package, it also works with its name. You need that when two packages
+// or your own file have the same one
+contains(text: string) -> bool {
+  return text == "sword";
+}
+let circle = Circle { center: Vec2 { x: 0.0, y: 0.0 }, radius: 5.0 };
+print(contains("sword")); // => true
+print(geometry.contains(circle, hero.position)); // => true
 
 // Wrong, because game.jz doesn't export it:
-// print(game.hasHp(5));
-
-// The names of your own file come first
-isAlive(name: string) -> bool {
-  return name != "";
-}
-print(isAlive("Ada")); // => true
-print(game.isAlive(hero)); // => true
+// print(hasHp(5));
 
 // The library works the same
 print(json.encode(["hp": hero.hp])); // => {"hp":100}

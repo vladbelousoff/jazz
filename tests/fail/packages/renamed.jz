@@ -1,3 +1,0 @@
-package renamed;
-
-export one() -> int { return 1; }

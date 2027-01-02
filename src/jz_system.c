@@ -20,12 +20,14 @@
 #include <wchar.h>
 #include <windows.h>
 #else
+#ifdef __APPLE__
+#include <crt_externs.h>
+#endif
 #include <dirent.h>
 #include <fcntl.h>
 #include <unistd.h>
 #ifndef __EMSCRIPTEN__
 #include <dlfcn.h>
-#include <spawn.h>
 #include <sys/wait.h>
 #endif
 #endif
@@ -93,12 +95,15 @@ jz_system_widen(const char* path, jz_wide_path* out)
   return true;
 }
 
-static bool
-jz_system_is_directory(const jz_wide_path* path)
+bool
+jz_system_is_directory(const char* path)
 {
-  DWORD attributes = GetFileAttributesW(path->text);
+  jz_wide_path wide;
+  DWORD attributes = jz_system_widen(path, &wide)
+                     ? GetFileAttributesW(wide.text)
+                     : INVALID_FILE_ATTRIBUTES;
   return attributes != INVALID_FILE_ATTRIBUTES
-      && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+      && attributes & FILE_ATTRIBUTE_DIRECTORY;
 }
 
 /* Other functions would use the code page of the console */
@@ -181,8 +186,8 @@ jz_system_remove(const char* path)
     return false;
   }
 
-  return (jz_system_is_directory(&wide) ? _wrmdir(wide.text)
-                                        : _wremove(wide.text))
+  return (jz_system_is_directory(path) ? _wrmdir(wide.text)
+                                       : _wremove(wide.text))
       == 0;
 }
 
@@ -195,7 +200,7 @@ jz_system_create_directory(const char* path)
   }
 
   return _wmkdir(wide.text) == 0
-      || (errno == EEXIST && jz_system_is_directory(&wide));
+      || (errno == EEXIST && jz_system_is_directory(path));
 }
 
 bool
@@ -257,13 +262,27 @@ jz_system_stat(const char* path, uint64_t* size, uint64_t* time)
   return true;
 }
 
+/* Sets errno when a function of Windows failed */
+static bool
+jz_system_check(BOOL ok)
+{
+  if (!ok) {
+    DWORD error = GetLastError();
+    bool is_missing =
+      error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+    errno = is_missing ? ENOENT : EACCES;
+  }
+  return ok;
+}
+
 bool
 jz_system_rename(const char* from, const char* to)
 {
   jz_wide_path wide_from;
   jz_wide_path wide_to;
   return jz_system_widen(from, &wide_from) && jz_system_widen(to, &wide_to)
-      && MoveFileExW(wide_from.text, wide_to.text, MOVEFILE_REPLACE_EXISTING);
+      && jz_system_check(MoveFileExW(wide_from.text, wide_to.text,
+                                     MOVEFILE_REPLACE_EXISTING));
 }
 
 bool
@@ -328,6 +347,28 @@ jz_system_unlock(intptr_t lock)
   CloseHandle((HANDLE)lock);
 }
 
+bool
+jz_system_copy_file(const char* from, const char* to)
+{
+  jz_wide_path wide_from;
+  jz_wide_path wide_to;
+  return jz_system_widen(from, &wide_from) && jz_system_widen(to, &wide_to)
+      && jz_system_check(CopyFileW(wide_from.text, wide_to.text, FALSE));
+}
+
+FILE*
+jz_system_open_temporary(void)
+{
+  wchar_t directory[MAX_PATH + 1];
+  wchar_t path[MAX_PATH];
+  if (!GetTempPathW((DWORD)jz_countof(directory), directory)
+      || !GetTempFileNameW(directory, L"jz", 0, path)) {
+    errno = EACCES;
+    return NULL;
+  }
+  return _wfopen(path, L"w+bTD"); /* D deletes it at the end */
+}
+
 /* Only looks in PATH, and not in the working directory like Windows does */
 static bool
 jz_system_find_program(const char* name, jz_wide_path* out)
@@ -388,54 +429,143 @@ jz_system_join(const char* const* args)
   return wide;
 }
 
-int
-jz_system_run(const char* const* args, const char* output)
+static bool
+jz_system_same_variable(const wchar_t* a, const wchar_t* b)
 {
+  size_t length = wcscspn(a + 1, L"=") + 1; /* Some names start with one */
+  return wcscspn(b + 1, L"=") + 1 == length && _wcsnicmp(a, b, length) == 0;
+}
+
+/* All variables of this process with the changes. Returns NULL after an error */
+static wchar_t*
+jz_system_environment(const char* const* changes)
+{
+  wchar_t* old = GetEnvironmentStringsW();
+  size_t size = 2;
+  for (const wchar_t* item = old; item && *item; item += wcslen(item) + 1) {
+    size += wcslen(item) + 1;
+  }
+  for (const char* const* change = changes; *change; ++change) {
+    size += strlen(*change) + 1;
+  }
+
+  wchar_t* block = old ? malloc(size * sizeof(*block)) : NULL;
+  size_t used = 0;
+  for (; block && *changes; ++changes) {
+    int length = MultiByteToWideChar(CP_UTF8, 0, *changes, -1, block + used,
+                                     (int)(size - used));
+    used += (size_t)length;
+  }
+  size_t changed = used;
+  for (const wchar_t* item = old; block && *item; item += wcslen(item) + 1) {
+    bool is_changed = false;
+    for (size_t i = 0; i < changed; i += wcslen(block + i) + 1) {
+      is_changed |= jz_system_same_variable(block + i, item);
+    }
+    if (!is_changed) {
+      wcscpy(block + used, item);
+      used += wcslen(item) + 1;
+    }
+  }
+  if (block) {
+    block[used] = 0;
+    block[used + 1] = 0;
+  }
+  if (old) {
+    FreeEnvironmentStringsW(old);
+  }
+  return block;
+}
+
+bool
+jz_system_list_variables(jz_system_variable_fn fn, void* user)
+{
+  wchar_t* all = GetEnvironmentStringsW();
+  bool ok = all != NULL;
+  for (const wchar_t* item = all; ok && *item; item += wcslen(item) + 1) {
+    /* Windows hides the working directory of each drive in names like `=C:` */
+    if (*item == L'=') {
+      continue;
+    }
+
+    size_t size = wcslen(item) * 3 + 1;
+    char* text = malloc(size);
+    ok = text
+      && (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, item, -1, text,
+                               (int)size, NULL, NULL)
+          || fn(text, user));
+    free(text);
+  }
+  if (all) {
+    FreeEnvironmentStringsW(all);
+  }
+  return ok;
+}
+
+static HANDLE
+jz_system_handle(FILE* file)
+{
+  HANDLE handle = (HANDLE)_get_osfhandle(_fileno(file));
+  SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  return handle;
+}
+
+bool
+jz_system_run(const jz_system_command* command, int* code)
+{
+  static const char* const no_changes[] = {NULL};
   jz_wide_path program;
-  jz_wide_path file;
-  if (!jz_system_find_program(args[0], &program)) {
+  jz_wide_path directory;
+  if (!jz_system_find_program(command->args[0], &program)) {
     errno = ENOENT;
-    return -1;
+    return false;
+  }
+  if (command->directory
+      && !jz_system_widen(command->directory, &directory)) {
+    return false;
   }
 
-  wchar_t* line = jz_system_join(args);
-  SECURITY_ATTRIBUTES inherited = {sizeof(inherited), NULL, TRUE};
-  HANDLE log = INVALID_HANDLE_VALUE;
-  if (line && jz_system_widen(output, &file)) {
-    log = CreateFileW(file.text, GENERIC_WRITE, FILE_SHARE_READ, &inherited,
-                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-  }
-
-  STARTUPINFOW startup = {
-    .cb = sizeof(startup),
-    .dwFlags = STARTF_USESTDHANDLES,
-    .hStdOutput = log,
-    .hStdError = log,
-  };
-  PROCESS_INFORMATION process;
-  DWORD code = (DWORD)-1;
-  if (log != INVALID_HANDLE_VALUE
-      && CreateProcessW(program.text,
+  FILE* nothing = command->input ? NULL : _wfopen(L"NUL", L"rb");
+  wchar_t* line = jz_system_join(command->args);
+  wchar_t* environment = jz_system_environment(
+    command->environment ? command->environment : no_changes);
+  bool ok = false;
+  if (line && environment && (command->input || nothing)) {
+    STARTUPINFOW startup = {
+      .cb = sizeof(startup),
+      .dwFlags = STARTF_USESTDHANDLES,
+      .hStdInput = jz_system_handle(nothing ? nothing : command->input),
+      .hStdOutput = jz_system_handle(command->output),
+      .hStdError = jz_system_handle(command->errors),
+    };
+    PROCESS_INFORMATION process;
+    ok = CreateProcessW(program.text,
                         line,
                         NULL,
                         NULL,
                         TRUE,
-                        CREATE_NO_WINDOW,
-                        NULL,
-                        NULL,
+                        CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                        environment,
+                        command->directory ? directory.text : NULL,
                         &startup,
-                        &process)) {
-    WaitForSingleObject(process.hProcess, INFINITE);
-    GetExitCodeProcess(process.hProcess, &code);
-    CloseHandle(process.hProcess);
-    CloseHandle(process.hThread);
+                        &process);
+    if (ok) {
+      DWORD result = 1;
+      WaitForSingleObject(process.hProcess, INFINITE);
+      GetExitCodeProcess(process.hProcess, &result);
+      CloseHandle(process.hProcess);
+      CloseHandle(process.hThread);
+      *code = (int)result;
+    }
   }
-  if (log != INVALID_HANDLE_VALUE) {
-    CloseHandle(log);
-  }
+
+  free(environment);
   free(line);
+  if (nothing) {
+    fclose(nothing);
+  }
   errno = EACCES;
-  return (int)code;
+  return ok;
 }
 
 static void
@@ -555,6 +685,13 @@ jz_system_list(const char* path, jz_system_entry_fn fn, void* user)
 }
 
 bool
+jz_system_is_directory(const char* path)
+{
+  struct stat info;
+  return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+}
+
+bool
 jz_system_stat(const char* path, uint64_t* size, uint64_t* time)
 {
   struct stat info;
@@ -576,6 +713,69 @@ bool
 jz_system_rename(const char* from, const char* to)
 {
   return rename(from, to) == 0;
+}
+
+bool
+jz_system_copy_file(const char* from, const char* to)
+{
+  struct stat info;
+  struct stat other;
+  int input = open(from, O_RDONLY | O_CLOEXEC);
+  if (input < 0 || fstat(input, &info) != 0) {
+    int error = errno;
+    close(input);
+    errno = error;
+    return false;
+  }
+
+  int error = 0;
+  int output = -1;
+  if (stat(to, &other) == 0 && other.st_dev == info.st_dev
+      && other.st_ino == info.st_ino) {
+    error = EINVAL; /* Opening it would empty the file */
+  } else {
+    output = open(to, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+                  info.st_mode & 0777);
+    error = output < 0 ? errno : 0;
+  }
+
+  char buffer[65536];
+  ssize_t count = 1;
+  while (!error && count > 0) {
+    count = read(input, buffer, sizeof(buffer));
+    if (count < 0) {
+      error = errno;
+    }
+    for (ssize_t done = 0; !error && done < count;) {
+      ssize_t written = write(output, buffer + done, (size_t)(count - done));
+      if (written < 0) {
+        error = errno;
+      } else {
+        done += written;
+      }
+    }
+  }
+
+#ifdef __APPLE__
+  const struct timespec times[] = {info.st_atimespec, info.st_mtimespec};
+#else
+  const struct timespec times[] = {info.st_atim, info.st_mtim};
+#endif
+  if (!error && futimens(output, times) != 0) {
+    error = errno;
+  }
+  if (output >= 0 && close(output) != 0 && !error) {
+    error = errno;
+  }
+  close(input);
+  errno = error;
+  return !error;
+}
+
+FILE*
+jz_system_open_temporary(void)
+{
+  return tmpfile();
 }
 
 bool
@@ -632,15 +832,31 @@ jz_system_unlock(intptr_t lock)
   close((int)lock);
 }
 
+#ifdef __APPLE__ /* Libraries don't have the variable there */
+#define environ (*_NSGetEnviron())
+#else
+extern char** environ;
+#endif
+
+bool
+jz_system_list_variables(jz_system_variable_fn fn, void* user)
+{
+  bool ok = true;
+  for (char** item = environ; ok && item && *item; ++item) {
+    ok = fn(*item, user);
+  }
+  return ok;
+}
+
 #ifdef __EMSCRIPTEN__
 
-int
-jz_system_run(const char* const* args, const char* output)
+bool
+jz_system_run(const jz_system_command* command, int* code)
 {
-  (void)args;
-  (void)output;
-  errno = ENOENT;
-  return -1;
+  (void)command;
+  (void)code;
+  errno = ENOSYS;
+  return false;
 }
 
 jz_system_fn
@@ -654,50 +870,133 @@ jz_system_load(const char* path, const char* symbol, char* message, size_t size)
 
 #else
 
-int
-jz_system_run(const char* const* args, const char* output)
+static bool
+jz_system_is_changed(const char* variable, const char* const* changes)
 {
-  extern char** environ;
-  posix_spawn_file_actions_t actions;
-  int error = posix_spawn_file_actions_init(&actions);
-  if (error) {
-    errno = error;
-    return -1;
+  size_t length = strcspn(variable, "=") + 1;
+  while (*changes && strncmp(*changes, variable, length) != 0) {
+    ++changes;
+  }
+  return *changes != NULL;
+}
+
+/* All variables of this process with the changes. Returns NULL after an error */
+static char**
+jz_system_environment(const char* const* changes)
+{
+  size_t count = 1;
+  for (char** item = environ; *item; ++item) {
+    ++count;
+  }
+  for (const char* const* change = changes; *change; ++change) {
+    ++count;
   }
 
-  pid_t process;
-  error = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null",
-                                           O_RDONLY, 0);
-  if (!error) {
-    error = posix_spawn_file_actions_addopen(
-      &actions, STDOUT_FILENO, output, O_CREAT | O_WRONLY | O_TRUNC, 0666);
+  char** all = malloc(count * sizeof(*all));
+  size_t used = 0;
+  for (char** item = environ; all && *item; ++item) {
+    if (!jz_system_is_changed(*item, changes)) {
+      all[used++] = *item;
+    }
   }
-  if (!error) {
-    error = posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO,
-                                             STDERR_FILENO);
+  for (; all && *changes; ++changes) {
+    all[used++] = (char*)*changes;
   }
-  if (!error) {
-    error = posix_spawnp(&process, args[0], &actions, NULL, (char* const*)args,
-                         environ);
+  if (all) {
+    all[used] = NULL;
   }
-  posix_spawn_file_actions_destroy(&actions);
-  if (error) {
-    errno = error;
-    return -1;
+  return all;
+}
+
+/* In the new process, which can only tell the other one about an error */
+static _Noreturn void
+jz_system_start(const jz_system_command* command,
+                const char* program,
+                char** environment,
+                int failed)
+{
+  int input = command->input ? fileno(command->input)
+                             : open("/dev/null", O_RDONLY);
+  if (input >= 0 && dup2(input, STDIN_FILENO) >= 0
+      && dup2(fileno(command->output), STDOUT_FILENO) >= 0
+      && dup2(fileno(command->errors), STDERR_FILENO) >= 0
+      && (!command->directory || chdir(command->directory) == 0)) {
+    environ = environment;
+    execvp(program, (char* const*)command->args);
   }
 
+  int error = errno;
+  ssize_t written = write(failed, &error, sizeof(error));
+  _exit(written == sizeof(error) ? 127 : 126);
+}
+
+static bool
+jz_system_wait(pid_t process, int* code)
+{
   int status;
   while (waitpid(process, &status, 0) < 0) {
     if (errno != EINTR) {
-      return -1;
+      return false;
     }
   }
-  /* Some systems only notice in the new process that there is no program */
-  if (WIFEXITED(status) && WEXITSTATUS(status) == 127) {
-    errno = ENOENT;
-    return -1;
+
+  /* Like a shell, for a program that crashed */
+  *code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+  return true;
+}
+
+bool
+jz_system_run(const jz_system_command* command, int* code)
+{
+  static const char* const no_changes[] = {NULL};
+
+  /* The path still starts here when the program runs somewhere else */
+  char full[PATH_MAX];
+  const char* program = command->args[0];
+  if (*program != '/' && strchr(program, '/')) {
+    if (!getcwd(full, sizeof(full))) {
+      return false;
+    }
+    size_t length = strlen(full);
+    if ((size_t)snprintf(full + length, sizeof(full) - length, "/%s", program)
+        >= sizeof(full) - length) {
+      errno = ENAMETOOLONG;
+      return false;
+    }
+    program = full;
   }
-  return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+
+  char** environment = jz_system_environment(
+    command->environment ? command->environment : no_changes);
+  int failed[2];
+  if (!environment || pipe(failed) != 0) {
+    free(environment);
+    return false;
+  }
+
+  /* It closes when the program starts */
+  fcntl(failed[0], F_SETFD, FD_CLOEXEC);
+  fcntl(failed[1], F_SETFD, FD_CLOEXEC);
+  pid_t process = fork();
+  if (process == 0) {
+    jz_system_start(command, program, environment, failed[1]);
+  }
+
+  int error = process < 0 ? errno : 0;
+  close(failed[1]);
+  if (process > 0) {
+    ssize_t count;
+    do {
+      count = read(failed[0], &error, sizeof(error));
+    } while (count < 0 && errno == EINTR);
+    if (!jz_system_wait(process, code) && !error) {
+      error = errno;
+    }
+  }
+  close(failed[0]);
+  free(environment);
+  errno = error;
+  return !error;
 }
 
 jz_system_fn

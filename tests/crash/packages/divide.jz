@@ -1,5 +1,0 @@
-package numbers;
-
-export half(n: int) -> int {
-  return n / (n - n);
-}

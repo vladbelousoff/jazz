@@ -1,3 +1,1 @@
-package helper;
-
 export help() -> string { return "the package"; }

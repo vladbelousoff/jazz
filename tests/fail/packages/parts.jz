@@ -1,3 +1,0 @@
-package parts;
-
-export first() -> int { return 1; }

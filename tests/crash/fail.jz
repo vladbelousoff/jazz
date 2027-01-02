@@ -1,0 +1,9 @@
+import process;
+
+check(n: int) {
+  if n > 1 {
+    process.fail("{} is too much".format(n)); // runtime error in `check`: 2 is too much
+  }
+}
+check(1);
+check(2); // called from line 9 in `<main>`

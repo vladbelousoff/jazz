@@ -285,5 +285,5 @@ typedef struct
   jz_program_file* files;        /* Only for a debugger */
 } jz_program;
 
-void
+JZ_API void
 jz_program_free(jz_program* program);

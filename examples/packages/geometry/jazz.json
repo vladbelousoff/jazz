@@ -1,0 +1,5 @@
+{
+  "name": "geometry",
+  "version": "1.0.0",
+  "files": ["vectors.jz", "circles.jz"]
+}

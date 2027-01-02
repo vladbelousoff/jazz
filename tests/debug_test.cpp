@@ -1,11 +1,11 @@
 /* A small editor that debugs scripts, which run in another thread */
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include <doctest/doctest.h>
+#include <doctest.h>
 
 #include "jz.h"
 
 extern "C" {
-#include "../src/jz_socket.h"
+#include "jz_socket.h"
 }
 
 #include <yyjson.h>

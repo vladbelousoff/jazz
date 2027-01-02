@@ -58,9 +58,38 @@ print(fs.createDirectory("missing/a"));
 // => {"Failed":{"message":"Can't create missing/a: No such file or directory"}}
 print(fs.list(""));
 // => {"Failed":{"message":"Can't list : No such file or directory"}}
-print(fs.read("../fail/encoding.jz"));
-// => {"Failed":{"message":"Can't read ../fail/encoding.jz: It isn't UTF-8 text"}}
+print(fs.read("modules/not_utf8.txt"));
+// => {"Failed":{"message":"Can't read modules/not_utf8.txt: It isn't UTF-8 text"}}
 
 // The message is different on every system
 print(fs.exists("modules")); // => false
 print(match fs.read("modules") { Ok(_) => "read", Failed(_) => "failed" }); // => failed
+
+// Copying and renaming
+fs.createDirectory("copied_tmp");
+fs.createDirectory("copied_tmp/a");
+fs.write("copied_tmp/a/b.txt", "é");
+print(fs.copy("copied_tmp/a", "copied_tmp/c")); // => fs.WriteResult.Ok
+print(fs.copy("copied_tmp/a/b.txt", "copied_tmp/c/d.txt")); // => fs.WriteResult.Ok
+print(fs.read("copied_tmp/c/b.txt")); // => {"Ok":{"value":"é"}}
+print(fs.rename("copied_tmp/c/b.txt", "copied_tmp/c/d.txt")); // => fs.WriteResult.Ok
+print(fs.exists("copied_tmp/c/b.txt")); // => false
+print(fs.rename("copied_tmp/c", "copied_tmp/e")); // => fs.WriteResult.Ok
+print(fs.read("copied_tmp/e/d.txt")); // => {"Ok":{"value":"é"}}
+
+// Neither into itself, nor over itself
+for name in ["copied_tmp/a/a", "copied_tmp/a"] {
+  print(match fs.copy("copied_tmp/a", name) { Ok => "copied", Failed(_) => "no" }); // => no
+}
+// => no
+print(match fs.copy("copied_tmp/e/d.txt", "copied_tmp/e/d.txt") { Ok => "copied", Failed(_) => "no" });
+// => no
+print(fs.read("copied_tmp/e/d.txt")); // => {"Ok":{"value":"é"}}
+print(fs.copy("missing", "copied_tmp/f"));
+// => {"Failed":{"message":"Can't copy missing: No such file or directory"}}
+print(fs.rename("missing", "copied_tmp/f"));
+// => {"Failed":{"message":"Can't rename missing: No such file or directory"}}
+for name in ["a/b.txt", "a/a", "a", "e/d.txt", "e"] {
+  fs.remove("copied_tmp/" + name);
+}
+print(fs.remove("copied_tmp")); // => fs.WriteResult.Ok

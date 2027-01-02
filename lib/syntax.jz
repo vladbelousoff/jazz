@@ -1,5 +1,3 @@
-package syntax;
-
 export enum TokenKind {
   Ident(name: string),
   Keyword(text: string),

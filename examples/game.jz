@@ -1,8 +1,5 @@
-// A module for imports.jz. Its names belong to the package `game`
-package game;
-
-// Every file has to import what it uses
-import game.vectors;
+// A file for imports.jz. It has to import what it uses itself
+import geometry;
 
 // Code outside of functions runs when the file is imported
 print("game.jz runs"); // => game.jz runs

@@ -1,0 +1,7 @@
+import c;
+
+let number = 1;
+export both() -> int { return one(); }
+export struct Both {}
+export struct Point { x: int }
+let point = Point { x: 1 };

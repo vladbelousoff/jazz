@@ -1,14 +1,11 @@
-package main;
-
-import packages.shapes;
-import packages.more_shapes;
-import packages.tools as more;
+import shapes;
+import parts;
+import tools;
 
 // The names of this file hide the imported ones, but not with their package
 struct Vec2 { z: int }
 origin() -> string { return "mine"; }
 print(origin()); // => mine
-print(main.origin()); // => mine
 print(shapes.origin()); // => 1
 print(Vec2 { z: 1 }); // => {"z":1}
 print(shapes.Vec2 {}); // => {"x":1,"y":2}
@@ -35,12 +32,10 @@ print(grown(Box { size: side })); // => 20
 let speed = "mine";
 speed += "!";
 print(speed); // => mine!
-main.speed = "changed";
-print(main.speed); // => changed
 if true {
   let speed = 1;
-  let both = () => "{} {} {}".format(main.speed, speed, main.speed);
-  print(both()); // => changed 1 changed
+  let both = () => "{} {}".format(shapes.origin(), speed);
+  print(both()); // => 1 1
 }
 
 // A local variable hides a package
@@ -53,9 +48,10 @@ print(extra()); // => mine
 print(shapes.describe()); // => more
 print(shapes.hide(3).value); // => 3
 
-// Another name for a package, only in this file
-print(more.double(4)); // => 8
+// A package gives you all of its files
+print(parts.first()); // => 1
+print(parts.second()); // => 2
 print(double(5)); // => 10
-let tool: more.Tool = more.Tool { name: "saw" };
+let tool: tools.Tool = tools.Tool { name: "saw" };
 print(tool); // => {"name":"saw"}
-print(more.Kind.Big); // => tools.Kind.Big
+print(tools.Kind.Big); // => tools.Kind.Big

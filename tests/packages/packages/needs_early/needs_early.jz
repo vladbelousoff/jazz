@@ -1,5 +1,3 @@
-package needs_early;
-
 import early;
 
 export version() -> string { return early.version(); }

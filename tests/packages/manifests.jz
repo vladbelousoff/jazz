@@ -1,7 +1,7 @@
 import no_manifest;
 // fails: Error: The package in packages/no_manifest has no jazz.json
 import bad_json;
-// fails: Error at packages/bad_json/jazz.json:3:22: This isn't valid JSON: unexpected character, expected a string key
+// fails: Error at packages/bad_json/jazz.json:4:28: This isn't valid JSON: unexpected character, expected a string key
 import no_object;
 // fails: Error: packages/no_object/jazz.json must be a JSON object
 import no_name;
@@ -16,12 +16,14 @@ import bad_list;
 // fails: Error: `dependencies` in packages/bad_list/jazz.json must be an object like {"url": "1.2.0"}
 import bad_needs;
 // fails: Error: packages/bad_needs/jazz.json needs a version like "1.2.0" for `url`
-import no_package;
-// fails: Error at packages/no_package/no_package.jz:1:1: Every file of the package `no_package` needs `package no_package;`
+import no_files;
+// fails: Error: packages/no_files/jazz.json needs a list of the .jz files in the package, like "files": ["no_files.jz"]
+import bad_files;
+// fails: Error: packages/bad_files/jazz.json needs a list of the .jz files in the package, like "files": ["bad_files.jz"]
 import no_file;
-// error 8: Can't read the module `no_file` from packages/no_file/no_file.jz
-import hello.nothing;
-// error 8: Can't read the module `hello.nothing` from packages/hello/nothing.jz
+// fails: Error: Can't read packages/no_file/no_file.jz, which is in the jazz.json of `no_file`
+import hello.words;
+// error 8: A package is imported as a whole, with `import hello;`
 import nobody;
 // error 8: Can't read the module `nobody` from nobody.jz, and no package is called `nobody`
 import only_files;

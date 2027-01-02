@@ -21,7 +21,7 @@ struct jz_script
  * Imports start in the directory. The file is only for reports, and can be NULL.
  * So can `disk`, which is the path that a debugger shows instead.
  */
-bool
+JZ_API bool
 jz_program_load(jz_program* program,
                 jz_vm* vm,
                 const char* directory,

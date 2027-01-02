@@ -1,6 +1,7 @@
 {
   "name": "other_system",
   "version": "1.0.0",
+  "files": ["other_system.jz"],
   "libraries": {
     "amiga": "hello.library",
     "commodore": "hello.so"

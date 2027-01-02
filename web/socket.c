@@ -1,4 +1,4 @@
-#include "../src/jz_socket.h"
+#include "jz_socket.h"
 
 #include <emscripten.h>
 

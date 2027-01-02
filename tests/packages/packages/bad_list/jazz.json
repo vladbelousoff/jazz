@@ -1,1 +1,1 @@
-{"name": "bad_list", "version": "1.0.0", "dependencies": ["url"]}
+{"name": "bad_list", "version": "1.0.0", "files": ["bad_list.jz"], "dependencies": ["url"]}

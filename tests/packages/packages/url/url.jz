@@ -1,5 +1,3 @@
-package url;
-
 export struct Url { text: string }
 
 export parse(text: string) -> Url { return Url { text: text }; }

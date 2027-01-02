@@ -1,5 +1,3 @@
-package fs;
-
 import result;
 
 // A link counts as what it points to
@@ -31,6 +29,13 @@ export external exists(path: string) -> bool;
 
 // Also removes a directory, but only an empty one
 export external remove(path: string) -> WriteResult;
+
+// Also moves it, and replaces a file that is there
+export external rename(from: string, to: string) -> WriteResult;
+
+// Copies a file, or a directory with everything in it. Files that are already
+// there are replaced, and others stay
+export external copy(from: string, to: string) -> WriteResult;
 
 // Sorted by name
 export external list(path: string) -> Result<[Entry]>;

@@ -1,4 +1,0 @@
-package parts;
-
-export second() -> int { return 2; }
-export struct Second {}

@@ -1,5 +1,3 @@
-package result;
-
 // What you get from something that can fail
 export enum Result<T> {
   Ok(value: T),

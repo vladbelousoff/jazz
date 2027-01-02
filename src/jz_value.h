@@ -454,7 +454,7 @@ bool
 jz_value_fits(jz_value value, const jz_type* type);
 
 /* Strings stay as they are. Arrays, dictionaries and structs become JSON */
-bool
+JZ_API bool
 jz_value_to_string(jz_value value, jz_value* out);
 
 /*

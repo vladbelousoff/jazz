@@ -1,6 +1,7 @@
 {
   "name": "hello",
   "version": "1.0.0",
+  "files": ["hello.jz", "words.jz"],
   "description": "Ignored by Jazz",
   "dependencies": {
     "url": "1.2.0"

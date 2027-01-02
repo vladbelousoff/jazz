@@ -3,9 +3,10 @@
 With a package, a script can use what `jazz` itself doesn't offer, like sound, windows or a
 database.
 
-- **A package is a directory** with a `jazz.json`, some `.jz` files, and maybe a library in C or C++.
+- **A package is a directory** with a `jazz.json`, the `.jz` files listed in it, and maybe a library in C
+  or C++.
 - **To use one**, put it into `packages` next to your script and import it.
-- **Source code is enough.** `jazz` builds the library with CMake the first time you need it.
+- **Source code is enough.** `jazz` builds the library with Meson the first time you need it.
 - **Problems show up before the script starts**, like a missing function, a wrong type or an old
   dependency.
 
@@ -36,11 +37,12 @@ If you [installed](../README.md#getting-started) `jazz`, "next to `jazz`" means 
 `/usr/local/jazz`, or on Windows in `%LOCALAPPDATA%\Microsoft\WindowsApps`.
 
 **Only use packages from people you trust.** A library can do everything on your computer that
-you can, and so can its `CMakeLists.txt`.
+you can, and so can its `meson.build`.
 
 If a package only has source code for your system, the first start takes a few seconds. You need
-CMake and a C or C++ compiler for it. The result stays in the `build` directory of the package, or
-[in your cache](#building) if you can't write there. It **is made again when its files change**.
+[Meson](https://mesonbuild.com) and a C or C++ compiler for it. The result stays in the `build`
+directory of the package, or [in your cache](#building) if you can't write there. It **is made again
+when its files change**.
 
 ### Where Jazz looks for imports
 
@@ -58,7 +60,7 @@ Inside a package it's the other way around, so your files don't get in its way.
 **The names of the [library](../README.md#the-library) are taken**, so a package can't be called `math` or
 `json`.
 
-Only the files of a package can use its name. Otherwise, a script could declare its functions
+Only the files in its `jazz.json` belong to a package. Otherwise, a script could declare its functions
 again with the wrong types. Paths passed to `fs` or `syntax` still start in the working
 directory.
 
@@ -70,7 +72,7 @@ program:
 | Problem | Message |
 | --- | --- |
 | The code of the package has a mistake | ``Can't build the package `hello`: hello.c:6:10: error: ...``, and where to find the rest |
-| There is no CMake | ``Can't build the package `hello`: It needs CMake, which isn't installed`` |
+| There is no Meson | ``Can't build the package `hello`: It needs Meson, which isn't installed`` |
 | The library is for another version of Jazz, and there is no source code | ``Can't load packages/hello/linux-x64/hello.so for the package `hello`: It was built for Jazz 0.0.2, but this is 0.1.0`` |
 | No library for this system, and no source code | ``The package `hello` has no library for linux-arm64, only for windows-x64, linux-x64`` |
 | A function is missing in the library | `` `hello.add` is missing in packages/hello/linux-x64/hello.so`` |
@@ -79,9 +81,11 @@ program:
 | A dependency is too old, or too new | ``The package `http` needs `url` 1.2.0, but packages/url has 1.0.3`` |
 | The package isn't there | ``Can't read the module `hello` from hello.jz, and no package is called `hello` `` |
 | The name is taken | ``The package in packages/math needs another name, because `math` belongs to the library`` |
-| The program has Jazz inside | ``Can't load packages/hello/linux-x64/hello.so for the package `hello`: This program was built without JZ_SHARED`` |
+| The program has Jazz inside | ``Can't load packages/hello/linux-x64/hello.so for the package `hello`: This program has Jazz inside, not as a shared library`` |
 | The library can't start | ``The package `sound` can't start: No audio device`` |
-| Your own file has the package's name | ``Unknown name `hello`, hello.jz doesn't have `package hello;` `` |
+| Your own file has the package's name | ``Unknown name `hello`, hello.jz is only a file and not a package`` |
+| A file of the package isn't there | ``Can't read packages/hello/words.jz, which is in the jazz.json of `hello` `` |
+| Only a part is imported | ``A package is imported as a whole, with `import hello;` `` |
 
 ## Making a package
 
@@ -90,9 +94,8 @@ with methods, a generic function, errors, and functions in Jazz. Copy the direct
 `random` to the name of your package:
 
 - The directory, `random.jz` and `random.cpp`
-- `name` in `jazz.json`
-- `package random;` in the `.jz` file
-- All names in `CMakeLists.txt`
+- `name` and `files` in `jazz.json`
+- Both names in `meson.build`
 - Every `"random.` in the `.cpp` file, like in `"random.create"`
 
 If you miss one, the message tells you what doesn't fit.
@@ -104,7 +107,7 @@ one in Jazz:
 hello/
   jazz.json
   hello.jz
-  CMakeLists.txt
+  meson.build
   hello.c
 ```
 
@@ -116,6 +119,7 @@ A package without a library only needs the first two.
 {
   "name": "hello",
   "version": "1.0.0",
+  "files": ["hello.jz"],
   "description": "Adds numbers",
   "license": "MIT"
 }
@@ -125,6 +129,7 @@ A package without a library only needs the first two.
 | --- | --- |
 | `name` | **Required.** The name of the package and of its directory |
 | `version` | **Required.** Three numbers, like `"1.2.0"` |
+| `files` | **Required.** All `.jz` files of the package, like `["hello.jz", "words.jz"]` |
 | `dependencies` | Every package that this one imports, with the oldest version that works, like `{"url": "1.2.0"}` |
 | `libraries` | [Finished libraries](#sharing-it), so that others don't have to build them |
 
@@ -134,11 +139,9 @@ An installed dependency fits if its first number is the same and the rest isn't 
 **raise the first number when others have to change their code**. Before `1.0.0`, raise the second one
 instead: `0.2.0` doesn't fit if somebody needs `0.1.0`.
 
-### The .jz file
+### The .jz files
 
 ```
-package hello;
-
 export external add(a: int, b: int) -> int;
 
 export double(n: int) -> int {
@@ -146,11 +149,14 @@ export double(n: int) -> int {
 }
 ```
 
-The library implements everything that is `external`. A package can have more files:
-`import hello.words;` loads `words.jz` from its directory. **Each file needs `package hello;`.**
+The library implements everything that is `external`.
 
-Names of packages and imported files are limited to ASCII letters, digits and `_`, because a
-letter like `é` can change when an archive is unpacked on another system.
+**`import hello;` gives a script all files** in `jazz.json`. They know each other, so they don't
+import each other. Only what has an `export` is visible outside of its file. Files can be in
+directories too, like `"words/english.jz"`.
+
+Names of packages and files are limited to ASCII letters, digits and `_`, and for files also `-` and
+`.`, because a letter like `é` can change when an archive is unpacked on another system.
 
 ### The library
 
@@ -242,14 +248,12 @@ jz_package_error(vm, "No audio device");
 
 ### Building it
 
-Put a `CMakeLists.txt` **into the root of the package**, next to `jazz.json`. This is all you need:
+Put a `meson.build` **into the root of the package**, next to `jazz.json`. This is all you need:
 
-```cmake
-cmake_minimum_required(VERSION 3.21)
-project(hello C)
+```meson
+project('hello', 'c')
 
-find_package(Jazz REQUIRED)
-jz_add_package(hello hello.c)
+shared_module('hello', 'hello.c')
 ```
 
 Then run a script that imports the package, and `jazz` builds it. To try a package without
@@ -259,14 +263,15 @@ installing it, say where the directory with your packages is:
 jazz --packages path/to/packages test.jz
 ```
 
-- **The name has to be the one of the package.** List all C and C++ files after it. For C++, write
-  `project(hello CXX)`.
-- **It's a normal CMake target**, so you can use `target_link_libraries(hello PRIVATE ...)`.
+- **The name has to be the one of the package.** List all C and C++ files after it.
+- **For C++**, write `project('hello', 'cpp', default_options: 'cpp_std=c++20')`.
+- **Everything else is normal Meson**, like `dependencies: dependency('sdl3')`. `jazz` only adds where
+  `jz.h` and its library are.
 - **Link other libraries statically** if you can. Otherwise two packages can bring different ones
   with the same name, and both get the one loaded first.
 
-To build it yourself, for example in an editor, run `cmake -B build -DJazz_DIR=<jazz>/include`, where
-`<jazz>` is the directory of the program, like `/usr/local/jazz`.
+Your editor finds everything it needs in `build/<system>/meson/compile_commands.json`, after the first
+build.
 
 ### Sharing it
 
@@ -296,24 +301,23 @@ A system is `windows`, `linux` or `macos`, followed by `-x64` or `-arm64`.
 Your program decides what scripts can do. Until it calls these, they can't use any package:
 
 ```cpp
-vm.add_packages("packages");        // jz_vm_add_packages in C
-vm.build_packages("jazz/include"); // jz_vm_build_packages in C
+vm.add_packages("packages"); // jz_vm_add_packages in C
+vm.build_packages("jazz");   // jz_vm_build_packages in C
 ```
 
 The first is enough for packages that have a library for your system. **The second allows running
-CMake** for the others. It gets the directory [include](../include). Next to that directory, it needs
-the library of Jazz, and on Windows also `jz.lib`.
+Meson** for the others. It gets the directory of Jazz, with [include](../include), its shared library, and on
+Windows also `jz.lib`.
 
-**Libraries need Jazz as a shared library**, so turn on `JZ_SHARED` in your `CMakeLists.txt`, and ship
-`jz.dll`, `libjz.so` or `libjz.dylib` with your program:
+**Libraries need Jazz as a shared library**, so ship `jz.dll`, `libjz.so` or `libjz.dylib` with your
+program:
 
-```cmake
-set(JZ_SHARED ON)
-add_subdirectory(jazz)
-target_link_libraries(app PRIVATE jz)
+```meson
+jazz = subproject('jazz', default_options: 'default_library=shared')
+executable('app', 'app.cpp', dependencies: jazz.get_variable('jazz_dep'))
 ```
 
-Without it, Jazz is inside of your program, and only packages without a library work.
+With `static`, Jazz is inside of your program, and only packages without a library work.
 
 - **Your loader comes first**, so packages can't replace your program's files.
 - **Your functions win** over those of a package. If you register all of them, the library isn't
@@ -329,7 +333,7 @@ A struct or handle in a `jz_value` is just an index into a table of the thread. 
 its own copy of Jazz would look into its own, empty table. So Jazz is **a shared library that the
 program and all packages use together**: `jz.dll`, `libjz.so` or `libjz.dylib`.
 
-`jz_add_package` links to it. The program has loaded it already, so a package never searches for it,
+`jazz` tells Meson to link to it. The program has loaded it already, so a package never searches for it,
 and doesn't bring its own.
 
 Jazz still changes a lot, so **a library only works with the version it was built for**. `JZ_PACKAGE`
@@ -369,7 +373,7 @@ the working directory. On Linux and macOS, packages can't see each other's funct
 
 ## Limits
 
-- The playground can't load packages.
+- The playground can only load packages without a library.
 - Only one version of a package can be installed, and two packages can't share a name.
 - A library can have threads, but they can't use the machine. They can fill a queue that the
   script asks for.

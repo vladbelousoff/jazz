@@ -1,7 +1,6 @@
-import packages.a;
-import packages.b;
-import packages.uses_json;
-import packages.renamed as short;
+import a;
+import b;
+import text;
 
 // The packages that other files import aren't there
 encode(1);
@@ -45,11 +44,6 @@ bounded<T: a.Point>(value: T) {}
 a.Both;
 // error 3: `Both` is a type, not a value
 a.number = 2;
-// error 3: `number` is a global variable of packages/a.jz, other files can't use it
+// error 3: `number` is a global variable of packages/a/a.jz, other files can't use it
 a.point.x = 2;
 // error 3: Fields can't be assigned, use a copy with changes like in `player = Player { ..player, hp: 1 }`
-
-// Only the other name is known
-print(short.one());
-renamed.one();
-// error 1: Unknown name `renamed`

@@ -1,5 +1,3 @@
-package fast;
-
 export external twice(n: int) -> int;
 export external each(items: [int], f: (int) -> int) -> [int];
 

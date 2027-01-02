@@ -1,5 +1,3 @@
-package json;
-
 import result;
 
 export enum Indent {

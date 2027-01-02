@@ -1,3 +1,0 @@
-import url;
-import url_again;
-// fails: Error at url_again.jz:1:9: The package `url` belongs to packages/url

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "jz.h"
+
 #include <stddef.h>
 
 typedef struct jz_arena_chunk jz_arena_chunk;
@@ -26,5 +28,5 @@ jz_arena_save(const jz_arena* arena);
 void
 jz_arena_rewind(jz_arena* arena, jz_arena_mark mark);
 
-void
+JZ_API void
 jz_arena_free(jz_arena* arena);

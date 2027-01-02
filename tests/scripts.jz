@@ -1,0 +1,33 @@
+// Runs all scripts of a directory, see testing.jz. It uses a copy, because building
+// packages writes into them. What was built stays there, so the next time is faster
+import fs;
+import process;
+import testing;
+
+// A package can have a library that Meson built already, like ticket.so
+let args = process.args();
+let jazz = args[0];
+let source = args[1];
+let directory = args[2];
+
+copyScripts(from: string, to: string) {
+  createDirectories(to);
+  for entry in entries(from) {
+    let path = "/" + entry.name;
+    if entry.kind == fs.EntryKind.File {
+      fs.copy(from + path, to + path);
+    } else if entry.name != "build" {
+      copyScripts(from + path, to + path);
+    }
+  }
+}
+copyScripts(source, directory);
+for library in args.slice(3, args.length()) {
+  let name = library.split("\\").join("/").split("/").reverse()[0].split(".")[0];
+  fs.copy(library, "{}/packages/{}/library.so".format(directory, name));
+}
+
+runTests(scriptsIn(source).map((script: string) => Test {
+  name: script,
+  run: () => checkScript(jazz, [], directory, script),
+}));

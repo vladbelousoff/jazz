@@ -303,7 +303,7 @@ jazz_print_instruction(const jz_program* program,
   unsigned c = jz_decode_c(code);
   unsigned bx = jz_decode_bx(code);
   int sbx = jz_decode_sbx(code);
-  long target = (long)index + 1 + sbx;
+  long long target = (long long)index + 1 + sbx;
 
   printf("  %4zu  line %-4u ", index, function->lines[index]);
   jazz_print_opcode(info->name);
@@ -337,10 +337,10 @@ jazz_print_instruction(const jz_program* program,
       printf("r%u %s", a, program->global_names[bx]);
       break;
     case JAZZ_LAYOUT_JUMP:
-      printf("-> %ld", target);
+      printf("-> %lld", target);
       break;
     case JAZZ_LAYOUT_TEST:
-      printf("r%u -> %ld", a, target);
+      printf("r%u -> %lld", a, target);
       break;
     case JAZZ_LAYOUT_GET_FIELD:
       printf("r%u r%u .%u", a, b, c);

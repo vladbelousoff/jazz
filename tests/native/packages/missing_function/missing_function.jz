@@ -1,4 +1,2 @@
-package missing_function;
-
 export external one() -> int;
 export external two() -> int;

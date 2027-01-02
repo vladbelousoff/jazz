@@ -42,7 +42,7 @@ print(hero.hp); // 100, the original didn't change
 - **Values never change.** You get a new player, and the old one stays as it was. Memory is
   only copied when something still uses the old value.
 - **No classes.** You get structs, enums, traits, generics and closures instead.
-- **Plain C.** The only dependency is [yyjson](https://github.com/ibireme/yyjson), and CMake
+- **Plain C.** The only dependency is [yyjson](https://github.com/ibireme/yyjson), and Meson
   downloads it for you.
 
 ## Getting started
@@ -68,33 +68,32 @@ sudo ln -s "$PWD/jazz" /usr/local/bin/jazz
 On Windows, search the start menu for "Edit environment variables for your account", and add the
 unpacked directory to `Path`.
 
-**Or build it yourself**, with CMake 3.21 or newer and a C17 compiler:
+**Or build it yourself**, with [Meson](https://mesonbuild.com) 1.3 or newer and a C17 compiler:
 
 ```sh
-cmake -S . -B build
-cmake --build build
+meson setup build
+meson compile -C build
 build/jazz examples/hello.jz
 ```
 
-With Visual Studio, look for the program in `build/Debug`. If you move `jazz`, **move what
-is next to it too**: the library `libjz.so`, `libjz.dylib` or `jz.dll`, and the directories `lib`
+If you move `jazz`, **move what is next to it too**: the library `libjz.so`, `libjz.dylib` or `jz.dll`, and the directories `lib`
 and `include`.
 
 **To run `jazz` from any directory**, install it:
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build --config RelWithDebInfo
-sudo cmake --install build --config RelWithDebInfo
+meson setup build/release --buildtype=debugoptimized
+meson compile -C build/release
+sudo meson install -C build/release
 ```
 
-- **Better install `RelWithDebInfo`.** The default is `Debug`, which is good for working on Jazz, but runs
-  scripts much slower. `RelWithDebInfo` is optimized, and a debugger can still show where it crashed.
+- **Better install `debugoptimized`.** The default is `debug`, which is good for working on Jazz, but runs
+  scripts much slower. The other one is fast, and a debugger can still show where it crashed.
 - **On Linux and macOS**, it goes to `/usr/local/jazz`, with a link in `/usr/local/bin`.
-- **On Windows**, leave out `sudo`. It goes to `%LOCALAPPDATA%\Microsoft\WindowsApps`, which is already
-  in `Path`.
-- **Another place?** Add a prefix, like `--prefix ~/.local`. On most Linux systems, that one works
-  without `sudo`. On Windows, add that directory to `Path` yourself.
+- **On Windows**, leave out `sudo`, and add `--prefix "$env:LOCALAPPDATA\Microsoft\WindowsApps"` to the
+  first command in PowerShell. That directory is already in `Path`.
+- **Another place?** Use its path as the prefix, like `--prefix ~/.local`. On most Linux systems, that one
+  works without `sudo`. On Windows, add that directory to `Path` yourself.
 - **To update it**, install again. That replaces the old files, but keeps your `packages`.
 - **To remove it** on Linux and macOS, delete the directory and the link. On Windows, delete `jazz.exe`,
   `jz.dll`, `jz.lib`, `lib` and `include`, but look into the last two first, because other programs can
@@ -117,10 +116,10 @@ Basics like `print`, `input` and `range` are always there. Import the rest:
 | Package | What it's for |
 | --- | --- |
 | [`console`](lib/console.jz) | Printing to `stderr`, or without a new line ([example](examples/output.jz)) |
-| [`fs`](lib/fs.jz) | Text files and directories ([example](examples/files.jz)) |
+| [`fs`](lib/fs.jz) | Text files, directories, copying ([example](examples/files.jz)) |
 | [`json`](lib/json.jz) | Turning values into JSON and back ([example](examples/output.jz)) |
 | [`math`](lib/math.jz) | `sqrt`, `min`, `sin` and the like ([example](examples/math.jz)) |
-| [`process`](lib/process.jz) | The arguments of the script ([example](examples/arguments.jz)) |
+| [`process`](lib/process.jz) | The arguments of the script, environment variables, and running other programs ([example](examples/arguments.jz)) |
 | [`result`](lib/result.jz) | `Result<T>`, for functions that can fail ([example](examples/errors.jz)) |
 | [`syntax`](lib/syntax.jz) | Tokens and syntax trees, for writing your own tools ([example](examples/parsing.jz)) |
 
@@ -130,11 +129,11 @@ into `packages` next to your script, and `jazz` builds them when you import them
 
 ## Embedding
 
-Link the library in your `CMakeLists.txt`:
+Put Jazz into `subprojects/jazz`, and use it in your `meson.build`:
 
-```cmake
-add_subdirectory(jazz)
-target_link_libraries(app PRIVATE jz)
+```meson
+jazz = subproject('jazz', default_options: 'default_library=static')
+executable('app', 'app.cpp', dependencies: jazz.get_variable('jazz_dep'))
 ```
 
 Jazz is then **inside of your program**, so there is no other file to ship. Only
@@ -177,43 +176,43 @@ and objects, and [what to ship](docs/embedding.md#imports) with your program.
 The [playground](https://vladbelousoff.github.io/jazz/) is Jazz compiled to WebAssembly. Your
 scripts never leave the browser. Click a line number and then "Debug" to
 [stop there](docs/debugging.md#in-the-playground). To build it, install
-[Emscripten](https://emscripten.org/docs/getting_started/downloads.html), and on Windows also
-[Ninja](https://ninja-build.org) or Make:
+[Emscripten](https://emscripten.org/docs/getting_started/downloads.html). You also need a normal `jazz`
+in `build`, because a [Jazz script](web/bundle.jz) puts the page together:
 
 ```sh
-emcmake cmake -S . -B build/web -DCMAKE_BUILD_TYPE=Release
-cmake --build build/web
+meson setup build/web --cross-file web/emscripten.ini --buildtype=release
+meson compile -C build/web
 ```
 
-Then open `build/web/site/index.html`. Every push to `main`
+Then open `build/web/web/index.html`. Every push to `main`
 [publishes](.github/workflows/playground.yml) a new version.
 
 ## Working on Jazz
 
 ```sh
-ctest --test-dir build -C Debug --output-on-failure
+meson test -C build --print-errorlogs
 ```
 
 **After changing the C code**, run them with sanitizers too. They find memory errors and, on Linux,
 leaks:
 
 ```sh
-cmake -S . -B build/sanitize -DCMAKE_BUILD_TYPE=Debug -DJZ_SANITIZE=ON
-cmake --build build/sanitize
-ctest --test-dir build/sanitize --output-on-failure
+meson setup build/sanitize -Db_sanitize=address,undefined
+meson test -C build/sanitize --print-errorlogs
 ```
 
-If the linker can't find `libasan`, install it (`libasan` and `libubsan` on Fedora), or use Clang with
-`CC=clang CXX=clang++`.
+If Meson says that the linker doesn't support them, install `libasan` and `libubsan`. Or put
+`CC=clang CXX=clang++` in front of the first command, and `-Db_lundef=false` at its end.
 
-The tests need a C++20 compiler. Most are scripts that say what they should print:
+**Jazz tests itself.** Most tests are scripts that say what they should print:
 
 ```
 print(1 + 2); // => 3
 ```
 
-To add one, drop a file into the right directory. [check_script.cpp](tests/check_script.cpp)
-explains the comments. The [examples](examples) are tested the same way.
+To add one, drop a file into the right directory. [testing.jz](tests/testing.jz) explains the
+comments. The [examples](examples) are tested the same way. The APIs are tested in C++, so you need a
+C++20 compiler.
 
 | Directory | For scripts that |
 | --- | --- |
@@ -222,6 +221,9 @@ explains the comments. The [examples](examples) are tested the same way.
 | [tests/crash](tests/crash) | Stop with an error while they run |
 | [tests/packages](tests/packages) | Import packages |
 | [tests/native](tests/native) | Import packages with a library in C or C++ |
+
+[program.jz](tests/program.jz) tests the options of `jazz` and installing it, and
+[building.jz](tests/building.jz) what can go wrong while it builds a package.
 
 ### Making a release
 

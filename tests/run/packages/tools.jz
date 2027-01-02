@@ -1,9 +1,0 @@
-package tools;
-
-export struct Tool { name: string }
-
-export enum Kind { Small, Big }
-
-export double(n: int) -> int {
-  return n * 2;
-}

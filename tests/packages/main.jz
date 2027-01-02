@@ -1,5 +1,4 @@
 import hello;
-import hello.words as other;
 import helper;
 import url;
 import needs_early;
@@ -7,7 +6,7 @@ import needs_early;
 print(hello.greet("Ada")); // => Hello Ada
 print(greet("Bob")); // => Hello Bob
 print(hello.link()); // => {"text":"a"}
-print(other.word()); // => Hello
+print(hello.word()); // => Hello
 print(url.parse("b")); // => {"text":"b"}
 
 // Before 1.0.0, a higher last number still fits

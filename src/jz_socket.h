@@ -1,5 +1,7 @@
 #pragma once
 
+#include "jz.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -24,15 +26,15 @@ jz_socket
 jz_socket_accept(jz_socket server);
 
 /* Until there is something to read or to accept, and forever with -1 */
-bool
+JZ_API bool
 jz_socket_wait(jz_socket socket, int milliseconds);
 
 /* Returns 0 when the other side is gone */
-size_t
+JZ_API size_t
 jz_socket_read(jz_socket socket, void* data, size_t size);
 
-bool
+JZ_API bool
 jz_socket_write(jz_socket socket, const void* data, size_t size);
 
-void
+JZ_API void
 jz_socket_close(jz_socket socket);

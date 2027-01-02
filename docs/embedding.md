@@ -129,8 +129,9 @@ In C, this is `jz_vm_set_guard`.
 
 ## Names
 
-After `package game;`, the package is part of every name your program sees: `save` becomes
-`"game.save"`, and `Player` becomes `"game.Player"`.
+In a [package](native-packages.md), its name is part of every name that your program sees: `save` in
+the package `game` becomes `"game.save"`, and `Player` becomes `"game.Player"`. Everything else is
+just `"save"` and `"Player"`.
 
 Your program can use private structs and enums too. Just keep their full names unique, because
 it can't choose between two with the same one.
@@ -152,7 +153,7 @@ Functions are found by their text, so they never get mixed up.
 
 ## Imports
 
-`import game.vectors;` loads `game/vectors.jz`, and **paths start next to the script**, also for imports in
+`import game.player;` loads `game/player.jz`, and **paths start next to the script**, also for imports in
 other files:
 
 | You load the script with | Imports start |
@@ -194,8 +195,8 @@ Scripts can also import [packages](native-packages.md), which may bring their ow
 C++. **They can't until you allow it:**
 
 ```cpp
-vm.add_packages("packages");       // A directory with packages
-vm.build_packages("jazz/include"); // Runs CMake for those with only source code
+vm.add_packages("packages"); // A directory with packages
+vm.build_packages("jazz");   // Runs Meson for those with only source code
 ```
 
 Your loader and your functions win over packages. See
@@ -221,8 +222,10 @@ replaced.
 
 **Set a [guard](#endless-scripts)**, or a script can run forever. It can still use up your memory.
 
-Two library files reach beyond the script:
+Three library files reach beyond the script:
 
+- **[process.jz](../lib/process.jz) can run any program**, and read environment
+  variables, which may hold passwords. Don't ship it, and make your loader refuse it, like `fs.jz`.
 - **[fs.jz](../lib/fs.jz) can use any file your program can**, and ignores your loader. Don't
   ship it. If your loader also reads files from users, like mods, make it refuse `fs.jz`, or
   they could bring their own copy. Alternatively, replace *all* of its functions, like
@@ -630,7 +633,7 @@ Functions that can fail return `false`, and only write to `out` when they succee
 | `jz_vm_debug(vm, address)` | Lets a [debugger](debugging.md#in-your-program) connect, and returns the port or 0 |
 | `jz_vm_wait_for_debugger(vm)` | Waits until one is there. Fails if it doesn't want the script to run |
 | `jz_vm_add_packages(vm, directory)` | Lets scripts import the [packages](#packages) in a directory |
-| `jz_vm_build_packages(vm, include)` | Lets it run CMake for packages with only source code |
+| `jz_vm_build_packages(vm, directory)` | Lets it run Meson for packages with only source code |
 | `jz_source_set(source, text, length)` | Gives the text of a file to Jazz, which copies it |
 | `jz_source_read(source, path)` | Reads the text of a file |
 | `jz_source_is_import(source)` | Tells a loader if the path is for an `import` |

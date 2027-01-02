@@ -1,0 +1,1 @@
+project('no_target')

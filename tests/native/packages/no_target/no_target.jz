@@ -1,3 +1,1 @@
-package no_target;
-
 export external one() -> int;

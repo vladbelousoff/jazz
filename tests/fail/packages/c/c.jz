@@ -1,0 +1,2 @@
+export one() -> int { return 1; }
+export onlyInC() {}

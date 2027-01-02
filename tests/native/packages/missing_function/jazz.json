@@ -1,6 +1,7 @@
 {
   "name": "missing_function",
   "version": "1.0.0",
+  "files": ["missing_function.jz"],
   "libraries": {
     "linux-x64": "library.so",
     "linux-arm64": "library.so",

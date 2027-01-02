@@ -1,6 +1,7 @@
 {
   "name": "fails_silently",
   "version": "1.0.0",
+  "files": ["fails_silently.jz"],
   "libraries": {
     "linux-x64": "library.so",
     "linux-arm64": "library.so",

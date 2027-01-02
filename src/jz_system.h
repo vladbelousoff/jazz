@@ -1,5 +1,7 @@
 #pragma once
 
+#include "jz.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -38,13 +40,24 @@ typedef bool (*jz_system_entry_fn)(const char* name,
 bool
 jz_system_list(const char* path, jz_system_entry_fn fn, void* user);
 
-/* The time of the last change only makes sense next to another one */
 bool
+jz_system_is_directory(const char* path);
+
+/* The time of the last change only makes sense next to another one */
+JZ_API bool
 jz_system_stat(const char* path, uint64_t* size, uint64_t* time);
 
 /* Replaces an existing file */
 bool
 jz_system_rename(const char* from, const char* to);
+
+/* Replaces an existing file too, and keeps the time of the last change */
+bool
+jz_system_copy_file(const char* from, const char* to);
+
+/* Is gone once it is closed. Returns NULL after an error */
+FILE*
+jz_system_open_temporary(void);
 
 /* The same path from the root on. Returns false if the buffer is too small */
 bool
@@ -64,13 +77,30 @@ jz_system_lock(const char* path);
 void
 jz_system_unlock(intptr_t lock);
 
+/* Gets NAME=value, and returns false to stop */
+typedef bool (*jz_system_variable_fn)(const char* variable, void* user);
+
+/* The environment variables of this process */
+bool
+jz_system_list_variables(jz_system_variable_fn fn, void* user);
+
+typedef struct
+{
+  const char* const* args;        /* The program comes first, and NULL last */
+  const char* directory;          /* NULL for the one of this process */
+  const char* const* environment; /* NAME=value to change, then NULL. Or NULL */
+  FILE* input;                    /* NULL if there is none */
+  FILE* output;
+  FILE* errors;
+} jz_system_command;
+
 /*
- * Runs a program without a shell, and waits for it. The arguments start with
- * its name and end with NULL, and what it prints goes to the file. Returns its
- * exit code, or -1 after an error, which is ENOENT if there is no such program.
+ * Runs a program without a shell, and waits for it. Without a slash, it has to
+ * be in PATH. Sets the exit code, or returns false if it can't start. Then errno
+ * is ENOENT if there is no such program.
  */
-int
-jz_system_run(const char* const* args, const char* output);
+bool
+jz_system_run(const jz_system_command* command, int* code);
 
 typedef void (*jz_system_fn)(void);
 

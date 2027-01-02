@@ -1,6 +1,7 @@
 {
   "name": "unused",
   "version": "1.0.0",
+  "files": ["unused.jz"],
   "libraries": {
     "linux-x64": "missing.so",
     "linux-arm64": "missing.so",

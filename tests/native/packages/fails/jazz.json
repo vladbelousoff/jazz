@@ -1,6 +1,7 @@
 {
   "name": "fails",
   "version": "1.0.0",
+  "files": ["fails.jz"],
   "libraries": {
     "linux-x64": "library.so",
     "linux-arm64": "library.so",

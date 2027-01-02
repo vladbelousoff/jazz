@@ -195,9 +195,7 @@ jazz_add_packages(jz_vm* vm, const jazz_directories* directories)
     }
   }
 
-  char include[JAZZ_PATH_MAX + sizeof("include")];
-  snprintf(include, sizeof(include), "%sinclude", directories->jazz);
-  return jz_vm_build_packages(vm, include);
+  return jz_vm_build_packages(vm, directories->jazz);
 }
 
 /* What follows the script on the command line */

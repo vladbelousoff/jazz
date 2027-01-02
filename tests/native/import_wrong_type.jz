@@ -1,2 +1,2 @@
 import wrong_type;
-// fails: Error at packages/wrong_type/wrong_type.jz:3:17: `wrong_type.one` is () -> string in the script, but () -> int in packages/wrong_type/library.so
+// fails: Error at packages/wrong_type/wrong_type.jz:1:17: `wrong_type.one` is () -> string in the script, but () -> int in packages/wrong_type/library.so

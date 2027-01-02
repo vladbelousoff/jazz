@@ -1,6 +1,7 @@
 {
   "name": "needs_early",
   "version": "1.0.0",
+  "files": ["needs_early.jz"],
   "dependencies": {
     "early": "0.2.0"
   }

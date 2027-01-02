@@ -1859,13 +1859,14 @@ public:
   }
 
   /*
-   * Runs CMake for packages with source code but without a library for this
-   * system. Needs the directory with this file and JazzConfig.cmake.
+   * Runs Meson for packages with source code but without a library for this
+   * system. Needs the directory of Jazz, which has its shared library, and this
+   * file in `include`.
    */
   bool
-  build_packages(const std::string& include)
+  build_packages(const std::string& directory)
   {
-    return raw_ && jz_vm_build_packages(get(), include.c_str());
+    return raw_ && jz_vm_build_packages(get(), directory.c_str());
   }
 
   /*

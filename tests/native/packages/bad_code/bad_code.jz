@@ -1,3 +1,1 @@
-package bad_code;
-
 export external one() -> int;

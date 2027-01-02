@@ -116,7 +116,7 @@ typedef struct jz_symbol
 typedef struct
 {
   const jz_package* package; /* NULL for a name without one */
-  const jz_token* prefix;    /* What the file calls the package, or NULL */
+  const jz_token* prefix;    /* The name of the package, or NULL */
   const jz_token* name;
 } jz_path;
 
@@ -547,10 +547,7 @@ jz_symbol_is_in(const jz_symbol* symbol, jz_space space)
   return is_value == (space == JZ_SPACE_VALUES);
 }
 
-/*
- * Files of a package know each other. Others have to import the file, or one of
- * the same package that does.
- */
+/* Files of a package know each other. Others have to import the package */
 static bool
 jz_is_visible(const jz_checker* checker, const jz_module* module)
 {
@@ -619,24 +616,12 @@ jz_find_package(const jz_checker* checker, const jz_token* name)
 
   const jz_import* import = checker->module->imports;
   for (; import; import = import->next) {
-    if (import->name.id == name->ident.id) {
+    if (import->module->package->name.id == name->ident.id) {
       return import->module->package;
     }
   }
 
   return NULL;
-}
-
-/* What the file calls the package. Without a name, the text is NULL */
-static const char*
-jz_package_text(const jz_checker* checker, const jz_package* package)
-{
-  const jz_import* import = checker->module->imports;
-  while (import && import->module->package != package) {
-    import = import->next;
-  }
-
-  return import ? import->name.text : package->name.text;
 }
 
 static void
@@ -653,11 +638,10 @@ jz_check_ambiguous(jz_checker* checker,
   if (a->name.id && b->name.id) {
     jz_check_error(checker, name,
                    "`%.*s` is ambiguous, write `%s.%.*s` or `%s.%.*s`",
-                   jz_ident_args(name), jz_package_text(checker, a),
-                   jz_ident_args(name), jz_package_text(checker, b),
-                   jz_ident_args(name));
+                   jz_ident_args(name), a->name.text, jz_ident_args(name),
+                   b->name.text, jz_ident_args(name));
   } else {
-    const char* package = jz_package_text(checker, a->name.id ? a : b);
+    const char* package = a->name.id ? a->name.text : b->name.text;
     jz_check_error(checker, name,
                    "`%.*s` is ambiguous, write `%s.%.*s` or rename the one "
                    "without a package",
@@ -784,32 +768,6 @@ jz_find_private(const jz_checker* checker, jz_path path)
   return NULL;
 }
 
-/* A file that has the name, in a package of which others are imported */
-static const jz_module*
-jz_find_missing_import(const jz_checker* checker, jz_path path)
-{
-  const jz_symbol* symbol = checker->symbols;
-  for (; symbol; symbol = symbol->next) {
-    const jz_module* module = symbol->module;
-    if (!symbol->is_exported || path.name->ident.id != symbol->name
-        || !module->name.id || jz_is_visible(checker, module)) {
-      continue;
-    }
-
-    const jz_import* import = checker->module->imports;
-    while (import
-           && (import->module->package != module->package
-               || (path.package && path.package != module->package))) {
-      import = import->next;
-    }
-    if (import) {
-      return module;
-    }
-  }
-
-  return NULL;
-}
-
 static void
 jz_check_unknown(jz_checker* checker, const char* what, jz_path path)
 {
@@ -826,28 +784,21 @@ jz_check_unknown(jz_checker* checker, const char* what, jz_path path)
     return;
   }
 
-  const jz_module* missing = jz_find_missing_import(checker, path);
-  if (missing) {
-    jz_check_error(checker, name, "Unknown %s `%.*s`, it needs `import %s;`",
-                   what, jz_ident_args(name), missing->name.text);
-    return;
-  }
   if (path.package) {
     jz_check_error(checker, name, "The package `%.*s` has no %s `%.*s`",
                    jz_ident_args(path.prefix), what, jz_ident_args(name));
     return;
   }
 
-  /* The file with this name can have another package, or none */
+  /* Names of a file that isn't in a package have no prefix */
   const jz_import* own = checker->module->imports;
   while (own && own->module->name.id != name->ident.id) {
     own = own->next;
   }
-  if (own && own->module->package->name.id != name->ident.id
-      && own->name.id == own->module->package->name.id) {
+  if (own && !own->module->package->name.id) {
     jz_check_error(checker, name,
-                   "Unknown %s `%.*s`, %s doesn't have `package %.*s;`", what,
-                   jz_ident_args(name), own->module->file, jz_ident_args(name));
+                   "Unknown %s `%.*s`, %s is only a file and not a package",
+                   what, jz_ident_args(name), own->module->file);
     return;
   }
 

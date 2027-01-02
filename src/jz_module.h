@@ -13,14 +13,12 @@
 #include <stdbool.h>
 
 /*
- * A namespace: all files that start with the same `package name;`. The files
- * without one share a package that has no name.
+ * A namespace: the files in the jazz.json of an installed package, or a module
+ * of the library. All other files share a package that has no name.
  */
 typedef struct jz_package
 {
   jz_name name;
-  const jz_token* token;       /* Where the first file names it, or NULL */
-  const jz_manifest* manifest; /* NULL if it isn't installed */
   struct jz_package* next;
 } jz_package;
 
@@ -29,7 +27,6 @@ struct jz_module;
 typedef struct jz_import
 {
   const struct jz_module* module;
-  jz_name name; /* What the file calls the package, see `import a as b;` */
   const struct jz_import* next;
 } jz_import;
 
@@ -39,7 +36,10 @@ typedef struct jz_module_list
   const struct jz_module_list* next;
 } jz_module_list;
 
-/* A parsed file. The script itself has no name, and maybe no file */
+/*
+ * A parsed file. The script itself has no name, and maybe no file. The files of
+ * an installed package have the name of it.
+ */
 typedef struct jz_module
 {
   jz_name name;
@@ -49,22 +49,23 @@ typedef struct jz_module
   const jz_ast_node* root;
   const jz_package* package;
   const jz_import* imports;
-  const jz_module_list* visible; /* With what imports have of their package */
+  const jz_module_list* visible; /* All files of imported packages */
   struct jz_module* next;
 } jz_module;
 
 /*
  * Parses the script and everything it imports, each file once. `import a.b;`
- * asks the loader for a/b.jz, no matter which file contains it, and then looks
- * for the installed package `a`. Files of a package do it the other way around.
+ * asks the loader for a/b.jz, no matter which file contains it. `import a;` can
+ * also be all files of an installed package, which come after those of the loader.
+ * Files of a package do it the other way around.
  * Imported modules come before the ones that need them, the script is last.
  *
  * The modules live in the arena, but their names go to `names`, because errors
  * at runtime need them. Free the modules even when this fails.
  *
  * The file of the script is only for reports, can be NULL, and isn't copied.
- * `disk` is where it really is, if it's known. Without a loader, imports start in the directory, which ends with a slash or
- * is empty.
+ * `disk` is where it really is, if it's known. Without a loader, imports start in
+ * the directory, which ends with a slash or is empty.
  *
  * All names in the files go to `known`, which points to their text.
  *

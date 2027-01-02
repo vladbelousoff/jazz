@@ -66,7 +66,7 @@ showResult(parse("f(x: \"y\");"));
 // => program( statement( expression_statement( call( name( f ) none( ) named_arg( x : literal( y ) ) ) ; ) ) end )
 
 // Files
-showResult(parseFile("packages/empty.jz")); // => program( package( package empty ; ) end )
+showResult(parseFile("modules/empty.jz")); // => program( end )
 showResult(parseFile("missing.jz")); // => 0:0 Can't read missing.jz
 print(tokenizeFile("missing.jz"));
 // => {"Failed":{"error":{"message":"Can't read missing.jz","line":0,"column":0}}}
@@ -81,20 +81,18 @@ showResult(parse("f(a: int = 1) {}")); // => 1:10 Expected `,` or `)` after `int
 showResult(parse("let f = (a: int = 1) => a;")); // => 1:17 Expected `,` or `)` after `int`
 showResult(parse("enum E { Hit(a: int = 1) }")); // => 1:21 Expected `,` or `)` after `int`
 showResult(parse("import std\nprint(1);")); // => 1:11 Expected `;` after `std`
+showResult(parse("import game as g;")); // => 1:13 Expected `;` after `game`
 showResult(parse("let a = 1;\nimport late;")); // => 2:1 Imports must be at the top of the file
 showResult(parse("if (true) { import late; }")); // => 1:13 Imports must be at the top of the file
-showResult(parse("import early;\npackage late;")); // => 2:1 Unexpected token `package`
-showResult(parse("let a = 1;\npackage late;")); // => 2:1 Unexpected token `package`
 showResult(parse("f() { export let a = 1; }")); // => 1:7 Unexpected token `export`
 showResult(parse("export let a = 1;")); // => 1:8 Expected a declaration after `export`
 showResult(parse("export struct A impl {}")); // => 1:17 Expected `{` after `A`
 showResult(parse("match a { A => 1 B => 2 }")); // => 1:18 Expected `,` or `}` after `1`
 showResult(parse("let a = match b { A => 1, else => 2 };")); // => 1:27 `else` is a keyword, use another name
 
-// Names can only have ASCII letters, also those of packages and imported files
+// Names can only have ASCII letters, also those of imported files
 showResult(parse("let имя = 1;")); // => 1:5 Unexpected character `и`, names can only have ASCII letters
 showResult(parse("let größe = 1;")); // => 1:7 Unexpected character `ö`, names can only have ASCII letters
-showResult(parse("package größe;")); // => 1:11 Unexpected character `ö`, names can only have ASCII letters
 showResult(parse("import modules.größe;"));
 // => 1:18 Unexpected character `ö`, names can only have ASCII letters
 

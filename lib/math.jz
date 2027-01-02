@@ -1,5 +1,3 @@
-package math;
-
 // Only int and float have it. Use it for your own functions, like in
 // `<T: math.Number>`
 export trait Number {}

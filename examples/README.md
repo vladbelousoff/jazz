@@ -27,7 +27,7 @@ is the **[playground](https://vladbelousoff.github.io/jazz/)**, where you can ch
 | | **Reusing code** | |
 | 14 | [generics.jz](generics.jz) | One function or enum for many types |
 | 15 | [traits.jz](traits.jz) | What a generic function can expect from a type |
-| 16 | [imports.jz](imports.jz) | A script in several files, with [game.jz](game.jz) and [game/vectors.jz](game/vectors.jz) |
+| 16 | [imports.jz](imports.jz) | A script in several files, with [game.jz](game.jz) and the package [geometry](packages/geometry) |
 | | **Using the library** | |
 | 17 | [output.jz](output.jz) | `print`, `stderr`, and JSON in both directions |
 | 18 | [input.jz](input.jz) | Questions with `prompt`, and lines with `input` |
@@ -54,27 +54,36 @@ build/jazz examples/imports.jz
 Only imports work like that. Paths that a script gives to `fs` or `syntax` start in the directory you
 run `jazz` from.
 
-A `package` line gives the names in a file a prefix, and several files can share one. Only
-what you **`export`** is visible to other files:
+Only what you **`export`** is visible to other files:
 
 ```
-package game;
-
 export struct Player { hp: int }
 export isAlive(player: Player) -> bool { return check(player.hp); }
 
 check(hp: int) -> bool { return hp > 0; } // Private
 ```
 
-After `import game;`, both `Player` and `game.Player` work. Your own file and package win over
-imported ones. If two imported packages have a `Player`, you have to write the package. With
-`import game as g;` it is `g.Player` in this file.
+**Files next to your script share their names**, so only one of them can export a `Player`.
+
+**A package has names of its own.** It is a directory in `packages` with a `jazz.json` that lists its
+files:
+
+```json
+{
+  "name": "geometry",
+  "version": "1.0.0",
+  "files": ["vectors.jz", "circles.jz"]
+}
+```
+
+`import geometry;` gives you all of them. Then both `Vec2` and `geometry.Vec2` work. Your own names win
+over those of a package. If two packages have a `Vec2`, you have to write the package. Read more in
+[Native packages](../docs/native-packages.md).
 
 Good to know:
 
-- **Imports are at the top of a file**, before everything except `package`.
-- **Import what you use**, in every file. You don't get the imports of the files you import, except
-  other files of their own package.
+- **Imports are at the top of a file.**
+- **Import what you use**, in every file. You don't get the packages that other files import.
 - **A file runs once**, no matter how many others import it.
 - **Variables stay in their file.** You can't export them, and functions can't see the global
   ones. Only closures can, and they get a copy. Pass an argument instead, or export a function

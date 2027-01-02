@@ -88,7 +88,7 @@ struct jz_vm
   jz_loader loader;
   void (*release_loader)(void* user);
   jz_directory* packages;
-  char* include;              /* NULL if it can't build packages */
+  char* jazz;                 /* NULL if it can't build packages */
   jz_package_start* starting; /* NULL unless a package starts */
   jz_reporter reporter;
   jz_guard guard;
@@ -200,7 +200,7 @@ jz_vm_free(jz_vm* vm)
     free(vm->packages);
     vm->packages = next;
   }
-  free(vm->include);
+  free(vm->jazz);
   if (vm->reporter.release) {
     vm->reporter.release(vm->reporter.user);
   }
@@ -506,15 +506,15 @@ jz_vm_add_packages(jz_vm* vm, const char* directory)
 }
 
 bool
-jz_vm_build_packages(jz_vm* vm, const char* include)
+jz_vm_build_packages(jz_vm* vm, const char* directory)
 {
-  char* copy = jz_vm_copy_text(include);
+  char* copy = jz_vm_copy_text(directory);
   if (!copy) {
     return false;
   }
 
-  free(vm->include);
-  vm->include = copy;
+  free(vm->jazz);
+  vm->jazz = copy;
   return true;
 }
 
@@ -2038,7 +2038,7 @@ jz_script_init_package(jz_script* script, jz_manifest* manifest)
 
   jz_vm* vm = script->vm;
   jz_package_init_fn init;
-  if (!jz_native_load(manifest, vm->include, &script->program.arena,
+  if (!jz_native_load(manifest, vm->jazz, &script->program.arena,
                       &vm->reporter, &init)) {
     return false;
   }

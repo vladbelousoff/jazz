@@ -1,0 +1,68 @@
+// Puts the engine, the library and the examples into index.html
+import fs;
+import process;
+
+let args = process.args();
+let engine = args[0];
+let root = args[1];
+let output = args[2];
+
+readFile(path: string) -> string {
+  match fs.read(path) {
+    Ok(text) => { return text; },
+    Failed(message) => process.fail(message),
+  }
+  return "";
+}
+
+// HTML can't escape anything inside of a script element
+readScript(path: string) -> string {
+  let text = readFile(path);
+  for forbidden in ["</script", "</SCRIPT", "<!--"] {
+    if text.contains(forbidden) {
+      process.fail("{} can't contain {}".format(path, forbidden));
+    }
+  }
+  return text;
+}
+
+filesIn(root: string, path: string) -> [string] {
+  let files: [string] = [];
+  match fs.list(root + "/" + path) {
+    Ok(entries) => {
+      for entry in entries {
+        let inner = path + "/" + entry.name;
+        if entry.kind == fs.EntryKind.Directory {
+          files = [..files, ..filesIn(root, inner)];
+        } else if inner.contains(".jz") || entry.name == "jazz.json" {
+          files = [..files, inner];
+        }
+      }
+    },
+    Failed(message) => process.fail(message),
+  }
+  return files;
+}
+
+// A browser can't load the library of a package
+let files = [..filesIn(root, "lib"), ..filesIn(root, "examples")].filter((path: string) =>
+  path != "examples/dice.jz" && !path.contains("examples/packages/random/"));
+
+let parts = [
+  "files": files
+    .map((path: string) => "<script type=\"text/plain\" data-path=\"{}\">\n{}</script>\n"
+      .format(path, readScript(root + "/" + path)))
+    .join(""),
+  "worker": readScript(root + "/web/worker.js"),
+  "page": readScript(root + "/web/page.js"),
+  "engine": readScript(engine),
+];
+let html = readFile(root + "/web/index.html");
+for name, text in parts {
+  html = html.split("{{" + name + "}}").join(text);
+}
+
+match fs.write(output, html) {
+  Ok => {},
+  Failed(message) => process.fail(message),
+}

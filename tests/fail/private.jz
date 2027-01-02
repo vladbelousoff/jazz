@@ -1,21 +1,20 @@
-import packages.secrets;
-import packages.more_secrets;
+import secrets;
 
 secrets.hidden();
-// error 9: `hidden` is private, packages/secrets.jz doesn't `export` it
+// error 9: `hidden` is private, packages/secrets/secrets.jz doesn't `export` it
 hidden();
-// error 1: `hidden` is private, packages/secrets.jz doesn't `export` it
+// error 1: `hidden` is private, packages/secrets/secrets.jz doesn't `export` it
 let a: Hidden = 1;
-// error 8: `Hidden` is private, packages/secrets.jz doesn't `export` it
+// error 8: `Hidden` is private, packages/secrets/secrets.jz doesn't `export` it
 secrets.count = 2;
-// error 9: `count` is a global variable of packages/more_secrets.jz, other files can't use it
+// error 9: `count` is a global variable of packages/secrets/more_secrets.jz, other files can't use it
 print(same);
-// error 7: `same` is a global variable of packages/more_secrets.jz, other files can't use it
+// error 7: `same` is a global variable of packages/secrets/more_secrets.jz, other files can't use it
 struct Mine {}
 struct Mine impl secrets.Shy {}
-// error 26: `Shy` is private, packages/secrets.jz doesn't `export` it
+// error 26: `Shy` is private, packages/secrets/secrets.jz doesn't `export` it
 
 // Files of one package don't share private names, and can't export a name twice
-// fails: Error at packages/more_secrets.jz:4:9: `hidden` is private, packages/secrets.jz doesn't `export` it
-// fails: Error at packages/more_secrets.jz:5:8: The function `twice` is already declared
-// fails: Error at packages/more_secrets.jz:6:15: The type `Twice` is already declared
+// fails: Error at packages/secrets/more_secrets.jz:2:9: `hidden` is private, packages/secrets/secrets.jz doesn't `export` it
+// fails: Error at packages/secrets/more_secrets.jz:3:8: The function `twice` is already declared
+// fails: Error at packages/secrets/more_secrets.jz:4:15: The type `Twice` is already declared

@@ -86,6 +86,67 @@ jz_manifest_version(const jz_manifest_reader* reader,
   return true;
 }
 
+/*
+ * Only what works on every system, and stays in the directory. A letter like
+ * `é` can change when an archive is unpacked.
+ */
+static bool
+jz_manifest_is_file(yyjson_val* value)
+{
+  const char* path = yyjson_get_str(value);
+  size_t length = yyjson_get_len(value);
+  if (!path || length <= 3 || strcmp(path + length - 3, ".jz") != 0
+      || *path == '/' || strstr(path, "..")) {
+    return false;
+  }
+
+  return strspn(path, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                      "0123456789_-./")
+      == length;
+}
+
+static bool
+jz_manifest_files(const jz_manifest_reader* reader,
+                  yyjson_val* list,
+                  jz_manifest* manifest)
+{
+  size_t index;
+  size_t count;
+  yyjson_val* item;
+  bool ok = yyjson_arr_size(list) > 0;
+  yyjson_arr_foreach(list, index, count, item)
+  {
+    ok &= jz_manifest_is_file(item);
+  }
+  if (!ok) {
+    jz_report_mistake(reader->reporter, reader->file, 0, 0,
+                      "%s needs a list of the .jz files in the package, like "
+                      "\"files\": [\"%s.jz\"]",
+                      reader->file, manifest->name.text);
+    return false;
+  }
+
+  const jz_manifest_file** last = &manifest->files;
+  yyjson_arr_foreach(list, index, count, item)
+  {
+    size_t size = strlen(manifest->directory) + yyjson_get_len(item) + 2;
+    char* path = jz_arena_alloc(reader->arena, size);
+    jz_manifest_file* file = jz_arena_alloc(reader->arena, sizeof(*file));
+    if (!path || !file) {
+      jz_report_out_of_memory(reader->reporter);
+      return false;
+    }
+
+    jz_utf8_format(path, size, "%s/%s", manifest->directory,
+                   yyjson_get_str(item));
+    *file = (jz_manifest_file){.path = path};
+    *last = file;
+    last = &file->next;
+  }
+
+  return true;
+}
+
 static bool
 jz_manifest_dependencies(const jz_manifest_reader* reader,
                          yyjson_val* object,
@@ -206,6 +267,7 @@ jz_manifest_fill(const jz_manifest_reader* reader,
 
   if (!jz_manifest_version(reader, yyjson_obj_get(root, "version"), "version",
                            &manifest->version)
+      || !jz_manifest_files(reader, yyjson_obj_get(root, "files"), manifest)
       || !jz_manifest_dependencies(reader,
                                    yyjson_obj_get(root, "dependencies"),
                                    &manifest->dependencies)

@@ -1,5 +1,5 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include <doctest/doctest.h>
+#include <doctest.h>
 
 #include "jz.hpp"
 
@@ -1070,15 +1070,13 @@ TEST_CASE_FIXTURE(machine, "the host keeps the handles that it gives as pointers
 
 TEST_CASE_FIXTURE(machine, "a loader can replace the library")
 {
-  std::string library = R"(package json; export hello() -> string { return "hello"; })";
+  std::string library = R"(export hello() -> string { return "hello"; })";
   CHECK(vm.set_loader([&](std::string_view path) {
     return path == "json.jz" ? std::optional(library) : std::nullopt;
   }));
 
   CHECK(exec(R"(import json; expect(json.hello() == "hello");)"));
   CHECK_FALSE(exec("import other;"));
-  library = "export hello() {}";
-  CHECK_FALSE(exec("import json;")); /* It needs `package json;` */
 }
 
 TEST_CASE_FIXTURE(machine, "generic enums go in and out")
@@ -1125,7 +1123,6 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   vm.set_loader([&](std::string_view) { return std::optional(library); });
 
   library = R"(
-    package json;
     export external encode() -> string;
     export external pretty(value: int, indent: int) -> string;
   )";
@@ -1135,7 +1132,6 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   }
 
   library = R"(
-    package syntax;
     export struct Token { kind: int }
     export enum Node { Token(token: Token), Rule }
     export enum ParseResult { Ok(root: Node) }
@@ -1148,7 +1144,6 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   }
 
   library = R"(
-    package json;
     export enum Result { Ok, Failed }
     export external decode<T>(text: T) -> Result;
   )";
@@ -1156,7 +1151,6 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   CHECK_FALSE(run(vm, "import json; json.decode(\"1\");"));
 
   library = R"(
-    package math;
     export trait Number { half() -> int; }
     export external sqrt(x: int) -> float;
     export external pow(x: float) -> float;
@@ -1171,7 +1165,6 @@ TEST_CASE_FIXTURE(machine, "a library with wrong declarations is reported")
   }
 
   library = R"(
-    package fs;
     export enum ReadResult { Ok, Failed }
     export external read(path: string) -> ReadResult;
     export external write(path: string) -> int;
@@ -1301,11 +1294,11 @@ TEST_CASE_FIXTURE(machine, "functions are found by their full names")
   vm.set_loader([](std::string_view path) {
     return path == "main.jz" ? std::optional("import tools;"s)
          : path == "tools.jz"
-           ? std::optional("package tools; twice(n: int) -> int { return n * 2; }"s)
+           ? std::optional("twice(n: int) -> int { return n * 2; }"s)
            : std::nullopt;
   });
   script = vm.load("main.jz");
-  CHECK(script.find<int32_t(int32_t)>("tools.twice")(4) == 8);
+  CHECK(script.find<int32_t(int32_t)>("twice")(4) == 8);
   CHECK_FALSE(vm.load("missing.jz"));
 }
 
@@ -1531,9 +1524,8 @@ TEST_CASE_FIXTURE(reporting_machine, "mistakes in scripts are reported")
   CHECK(load("let a = 1") == "Error at game.jz:1:10: Expected `;` after `1`\n");
   CHECK(load("\n  let a = \"b;") == "Error at game.jz:2:14: Unterminated string\n");
   CHECK(load("// \xff") == "Error at game.jz:1:4: Invalid UTF-8\n");
+  CHECK(load("\nlet s = \"é\xff\";") == "Error at game.jz:2:11: Invalid UTF-8\n");
   CHECK(load("external f();") == "Error at game.jz:1:10: The host has no function `f`\n");
-  CHECK(load("package json;")
-        == "Error at game.jz:1:9: The package `json` belongs to the library\n");
   CHECK(load("let a: int = \"\";\nb;")
         == "Error at game.jz:1:14: The value of `a` must be int, not string\n"
            "Error at game.jz:2:1: Unknown name `b`\n");
@@ -1605,9 +1597,9 @@ TEST_CASE_FIXTURE(reporting_machine, "scripts can import packages")
   std::string seen;
   vm.bind("see", [&](std::string name) { seen += name + "\n"; });
   text = "import helper; external see(name: string); see(helper.help());";
-  CHECK(vm.add_packages("../tests/packages/nothing"));
-  CHECK(vm.add_packages("../tests/packages/option/"));
-  CHECK(vm.add_packages("../tests/packages/packages"));
+  CHECK(vm.add_packages(TESTS "/packages/nothing"));
+  CHECK(vm.add_packages(TESTS "/packages/option/"));
+  CHECK(vm.add_packages(TESTS "/packages/packages"));
   CHECK(vm.load("game.jz", text).run());
   CHECK(vm.load("game.jz", "import hello; external see(name: string); see(greet(\"Ada\"));").run());
   CHECK(seen == "the option\nHello Ada\n");
@@ -1616,10 +1608,10 @@ TEST_CASE_FIXTURE(reporting_machine, "scripts can import packages")
   seen.clear();
   vm.set_loader([](std::string_view path) -> std::optional<std::string> {
     if (path == "helper.jz") {
-      return "package mine; export help() -> string { return \"the program\"; }"s;
+      return "export help() -> string { return \"the program\"; }"s;
     }
     if (path == "engine.jz") {
-      return "package engine; export version() -> int { return 7; }"s;
+      return "export engineVersion() -> int { return 7; }"s;
     }
     return std::nullopt;
   });
@@ -1634,7 +1626,7 @@ TEST_CASE_FIXTURE(reporting_machine, "scripts can import packages")
 
 TEST_CASE_FIXTURE(reporting_machine, "a program decides about the libraries of packages")
 {
-  vm.add_packages("../tests/native/packages");
+  vm.add_packages(TESTS "/native/packages");
   const char* text = "import hello; external see(n: int); see(hello.add(1, 2)); see(hello.double(3));";
   int32_t seen = 0;
   vm.bind("see", [&](int32_t n) { seen = seen * 100 + n; });
@@ -2053,10 +2045,10 @@ TEST_CASE("a machine can be moved")
 {
   jz::vm old;
   old.bind("add", add);
-  old.set_loader([](std::string_view) { return "package game; export one() -> int { return 1; }"s; });
+  old.set_loader([](std::string_view) { return "export one() -> int { return 1; }"s; });
 
   jz::vm vm = std::move(old);
-  CHECK(run(vm, "import game; external add(a: int, b: int) -> int; add(game.one(), 2);"));
+  CHECK(run(vm, "import game; external add(a: int, b: int) -> int; add(one(), 2);"));
 
   CHECK_FALSE(old);
   CHECK_FALSE(run(old, ""));

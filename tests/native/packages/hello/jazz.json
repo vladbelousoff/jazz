@@ -1,6 +1,7 @@
 {
   "name": "hello",
   "version": "1.0.0",
+  "files": ["hello.jz"],
   "dependencies": {
     "fast": "1.0.0"
   }

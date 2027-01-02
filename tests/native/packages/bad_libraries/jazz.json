@@ -1,6 +1,7 @@
 {
   "name": "bad_libraries",
   "version": "1.0.0",
+  "files": ["bad_libraries.jz"],
   "libraries": {
     "linux-x64": 1
   }

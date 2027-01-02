@@ -7,16 +7,10 @@
  */
 static const jz_grammar_item jz_grammar[][11] = {
   [JZ_RULE_PROGRAM] = {
-    {.rule = JZ_RULE_PACKAGE, .flags = JZ_OPTIONAL},
     {.rule = JZ_RULE_IMPORT, .flags = JZ_OPTIONAL | JZ_REPEATED},
     {.rule = JZ_RULE_DECLARATION, .flags = JZ_OR},
     {.rule = JZ_RULE_STATEMENT, .flags = JZ_OPTIONAL | JZ_REPEATED},
     {.token = JZ_TOKEN_EOF},
-  },
-  [JZ_RULE_PACKAGE] = {
-    {.keyword = JZ_TOKEN_KEYWORD_PACKAGE},
-    {.token = JZ_TOKEN_IDENT},
-    {.punct = JZ_TOKEN_PUNCT_SEMICOLON},
   },
   [JZ_RULE_DECLARATION] = {
     {.rule = JZ_RULE_EXPORT, .flags = JZ_OR},
@@ -31,12 +25,7 @@ static const jz_grammar_item jz_grammar[][11] = {
   [JZ_RULE_IMPORT] = {
     {.keyword = JZ_TOKEN_KEYWORD_IMPORT},
     {.rule = JZ_RULE_PATH},
-    {.rule = JZ_RULE_IMPORT_NAME, .flags = JZ_OPTIONAL},
     {.punct = JZ_TOKEN_PUNCT_SEMICOLON},
-  },
-  [JZ_RULE_IMPORT_NAME] = {
-    {.keyword = JZ_TOKEN_KEYWORD_AS},
-    {.token = JZ_TOKEN_IDENT},
   },
   [JZ_RULE_EXPORT] = {
     {.keyword = JZ_TOKEN_KEYWORD_EXPORT},
@@ -352,10 +341,8 @@ jz_grammar_lookup(jz_rule_name name)
 static const char* const jz_rule_spellings[] = {
   [JZ_RULE_NULL] = NULL,
   [JZ_RULE_PROGRAM] = "program",
-  [JZ_RULE_PACKAGE] = "package",
   [JZ_RULE_DECLARATION] = "declaration",
   [JZ_RULE_IMPORT] = "import",
-  [JZ_RULE_IMPORT_NAME] = "import_name",
   [JZ_RULE_EXPORT] = "export",
   [JZ_RULE_STRUCT] = "struct",
   [JZ_RULE_FIELD] = "field",

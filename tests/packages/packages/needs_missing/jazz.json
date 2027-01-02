@@ -1,6 +1,7 @@
 {
   "name": "needs_missing",
   "version": "1.0.0",
+  "files": ["needs_missing.jz"],
   "dependencies": {
     "missing": "2.0.0"
   }

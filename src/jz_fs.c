@@ -217,6 +217,112 @@ jz_fs_remove(jz_script* script,
   return jz_fs_finish(script, "remove", path, error, result);
 }
 
+bool
+jz_fs_rename(jz_script* script,
+             const jz_value* args,
+             size_t arg_count,
+             jz_value* result,
+             void* user)
+{
+  (void)user;
+  const char* from;
+  const char* to;
+  if (arg_count != 2 || !jz_get_string(args[0], &from, NULL)
+      || !jz_get_string(args[1], &to, NULL)) {
+    return false;
+  }
+
+  int error = jz_system_rename(from, to) ? 0 : errno;
+  return jz_fs_finish(script, "rename", from, error, result);
+}
+
+/* Both are paths without a slash at the end */
+typedef struct
+{
+  const char* from;
+  const char* to;
+} jz_fs_copying;
+
+static bool
+jz_fs_copy_directory(const char* from, const char* to);
+
+static bool
+jz_fs_copy_entry(const char* name, bool is_directory, void* user)
+{
+  const jz_fs_copying* copying = user;
+  size_t from_size = strlen(copying->from) + strlen(name) + 2;
+  size_t to_size = strlen(copying->to) + strlen(name) + 2;
+  char* from = malloc(from_size);
+  char* to = malloc(to_size);
+  bool ok = false;
+  if (from && to) {
+    snprintf(from, from_size, "%s/%s", copying->from, name);
+    snprintf(to, to_size, "%s/%s", copying->to, name);
+    ok = is_directory ? jz_fs_copy_directory(from, to)
+                      : jz_system_copy_file(from, to);
+  }
+
+  int error = from && to ? errno : ENOMEM;
+  free(from);
+  free(to);
+  errno = error;
+  return ok;
+}
+
+static bool
+jz_fs_copy_directory(const char* from, const char* to)
+{
+  jz_fs_copying copying = {from, to};
+  return jz_system_create_directory(to)
+      && jz_system_list(from, jz_fs_copy_entry, &copying);
+}
+
+/* Otherwise it would never end */
+static bool
+jz_fs_is_inside(const char* path, const char* directory)
+{
+  char a[4096];
+  char b[4096];
+  if (!jz_system_absolute(path, a, sizeof(a))
+      || !jz_system_absolute(directory, b, sizeof(b))) {
+    return false;
+  }
+
+  size_t length = strlen(b);
+  return strncmp(a, b, length) == 0
+      && (a[length] == 0 || a[length] == '/' || a[length] == '\\');
+}
+
+bool
+jz_fs_copy(jz_script* script,
+           const jz_value* args,
+           size_t arg_count,
+           jz_value* result,
+           void* user)
+{
+  (void)user;
+  const char* from;
+  const char* to;
+  if (arg_count != 2 || !jz_get_string(args[0], &from, NULL)
+      || !jz_get_string(args[1], &to, NULL)) {
+    return false;
+  }
+
+  bool ok;
+  if (!jz_system_is_directory(from)) {
+    ok = jz_system_copy_file(from, to);
+  } else if (!jz_system_create_directory(to)) {
+    ok = false;
+  } else if (jz_fs_is_inside(to, from)) {
+    ok = false;
+    errno = EINVAL;
+  } else {
+    ok = jz_fs_copy_directory(from, to);
+  }
+  int error = ok ? 0 : errno;
+  return jz_fs_finish(script, "copy", from, error, result);
+}
+
 typedef struct
 {
   jz_script* script;

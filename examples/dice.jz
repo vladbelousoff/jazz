@@ -1,6 +1,6 @@
 // `random` isn't a part of Jazz, but a package in the directory `packages`
 // next to this file. A package can have a library in C or C++. Here it is
-// only source code, so the first start takes a few seconds and needs CMake
+// only source code, so the first start takes a few seconds and needs Meson
 // and a C++ compiler
 import random;
 

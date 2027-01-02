@@ -1,0 +1,10 @@
+// The files of a package know each other, so Vec2 needs no import
+export struct Circle {
+  center: Vec2,
+  radius: float,
+}
+
+export contains(circle: Circle, point: Vec2) -> bool {
+  let offset = Vec2 { x: point.x - circle.center.x, y: point.y - circle.center.y };
+  return offset.lengthSquared() <= circle.radius * circle.radius;
+}

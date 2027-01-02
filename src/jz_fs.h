@@ -42,6 +42,20 @@ jz_fs_remove(jz_script* script,
              void* user);
 
 bool
+jz_fs_rename(jz_script* script,
+             const jz_value* args,
+             size_t arg_count,
+             jz_value* result,
+             void* user);
+
+bool
+jz_fs_copy(jz_script* script,
+           const jz_value* args,
+           size_t arg_count,
+           jz_value* result,
+           void* user);
+
+bool
 jz_fs_list(jz_script* script,
            const jz_value* args,
            size_t arg_count,

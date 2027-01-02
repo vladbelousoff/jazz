@@ -1,5 +1,3 @@
-package depends;
-
 import between;
 
 export external one() -> int;

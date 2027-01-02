@@ -1,6 +1,4 @@
 // What a script sees of the package. Everything `external` is in random.cpp
-package random;
-
 // Makes random numbers. It changes with every number, which a value in
 // Jazz can't do, so it is an object of the library
 export external struct Random;

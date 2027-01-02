@@ -63,7 +63,7 @@ typedef enum
 size_t
 jz_token_punct_count(void);
 
-const char*
+JZ_API const char*
 jz_token_punct_spelling(jz_token_punct punct);
 
 typedef enum
@@ -73,9 +73,7 @@ typedef enum
   JZ_TOKEN_KEYWORD_STRUCT,
   JZ_TOKEN_KEYWORD_IMPL,
   JZ_TOKEN_KEYWORD_RETURN,
-  JZ_TOKEN_KEYWORD_PACKAGE,
   JZ_TOKEN_KEYWORD_IMPORT,
-  JZ_TOKEN_KEYWORD_AS,
   JZ_TOKEN_KEYWORD_EXPORT,
   JZ_TOKEN_KEYWORD_ENUM,
   JZ_TOKEN_KEYWORD_TRAIT,
@@ -96,7 +94,7 @@ typedef enum
 size_t
 jz_token_keyword_count(void);
 
-const char*
+JZ_API const char*
 jz_token_keyword_spelling(jz_token_keyword keyword);
 
 typedef struct
@@ -160,5 +158,5 @@ typedef struct
 const char*
 jz_token_spell(const jz_token* token, char* buffer, size_t size);
 
-void
+JZ_API void
 jz_token_array_clear(jz_token_array* tokens);

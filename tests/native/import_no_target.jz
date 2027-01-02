@@ -1,2 +1,2 @@
 import no_target;
-// fails: Error: Can't build the package `no_target`: Its CMakeLists.txt needs `jz_add_package(no_target ...)`
+// fails: Error: Can't build the package `no_target`: Its meson.build needs `shared_module('no_target', ...)`

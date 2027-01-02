@@ -35,14 +35,20 @@ jobs:
     steps:
       - if: matrix.container
         run: |
-          dnf install -y cmake make gcc-toolset-13-gcc-c++
+          dnf install -y gcc-toolset-13-gcc-c++ python3.12-pip
+          ln -s /usr/bin/python3.12 /usr/local/bin/python
           echo /opt/rh/gcc-toolset-13/root/usr/bin >> "$GITHUB_PATH"
+      - if: ${{ !matrix.container }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install meson ninja
       - uses: actions/checkout@v7
-      # On Windows, jazz shouldn't need another download to start
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
-      - run: cmake --build build --config Release --parallel
-      - run: ctest --test-dir build -C Release --output-on-failure --parallel 4
+      # On Windows, this prefers Visual Studio to the GCC of the runner, and jazz
+      # shouldn't need another download to start
+      - run: meson setup build --buildtype=release
+          ${{ runner.os == 'Windows' && '--vsenv -Db_vscrt=mt' || '' }}
+      - run: meson test -C build --print-errorlogs
       - run: bash .github/pack.sh
       - uses: actions/upload-artifact@v7
         with:

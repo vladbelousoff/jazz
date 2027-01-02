@@ -1,0 +1,150 @@
+// What `jazz` can do apart from running a script
+import fs;
+import process;
+import testing;
+
+let args = process.args();
+let jazz = args[0];
+let library = args[1];
+let version = args[2];
+let source = args[3];
+let build = args[4];
+let output = args[5];
+let installed = args.slice(6, args.length()); // The program and a link to it
+
+let here = (directory: string) => process.Options { directory: source + "/" + directory };
+let normal = process.Options {};
+
+removeAll(output);
+createDirectories(output);
+
+let examples = scriptsIn(source + "/examples");
+let printsExamples = (option: string) => () => {
+  for example in examples {
+    let result = runProgram([jazz, option, example], here("examples"));
+    if result.code != 0 || result.output == "" {
+      return "{}: {}".format(example, result.errors);
+    }
+  }
+  return null;
+};
+
+runTests([
+  Test {
+    name: "--version",
+    run: () => expect([jazz, "--version"], normal, "jazz {} *-*\n".format(version)),
+  },
+  Test {
+    name: "--debug with a wrong port",
+    run: () => expect([jazz, "--debug", "jazz", "hello.jz"], here("examples"),
+      "*No debugger can connect to `jazz`*\n"),
+  },
+  // Nothing runs, and nobody needs the functions of a program
+  Test {
+    name: "--check",
+    run: () => expect([jazz, "--check", "index.jz"], here("tests/crash"), "")
+      ?? expect([jazz, "--check", "externals.jz"], here("examples"), ""),
+  },
+  Test {
+    name: "--check with mistakes",
+    run: () => match runProgram([jazz, "--check", "globals.jz"], here("tests/fail")).errors {
+      "" => "It found nothing",
+      _ => null,
+    },
+  },
+  Test {
+    name: "process.run",
+    run: () => {
+      let script = output + "/echo.jz";
+      fs.write(script, "import console;\nimport process;\nprint(process.args());\n"
+        + "print(input());\nconsole.error(\"é\");\nprocess.fail(\"no\");\n");
+      let typed = process.Options { input: "one\ntwo" };
+      return expect([jazz, script, "a b", "\"", "\\", ""], typed,
+        "[\"a b\",\"\\\"\",\"\\\\\",\"\"]\none\né\nRuntime error at line 6 in `<main>`: no\n");
+    },
+  },
+  Test {
+    name: "process.environment",
+    run: () => {
+      let script = output + "/environment.jz";
+      fs.write(script, "import process;\nlet all = process.environment();\n"
+        + "print([all[\"JAZZ_A\"], all[\"JAZZ_B\"]]);\n");
+      let changed = process.Options { environment: ["JAZZ_A": "é=1", "JAZZ_B": ""] };
+      return expect([jazz, script], changed, "[\"é=1\",*]\n");
+    },
+  },
+  // The examples show all of the syntax
+  Test { name: "--ast", run: printsExamples("--ast") },
+  Test { name: "--bytecode", run: printsExamples("--bytecode") },
+  Test {
+    name: "--packages",
+    run: () => checkScript(jazz, ["--packages", "option"], source + "/tests/packages",
+      "scripts/option.jz"),
+  },
+  Test {
+    name: "--packages without the directory",
+    run: () => expect([jazz, "--packages", "nowhere", "math.jz"], here("examples"),
+      "There is no directory nowhere\n"),
+  },
+  Test {
+    name: "imports start next to the script",
+    run: () => checkScript(jazz, [], source + "/tests/paths", "scripts/main.jz"),
+  },
+  // No single code page has all of these characters
+  Test {
+    name: "everything is next to jazz, in any directory",
+    run: () => {
+      let home = output + "/é_ж_猫";
+      createDirectories(home + "/packages/one");
+      fs.copy(source + "/lib", home + "/lib");
+      for file in [jazz, library] {
+        fs.copy(file, home + "/" + fileName(file));
+      }
+      fs.write(home + "/packages/one/jazz.json",
+        "{\"name\": \"one\", \"version\": \"1.0.0\", \"files\": [\"one.jz\"]}");
+      fs.write(home + "/packages/one/one.jz", "export one() -> int { return 1; }");
+      fs.write(home + "/main.jz", "import json;\nimport one;\nprint(json.encode([one()]));\n");
+      return expect([home + "/" + fileName(jazz), home + "/main.jz"], normal, "[1]\n");
+    },
+  },
+  Test {
+    name: "installing",
+    run: () => {
+      // On macOS, the library is only found where it would really be installed
+      let home = output + directoryOf(installed[0]);
+      let options = process.Options { environment: ["DYLD_LIBRARY_PATH": home] };
+      createDirectories(home + "/packages/mine");
+      let setup = runProgram(["meson", "install", "-C", build, "--no-rebuild", "--destdir", output],
+        normal);
+      if setup.code != 0 {
+        return setup.output + setup.errors;
+      }
+      if entries(home + "/packages") == [] {
+        return "The packages are gone";
+      }
+
+      let script = output + "/test.jz";
+      fs.write(script, "import json;\nprint(json.encode([1, 2]));\n");
+      for program in installed {
+        let problem = expect([output + withoutDrive(program), script], options, "[1,2]\n");
+        if problem != null {
+          return problem;
+        }
+      }
+      return null;
+    },
+  },
+]);
+
+fileName(path: string) -> string {
+  return path.split("/").reverse()[0];
+}
+
+withoutDrive(path: string) -> string {
+  return path.split(":").reverse()[0];
+}
+
+directoryOf(path: string) -> string {
+  let parts = withoutDrive(path).split("/");
+  return parts.slice(0, parts.length() - 1).join("/");
+}

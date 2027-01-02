@@ -1,6 +1,7 @@
 {
   "name": "depends",
   "version": "1.0.0",
+  "files": ["depends.jz"],
   "dependencies": {
     "between": "1.0.0"
   },

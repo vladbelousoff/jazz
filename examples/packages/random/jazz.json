@@ -1,5 +1,6 @@
 {
   "name": "random",
   "version": "1.0.0",
+  "files": ["random.jz"],
   "description": "Random numbers"
 }

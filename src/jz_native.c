@@ -33,6 +33,24 @@
 #define JZ_NATIVE_CPU "other"
 #endif
 
+/* How a library is compiled, and what it links to. Packages need nothing that is
+ * missing on other computers, and can't get in each other's way */
+#if defined(_MSC_VER)
+#define JZ_NATIVE_ARGS      ""
+#define JZ_NATIVE_LINK_ARGS ""
+#define JZ_NATIVE_LIBRARY   "jz.lib"
+#elif defined(_WIN32)
+#define JZ_NATIVE_ARGS      ""
+#define JZ_NATIVE_LINK_ARGS "'-static', "
+#define JZ_NATIVE_LIBRARY   "libjz.dll.a"
+#else
+#define JZ_NATIVE_ARGS      "'-fvisibility=hidden', "
+/* Only for what uses Jazz, so not for the programs that Meson tries out */
+#define JZ_NATIVE_LINK_ARGS "'-Wl,--as-needed', "
+#define JZ_NATIVE_LIBRARY   "libjz" JZ_NATIVE_EXTENSION
+#endif
+
+#define JZ_NATIVE_MESON     "meson" /* The directory where Meson builds */
 #define JZ_NATIVE_PATH_MAX  4096
 #define JZ_NATIVE_DEPTH_MAX 16
 
@@ -51,9 +69,11 @@ typedef struct
   const jz_manifest* manifest;
   jz_reporter* reporter;
   const char* problem; /* Of the finished library, or empty */
-  char directory[JZ_NATIVE_PATH_MAX];
-  char built[JZ_NATIVE_PATH_MAX];     /* What CMake makes */
-  char file[JZ_NATIVE_PATH_MAX];      /* What it is renamed to */
+  char include[JZ_NATIVE_PATH_MAX];   /* Of Jazz */
+  char library[JZ_NATIVE_PATH_MAX];   /* Of Jazz, to link to */
+  char directory[JZ_NATIVE_PATH_MAX]; /* Where Meson runs */
+  char meson[JZ_NATIVE_PATH_MAX];     /* Where it builds, inside of that */
+  char file[JZ_NATIVE_PATH_MAX];      /* The library of the package */
   char log[JZ_NATIVE_PATH_MAX];
 } jz_native_build;
 
@@ -70,6 +90,14 @@ jz_native_join(char* buffer, const char* directory, const char* name)
 {
   return (size_t)snprintf(buffer, JZ_NATIVE_PATH_MAX, "%s/%s", directory, name)
        < JZ_NATIVE_PATH_MAX;
+}
+
+static bool
+jz_native_exists(const char* path)
+{
+  uint64_t size;
+  uint64_t time;
+  return jz_system_stat(path, &size, &time);
 }
 
 static bool
@@ -117,9 +145,12 @@ jz_native_scan_entry(const char* name, bool is_directory, void* user)
 
 /* Changes with every file that the library could be made of */
 static uint64_t
-jz_native_stamp(const jz_manifest* manifest, const char* include)
+jz_native_stamp(const jz_native_build* build)
 {
-  const char* const directories[] = {manifest->directory, include};
+  const char* const directories[] = {
+    build->manifest->directory,
+    build->include,
+  };
   uint64_t stamp = jz_id_of(JZ_VERSION);
   for (size_t i = 0; i < jz_countof(directories); ++i) {
     jz_native_scan scan = {
@@ -142,6 +173,14 @@ jz_native_build_fail(const jz_native_build* build, const char* reason)
                     *build->problem ? "\nIts finished library doesn't work: "
                                     : "",
                     build->problem);
+}
+
+static void
+jz_native_fail_missing(const jz_native_build* build, const char* path)
+{
+  char reason[JZ_NATIVE_PATH_MAX];
+  jz_utf8_format(reason, sizeof(reason), "%s is missing", path);
+  jz_native_build_fail(build, reason);
 }
 
 static bool
@@ -180,26 +219,16 @@ static void
 jz_native_report_log(const jz_native_build* build)
 {
   char line[512];
-  char found[512] = "CMake failed";
-  bool has_error = false;
+  char found[512] = "Meson failed";
   FILE* log = jz_system_open(build->log, "rb");
   while (log && fgets(line, sizeof(line), log)) {
     const char* text = jz_native_trim(line);
-    if (has_error && *text) {
-      /* The reason of CMake is on the next line */
-      size_t length = strlen(found);
-      jz_utf8_format(found + length, sizeof(found) - length, " %s", text);
+    if (jz_native_contains(text, "error:")
+        || jz_native_contains(text, ": error ")) {
+      /* Only the way from the build directory to the package starts with a dot */
+      size_t way = *text == '.' ? strspn(text, "./\\") : 0;
+      jz_utf8_format(found, sizeof(found), "%s", text + way);
       break;
-    }
-    if (!has_error
-        && (jz_native_contains(text, "error:")
-            || jz_native_contains(text, "error at ")
-            || jz_native_contains(text, ": error "))) {
-      jz_utf8_format(found, sizeof(found), "%s", text);
-      has_error = true;
-      if (!jz_native_contains(text, "cmake error")) {
-        break;
-      }
     }
   }
   if (log) {
@@ -216,40 +245,102 @@ jz_native_report_log(const jz_native_build* build)
 static bool
 jz_native_run(const jz_native_build* build, const char* const* args, bool* ok)
 {
-  int code = jz_system_run(args, build->log);
-  if (code < 0) {
-    jz_native_build_fail(build, errno == ENOENT
-                                  ? "It needs CMake, which isn't installed"
+  FILE* log = jz_system_open(build->log, "wb");
+  const jz_system_command command = {
+    .args = args,
+    .directory = build->directory,
+    .output = log,
+    .errors = log,
+  };
+  int code = 0;
+  bool has_run = log && jz_system_run(&command, &code);
+  if (!has_run) {
+    jz_native_build_fail(build, log && errno == ENOENT
+                                  ? "It needs Meson, which isn't installed"
                                   : strerror(errno));
   }
+  if (log) {
+    fclose(log);
+  }
   *ok = code == 0;
-  return code >= 0;
+  return has_run;
+}
+
+/* An option for Meson, with a list of arguments that ends with the path */
+static void
+jz_native_option(char* option, const char* start, const char* path)
+{
+  size_t length = (size_t)sprintf(option, "%s", start);
+  for (; *path; ++path) {
+    if (*path == '\\' || *path == '\'') {
+      option[length++] = '\\';
+    }
+    option[length++] = *path;
+  }
+  strcpy(option + length, "']");
+}
+
+/* `mode` is what to do with an earlier build, or NULL */
+static bool
+jz_native_setup(const jz_native_build* build,
+                const char* source,
+                const char* mode,
+                bool* ok)
+{
+  char options[4][2 * JZ_NATIVE_PATH_MAX + 64];
+  jz_native_option(options[0], "-Dc_args=[" JZ_NATIVE_ARGS "'-I",
+                   build->include);
+  jz_native_option(options[1], "-Dcpp_args=[" JZ_NATIVE_ARGS "'-I",
+                   build->include);
+  jz_native_option(options[2], "-Dc_link_args=[" JZ_NATIVE_LINK_ARGS "'",
+                   build->library);
+  jz_native_option(options[3], "-Dcpp_link_args=[" JZ_NATIVE_LINK_ARGS "'",
+                   build->library);
+  const char* const args[] = {
+    "meson",
+    "setup",
+    JZ_NATIVE_MESON,
+    source,
+    "--buildtype=release",
+    "-Db_ndebug=true",
+    "-Db_colorout=never",
+    options[0],
+    options[1],
+#ifndef __APPLE__ /* There, a library finds Jazz in the program */
+    options[2],
+    options[3],
+#endif
+#ifdef _MSC_VER
+    "--vsenv",
+    "-Db_vscrt=mt",
+#endif
+    mode,
+    NULL,
+  };
+  return jz_native_run(build, args, ok);
 }
 
 static bool
-jz_native_configure(const jz_native_build* build, const char* include)
+jz_native_configure(const jz_native_build* build)
 {
-  char jazz[JZ_NATIVE_PATH_MAX + 16];
-  snprintf(jazz, sizeof(jazz), "-DJazz_DIR=%s", include);
-  const char* const args[] = {
-    "cmake",
-    "-S",
-    build->manifest->directory,
-    "-B",
-    build->directory,
-    "-DCMAKE_BUILD_TYPE=Release",
-    jazz,
-    NULL,
-  };
-  bool ok;
-  if (!jz_native_run(build, args, &ok)) {
+  char path[JZ_NATIVE_PATH_MAX];
+  char source[JZ_NATIVE_PATH_MAX];
+  if (!jz_native_exists(build->library)) {
+    jz_native_fail_missing(build, build->library);
+    return false;
+  }
+  if (!jz_system_absolute(build->manifest->directory, source, sizeof(source))) {
+    jz_native_fail_missing(build, build->manifest->directory);
     return false;
   }
 
-  /* CMake refuses what it made before the package was moved */
-  char cache[JZ_NATIVE_PATH_MAX];
-  if (!ok && jz_native_join(cache, build->directory, "CMakeCache.txt")
-      && jz_system_remove(cache) && !jz_native_run(build, args, &ok)) {
+  /* The package or Jazz could have been moved since then */
+  bool is_again = jz_native_join(path, build->meson, "meson-private/coredata.dat")
+               && jz_native_exists(path);
+  bool ok;
+  if (!jz_native_setup(build, source, is_again ? "--reconfigure" : NULL, &ok)
+      || (!ok && is_again
+          && !jz_native_setup(build, source, "--wipe", &ok))) {
     return false;
   }
   if (!ok) {
@@ -261,14 +352,7 @@ jz_native_configure(const jz_native_build* build, const char* include)
 static bool
 jz_native_compile(const jz_native_build* build)
 {
-  const char* const args[] = {
-    "cmake",
-    "--build",
-    build->directory,
-    "--config",
-    "Release",
-    NULL,
-  };
+  const char* const args[] = {"meson", "compile", "-C", JZ_NATIVE_MESON, NULL};
   bool ok;
   if (!jz_native_run(build, args, &ok)) {
     return false;
@@ -278,15 +362,25 @@ jz_native_compile(const jz_native_build* build)
     return false;
   }
 
-  if (!jz_system_rename(build->built, build->file)) {
-    char reason[JZ_NATIVE_PATH_MAX];
-    jz_utf8_format(reason, sizeof(reason),
-                   "Its CMakeLists.txt needs `jz_add_package(%s ...)`",
-                   build->manifest->name.text);
-    jz_native_build_fail(build, reason);
-    return false;
+  /* Meson decides about the prefix, which depends on the compiler */
+  const char* const prefixes[] = {"", "lib"};
+  for (size_t i = 0; i < jz_countof(prefixes); ++i) {
+    char name[JZ_NATIVE_PATH_MAX];
+    char built[JZ_NATIVE_PATH_MAX];
+    snprintf(name, sizeof(name), "%s%s" JZ_NATIVE_EXTENSION, prefixes[i],
+             build->manifest->name.text);
+    if (jz_native_join(built, build->meson, name)
+        && jz_system_rename(built, build->file)) {
+      return true;
+    }
   }
-  return true;
+
+  char reason[JZ_NATIVE_PATH_MAX];
+  jz_utf8_format(reason, sizeof(reason),
+                 "Its meson.build needs `shared_module('%s', ...)`",
+                 build->manifest->name.text);
+  jz_native_build_fail(build, reason);
+  return false;
 }
 
 /* Removes what was built for an older version of the source code */
@@ -304,14 +398,6 @@ jz_native_clean_entry(const char* name, bool is_directory, void* user)
     jz_system_remove(path);
   }
   return true;
-}
-
-static bool
-jz_native_exists(const char* path)
-{
-  uint64_t size;
-  uint64_t time;
-  return jz_system_stat(path, &size, &time);
 }
 
 /* Also creates the directories that it is in */
@@ -332,20 +418,23 @@ jz_native_create_directory(const char* path)
 }
 
 static bool
+jz_native_set_file(jz_native_build* build, uint64_t stamp)
+{
+  char name[JZ_NATIVE_PATH_MAX];
+  snprintf(name, sizeof(name), "%s-%016llx" JZ_NATIVE_EXTENSION,
+           build->manifest->name.text, (unsigned long long)stamp);
+  return jz_native_join(build->file, build->directory, name);
+}
+
+static bool
 jz_native_set_directory(jz_native_build* build,
                         const char* directory,
                         uint64_t stamp)
 {
-  const char* package = build->manifest->name.text;
-  char built[JZ_NATIVE_PATH_MAX];
-  char file[JZ_NATIVE_PATH_MAX];
-  snprintf(built, sizeof(built), "%s" JZ_NATIVE_EXTENSION, package);
-  snprintf(file, sizeof(file), "%s-%016llx" JZ_NATIVE_EXTENSION, package,
-           (unsigned long long)stamp);
   return jz_native_join(build->directory, directory, jz_native_system())
       && jz_native_join(build->log, build->directory, "build.log")
-      && jz_native_join(build->built, build->directory, built)
-      && jz_native_join(build->file, build->directory, file);
+      && jz_native_join(build->meson, build->directory, JZ_NATIVE_MESON)
+      && jz_native_set_file(build, stamp);
 }
 
 /* For packages that the user can't write to. Each place has its own */
@@ -377,18 +466,22 @@ jz_native_lock(const jz_native_build* build)
 
 /* Fills in the file of the build, which can be there already */
 static bool
-jz_native_build_package(jz_native_build* build, const char* include)
+jz_native_build_package(jz_native_build* build, const char* jazz)
 {
   char full[JZ_NATIVE_PATH_MAX];
   char directory[JZ_NATIVE_PATH_MAX];
   char reason[JZ_NATIVE_PATH_MAX];
-  if (!jz_system_absolute(include, full, sizeof(full))) {
-    jz_utf8_format(reason, sizeof(reason), "%s is missing", include);
-    jz_native_build_fail(build, reason);
+  if (!jz_system_absolute(jazz, full, sizeof(full))) {
+    jz_native_fail_missing(build, jazz);
+    return false;
+  }
+  if (!jz_native_join(build->include, full, "include")
+      || !jz_native_join(build->library, full, JZ_NATIVE_LIBRARY)) {
+    jz_native_build_fail(build, "The path is too long");
     return false;
   }
 
-  uint64_t stamp = jz_native_stamp(build->manifest, full);
+  uint64_t stamp = jz_native_stamp(build);
   if (!jz_native_join(directory, build->manifest->directory, "build")
       || !jz_native_set_directory(build, directory, stamp)) {
     jz_native_build_fail(build, "The path is too long");
@@ -416,7 +509,10 @@ jz_native_build_package(jz_native_build* build, const char* include)
 
   /* Another process could have built it in the meantime */
   bool ok = jz_native_exists(build->file)
-         || (jz_native_configure(build, full) && jz_native_compile(build));
+         || (jz_native_configure(build)
+             /* Meson downloads subprojects into the package */
+             && jz_native_set_file(build, jz_native_stamp(build))
+             && jz_native_compile(build));
   if (ok) {
     jz_system_list(build->directory, jz_native_clean_entry, build);
   }
@@ -449,7 +545,7 @@ jz_native_open(const char* file, char* message, size_t size)
 #else
   /* It would bring another Jazz, which doesn't know the values of this one */
   (void)file;
-  jz_utf8_format(message, size, "This program was built without JZ_SHARED");
+  jz_utf8_format(message, size, "This program has Jazz inside, not as a shared library");
   return NULL;
 #endif
 }
@@ -457,7 +553,7 @@ jz_native_open(const char* file, char* message, size_t size)
 /* Fills in the path, and NULL if there is no library. Returns false after an error */
 static bool
 jz_native_find(const jz_manifest* manifest,
-               const char* include,
+               const char* jazz,
                jz_reporter* reporter,
                char* path,
                jz_package_init_fn* out)
@@ -477,15 +573,15 @@ jz_native_find(const jz_manifest* manifest,
 
   char source[JZ_NATIVE_PATH_MAX];
   bool has_source =
-    jz_native_join(source, manifest->directory, "CMakeLists.txt")
+    jz_native_join(source, manifest->directory, "meson.build")
     && jz_native_exists(source);
-  if (has_source && include && JZ_SHARED) {
+  if (has_source && jazz && JZ_SHARED) {
     jz_native_build build = {
       .manifest = manifest,
       .reporter = reporter,
       .problem = message,
     };
-    if (!jz_native_build_package(&build, include)) {
+    if (!jz_native_build_package(&build, jazz)) {
       return false;
     }
 
@@ -517,14 +613,14 @@ jz_native_find(const jz_manifest* manifest,
 
 bool
 jz_native_load(jz_manifest* manifest,
-               const char* include,
+               const char* jazz,
                jz_arena* arena,
                jz_reporter* reporter,
                jz_package_init_fn* out)
 {
   char path[JZ_NATIVE_PATH_MAX] = "";
   jz_mutex_lock(&jz_native_mutex);
-  bool ok = jz_native_find(manifest, include, reporter, path, out);
+  bool ok = jz_native_find(manifest, jazz, reporter, path, out);
   jz_mutex_unlock(&jz_native_mutex);
   if (!*out) {
     return ok;

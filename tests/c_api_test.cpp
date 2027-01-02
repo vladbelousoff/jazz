@@ -1,6 +1,6 @@
 /* What jz.hpp hides: references, incomplete values and the loader */
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include <doctest/doctest.h>
+#include <doctest.h>
 
 #include "jz.h"
 
@@ -378,7 +378,7 @@ TEST_CASE_FIXTURE(machine, "a loader provides the text of imports")
     ++*static_cast<int*>(user);
     const std::string name = path;
     if (name == "game/text.jz") {
-      const char text[] = "package game; export one() -> int { return 1; } not a part of it";
+      const char text[] = "export one() -> int { return 1; } not a part of it";
       return jz_source_set(source, text, std::strlen(text) - 17);
     }
     if (name == "copy.jz") {
@@ -389,7 +389,7 @@ TEST_CASE_FIXTURE(machine, "a loader provides the text of imports")
   };
   jz_vm_set_loader(vm, load, &calls, nullptr);
 
-  CHECK(exec("import game.text; import game.text; expect(game.one() == 1);"));
+  CHECK(exec("import game.text; import game.text; expect(one() == 1);"));
   CHECK(calls == 1);
   CHECK_FALSE(exec("import json;"));
   CHECK_FALSE(exec("import empty;"));
@@ -418,14 +418,14 @@ TEST_CASE_FIXTURE(machine, "imports start next to the script")
     jz_release(result);
     return copy;
   };
-  jz_script* script = jz_script_load(vm, "../tests/paths/scripts/hello.jz");
+  jz_script* script = jz_script_load(vm, TESTS "/paths/scripts/hello.jz");
   REQUIRE(script);
   CHECK(call(script, "hello") == "next to the script, next to the script!");
   jz_script_release(script);
 
   /* The file of a text is only for reports */
   const char text[] = "import greeting;";
-  CHECK_FALSE(jz_script_load_text(vm, "../tests/paths/scripts/hello.jz", text,
+  CHECK_FALSE(jz_script_load_text(vm, TESTS "/paths/scripts/hello.jz", text,
                                   sizeof(text) - 1));
 
   /* A loader gets the same paths for every script, and knows what they are for */

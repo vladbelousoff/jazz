@@ -23,11 +23,19 @@ jobs:
       - uses: emscripten-core/setup-emsdk@v16
         with:
           version: 6.0.6
-      - run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build --parallel
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install meson ninja
+      # This one puts the page together
+      - run: meson setup build
+      - run: meson compile -C build
+      - run: meson setup build/web --cross-file web/emscripten.ini --buildtype=release
+      - run: meson compile -C build/web
+      - run: mkdir site && cp build/web/web/index.html site
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: build/site
+          path: site
 
   publish:
     needs: build

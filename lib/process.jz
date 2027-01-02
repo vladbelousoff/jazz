@@ -1,5 +1,29 @@
-package process;
+import result;
 
 // What follows the script: `jazz script.jz one two` gives ["one", "two"].
 // When embedded, this is empty unless the host program provides some
 export external args() -> [string];
+
+// The environment variables, like in `process.environment()["HOME"]`. On
+// Windows, names can be written in another way than you expect, like `Path`
+export external environment() -> [string: string];
+
+export struct Options {
+  input: string = "", // What the program can read
+  directory: ?string = null, // Where it starts, otherwise here
+  environment: [string: string] = [:], // Variables to add or replace
+}
+
+export struct Output {
+  code: int, // Usually 0 if everything went well
+  output: string,
+  errors: string,
+}
+
+// Runs another program and waits for it, like in
+// `process.run(["git", "status"], process.Options {})`. There is no shell, so
+// every argument arrives as it is. It only fails if the program can't start
+export external run(command: [string], options: Options) -> Result<Output>;
+
+// Stops the script with an error, and `jazz` ends with the code 1
+export external fail(message: string);

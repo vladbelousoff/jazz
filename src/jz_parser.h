@@ -7,10 +7,8 @@ typedef enum
 {
   JZ_RULE_NULL,
   JZ_RULE_PROGRAM,
-  JZ_RULE_PACKAGE,
   JZ_RULE_DECLARATION,
   JZ_RULE_IMPORT,
-  JZ_RULE_IMPORT_NAME,
   JZ_RULE_EXPORT,
   JZ_RULE_STRUCT,
   JZ_RULE_FIELD,
@@ -74,7 +72,7 @@ typedef enum
   JZ_RULE_DICT_PAIR,
 } jz_rule_name;
 
-const char*
+JZ_API const char*
 jz_rule_spelling(jz_rule_name name);
 
 typedef struct jz_ast_node jz_ast_node;
@@ -140,7 +138,7 @@ struct jz_ast_node
 };
 
 /* The nodes live in the arena and refer to the tokens */
-jz_ast_node*
+JZ_API jz_ast_node*
 jz_parse(jz_arena* arena,
          const jz_token_array* tokens,
          jz_syntax_error* error);

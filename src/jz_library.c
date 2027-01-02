@@ -4,6 +4,7 @@
 #include "jz_decode.h"
 #include "jz_fs.h"
 #include "jz_math.h"
+#include "jz_process.h"
 #include "jz_syntax.h"
 #include "jz_system.h"
 #include "jz_utf8.h"
@@ -858,12 +859,17 @@ jz_library_register(jz_vm* vm)
     {"fs.append", jz_fs_append},
     {"fs.exists", jz_fs_exists},
     {"fs.remove", jz_fs_remove},
+    {"fs.rename", jz_fs_rename},
+    {"fs.copy", jz_fs_copy},
     {"fs.list", jz_fs_list},
     {"fs.createDirectory", jz_fs_create_directory},
     {"json.encode", jz_library_encode},
     {"json.pretty", jz_library_pretty},
     {"json.decode", jz_json_decode},
     {"process.args", jz_library_args},
+    {"process.environment", jz_process_environment},
+    {"process.run", jz_process_run},
+    {"process.fail", jz_process_fail},
     {"console.write", jz_library_write},
     {"console.error", jz_library_error},
     {"syntax.tokenize", jz_syntax_tokenize},
