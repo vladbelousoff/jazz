@@ -1,0 +1,76 @@
+// Saves a game as JSON, and still loads what an older version has saved
+import fs;
+import json;
+import result;
+
+enum Item {
+  Sword(damage: int),
+  Potion(heals: int),
+  Key,
+}
+struct Game {
+  version: int = 2,
+  player: string,
+  level: int = 1,
+  items: [Item] = [],
+}
+
+// In the first version, there were only names of items
+struct OldGame {
+  player: string,
+  inventory: [string],
+}
+upgrade(old: OldGame) -> Game {
+  let known = ["sword": Item.Sword(5), "potion": Item.Potion(20), "key": Item.Key];
+  let items: [Item] = [];
+  for name in old.inventory {
+    let item = known[name];
+    if item != null {
+      items = [..items, item];
+    }
+  }
+  return Game { player: old.player, items };
+}
+
+struct Version {
+  version: int = 1,
+}
+load(path: string) -> Result<Game> {
+  let text = match fs.read(path) {
+    Ok(text) => text,
+    Failed(message) => { return Result.Failed(message); }
+  };
+  let version = match json.decode::<Version>(text) {
+    Ok(saved) => saved.version,
+    Failed(message) => { return Result.Failed(message); }
+  };
+  return match version {
+    1 => match json.decode::<OldGame>(text) {
+      Ok(old) => Result.Ok(upgrade(old)),
+      Failed(message) => Result.Failed(message),
+    },
+    2 => json.decode::<Game>(text),
+    _ => Result.Failed("This game is from the future"),
+  };
+}
+
+show(path: string) {
+  match load(path) {
+    Ok(game) => { print("{} on level {} with {}".format(game.player, game.level, game.items)); }
+    Failed(message) => { print(message); }
+  }
+}
+
+let game = Game { player: "Ada", level: 3, items: [Item.Sword(9), Item.Key] };
+fs.write("save.json", json.encode(game));
+show("save.json");
+// => Ada on level 3 with [{"Sword":{"damage":9}},"Key"]
+fs.write("save.json", "{\"player\": \"Bob\", \"inventory\": [\"potion\", \"hat\"]}");
+show("save.json");
+// => Bob on level 1 with [{"Potion":{"heals":20}}]
+fs.write("save.json", "{\"version\": 3}");
+show("save.json"); // => This game is from the future
+fs.write("save.json", "{\"version\": 2, \"player\": \"Eve\", \"items\": [{\"Sword\": {}}]}");
+show("save.json");
+// => `items[0].Sword` has no `damage`
+fs.remove("save.json");

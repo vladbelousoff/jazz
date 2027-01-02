@@ -1,42 +1,70 @@
+// test: both sides need the same type
 let a = 1 + 2.0;
 // error 11: `+` needs two ints, two floats or two strings, not int and float
 let b = "a" + 1;
 // error 13: `+` needs two ints, two floats or two strings, not string and int
+
+// test: a value that may be null can't be added
 let c = "a" + cast::<?string>(null);
 // error 13: `+` needs two ints, two floats or two strings, not string and ?string
+
+// test: strings can't be subtracted
 let d = "a" - "b";
 // error 13: `-` needs two ints or two floats, not string and string
+
+// test: `!` needs a bool
 let e = !1;
 // error 9: `!` needs a bool, not int
+
+// test: a minus needs a number
 let f = -"a";
 // error 9: `-` needs a number, not string
+
+// test: `&&` needs two bools
 let g = true && 1;
 // error 14: `&&` needs two bools, not bool and int
+
+// test: the right side of `??` needs the right type
 let h = cast::<?int>(null) ?? "a";
 // error 28: The right side of `??` must be int, not string
+
+// test: the left side of `??` has to be optional
 let i = 5 ?? 6;
 // error 11: `??` needs an optional on the left, int is never null
+
+// test: `cast` can't read a number
 let j = cast::<int>("1");
 // error 16: Can't cast string to int
+
+// test: `cast` needs a known type
 cast::<Missing>(1);
 // error 8: Unknown type `Missing`
 
+// test: the index of a string is an int
 let text = "abc";
 let k = text["0"];
 // error 14: A string index must be int, not string
+
+// test: a number has no index
 let l = 1[0];
 // error 11: int can't be indexed
 
-// Nothing uses these
+// test: a result has to be used
 1 + 2;
 // error 3: The result of `+` isn't used
-text;
-// error 1: This value isn't used
-text == "a";
-// error 6: The result of `==` isn't used, assign with `=`
 !true;
 // error 1: The result of `!` isn't used
+if true { 2 > 1; }
+// error 13: The result of `>` isn't used
+
+// test: a value has to be used
+let text = "abc";
+text;
+// error 1: This value isn't used
 () => 1;
 // error 1: This value isn't used
-if true { text.length() > 1; }
-// error 25: The result of `>` isn't used
+
+// test: `==` doesn't assign
+let text = "abc";
+text == "a";
+// error 6: The result of `==` isn't used, assign with `=`

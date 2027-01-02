@@ -1,0 +1,70 @@
+// Structs in structs have no object either, up to four values
+struct Vec2 { x: float, y: float = 0.5 }
+struct Box { min: Vec2, max: Vec2 = Vec2 { x: 4.0, y: 4.0 } }
+
+// test: all of them print like objects
+let box = Box { min: Vec2 { x: 1.0 }, max.y: 6.0 };
+print(box); // => {"min":{"x":1.0,"y":0.5},"max":{"x":4.0,"y":6.0}}
+
+// test: methods can use the fields of fields
+struct Box impl {
+  size() -> Vec2 { return Vec2 { x: self.max.x - self.min.x, y: self.max.y - self.min.y }; }
+}
+let box = Box { min: Vec2 { x: 1.0 }, max.y: 6.0 };
+print(box.size().y + box.max.x); // => 9.5
+
+// test: a method can return a copy with changes
+struct Box impl {
+  grow(by: float) -> Box { return Box { ..self, max.x: self.max.x + by, min: self.max }; }
+}
+print(Box { min: Vec2 { x: 1.0 }, max.y: 6.0 }.grow(2.0));
+// => {"min":{"x":4.0,"y":6.0},"max":{"x":6.0,"y":6.0}}
+
+// test: the new fields can come from each other
+let box = Box { min: Vec2 { x: 1.0 }, max.y: 6.0 };
+box = Box { ..box, min.x: box.max.y, max: box.min };
+print(box); // => {"min":{"x":6.0,"y":0.5},"max":{"x":1.0,"y":0.5}}
+
+// test: they are equal when all of their fields are
+let box = Box { min: Vec2 { x: 1.0 } };
+print(box == Box { ..box }); // => true
+print(box == Box { ..box, max.x: 5.0 }); // => false
+
+// test: a parameter and its fields can change
+swapped(box: Box) -> Box {
+  box = Box { min: box.max, max: box.min };
+  let low = box.min;
+  box = Box { ..box, min: Vec2 { ..low, y: low.x } };
+  let get = () => box.min;
+  return Box { ..box, max: get() };
+}
+let box = Box { min: Vec2 { x: 6.0 }, max: Vec2 { x: 1.0 } };
+print(swapped(box)); // => {"min":{"x":1.0,"y":1.0},"max":{"x":1.0,"y":1.0}}
+
+// test: an array can contain them
+let box = Box { min: Vec2 { x: 6.0 } };
+print([box, Box { ..box, max.y: 1.0 }][1].max.y); // => 1.0
+
+// test: one with more than four values is an object
+struct Big { box: Box, id: int }
+let big = Big { box: Box { min: Vec2 { x: 6.0 } }, id: 1 };
+big = Big { ..big, box.max.x: 8.0, id: big.id + 1 };
+print(big); // => {"box":{"min":{"x":6.0,"y":0.5},"max":{"x":8.0,"y":4.0}},"id":2}
+print(big.box == Box { ..big.box }); // => true
+
+// test: bools, enums and optional numbers can be next to each other
+enum Mode { Fast, Slow }
+struct Mixed { on: bool, mode: Mode, count: ?int = null, size: int = 3 }
+let mixed = Mixed { on: true, mode: Mode.Slow };
+print(mixed); // => {"on":true,"mode":"Slow","count":null,"size":3}
+mixed = Mixed { ..mixed, count: mixed.size, on: !mixed.on };
+print(mixed); // => {"on":false,"mode":"Slow","count":3,"size":3}
+print((mixed.count ?? 0) + 1); // => 4
+
+// test: each of these fields counts in a comparison
+enum Mode { Fast, Slow }
+struct Mixed { on: bool, mode: Mode, count: ?int = null, size: int = 3 }
+let mixed = Mixed { on: false, mode: Mode.Slow, count: 3 };
+print(mixed == Mixed { on: false, mode: Mode.Slow, count: 3 }); // => true
+print(mixed == Mixed { ..mixed, mode: Mode.Fast }); // => false
+print(mixed == Mixed { ..mixed, count: null }); // => false

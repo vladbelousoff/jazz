@@ -1,0 +1,52 @@
+// Counts the words of a text, and draws a chart of the most common ones
+import math;
+
+struct Entry {
+  word: string,
+  count: int,
+}
+
+wordsOf(text: string) -> [string] {
+  for mark in [",", ".", "?", "!"] {
+    text = text.replace(mark, " ");
+  }
+  return text.split(" ").filter((word: string) => word != "");
+}
+
+count(words: [string]) -> [Entry] {
+  let counts: [string: int] = [:];
+  for word in words {
+    counts = [..counts, word: (counts[word] ?? 0) + 1];
+  }
+  return counts.keys().map((word: string) => Entry { word, count: counts[word] ?? 0 });
+}
+
+pad(text: string, width: int) -> string {
+  while text.length() < width {
+    text = " " + text;
+  }
+  return text;
+}
+
+draw(entries: [Entry]) {
+  let width = entries
+    .map((entry: Entry) => entry.word.length())
+    .reduce(0, (a: int, b: int) => math.max(a, b));
+  for entry in entries {
+    let bar = (0..entry.count).map((_: int) => "#").join("");
+    print("{} {} {}".format(pad(entry.word, width), bar, entry.count));
+  }
+}
+
+let text = "How much wood would a woodchuck chuck, if a woodchuck could chuck wood? "
+  + "A woodchuck would chuck all the wood he could, if a woodchuck could chuck wood.";
+draw(count(wordsOf(text))
+  .filter((entry: Entry) => entry.count > 1)
+  .sortBy((a: Entry, b: Entry) => a.count > b.count));
+// =>      wood #### 4
+// => woodchuck #### 4
+// =>     chuck #### 4
+// =>         a ### 3
+// =>     could ### 3
+// =>     would ## 2
+// =>        if ## 2

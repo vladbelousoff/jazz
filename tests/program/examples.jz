@@ -1,0 +1,19 @@
+import process;
+import testing;
+
+show(option: string) {
+  let examples = variable("JAZZ_SOURCE") + "/examples";
+  for script in scriptsIn(examples) {
+    let result = start([variable("JAZZ"), option, script], process.Options { directory: examples });
+    if result.code != 0 || result.output == "" {
+      print("{}: {}".format(script, result.errors));
+    }
+  }
+  print("done");
+}
+
+// test: `--ast` prints the tree of every example
+show("--ast"); // => done
+
+// test: `--bytecode` prints the instructions of every example
+show("--bytecode"); // => done

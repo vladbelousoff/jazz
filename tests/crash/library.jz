@@ -1,0 +1,29 @@
+import json;
+import process;
+
+// test: `fail` stops the script with its own message
+check(n: int) {
+  if n > 1 {
+    process.fail("{} is too much".format(n)); // runtime error in `check`: 2 is too much
+  }
+}
+check(1);
+check(2);
+// called from line 11 in `<main>`
+
+// test: a text that isn't a literal is checked when it is formatted
+let text = "{} " + "{}";
+print(text.format(1, 2)); // => 1 2
+print(text.format(1)); // runtime error in `<main>`: The text needs 2 arguments for its `{}`, not 1
+
+// test: an empty command can't run
+process.run([], process.Options {}); // runtime error in `<main>`: `process.run` needs a program to run
+
+// test: a default can stop the script while JSON is decoded
+struct Half { value: int = 1 + divide(1, 0) }
+divide(a: int, b: int) -> int {
+  return a / b; // runtime error in `divide`: Division by zero
+}
+json.decode::<[Half]>("[{\"value\": 1}, {}]");
+// called from line 23 in `Half.value`
+// called from line 27 in `<main>`

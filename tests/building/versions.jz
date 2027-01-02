@@ -1,0 +1,52 @@
+import fs;
+import process;
+import testing;
+
+buildOld() {
+  let header = "#include \"jz.h\"\n";
+  let old = header + "#undef JZ_VERSION\n#define JZ_VERSION \"0.0.0\"\n";
+  let source = "project/packages/hello/hello.c";
+  usePackages(["hello", "fast"]);
+  replaceIn(source, header, old);
+  printErrors(process.Options {});
+  replaceIn(source, old, header);
+}
+
+// The package comes with that library, as if nobody had built it here
+finishOld() {
+  let hello = "project/packages/hello";
+  fs.copy(librariesIn("project")[0], hello + "/finished");
+  removeAll(hello + "/build");
+  replaceIn(hello + "/jazz.json", "\"files\"",
+    "\"libraries\": {\"" + system() + "\": \"finished\"}, \"files\"");
+}
+
+// The name of a library changes with every build
+printErrors(options: process.Options) {
+  let errors = start([variable("JAZZ"), "project/main.jz"], options).errors;
+  for library in librariesIn("project") {
+    errors = errors.replace(library, "<library>");
+  }
+  print(errors.replace(variable("JAZZ_VERSION"), "<this>").trim());
+}
+
+buildOld();
+// => Error: Can't load <library> for the package `hello`: It was built for Jazz 0.0.0, but this is <this>
+
+// test: a library for another version of Jazz isn't used
+
+// test: a package is built when its finished library is for another version
+finishOld();
+run([variable("JAZZ"), "project/main.jz"], process.Options {}); // => 3
+
+// test: without Meson, the finished library explains what is wrong
+finishOld();
+printErrors(withoutMeson());
+// => Error: Can't build the package `hello`: It needs Meson, which isn't installed
+// => Its finished library doesn't work: It was built for Jazz 0.0.0, but this is <this>
+
+// test: a finished library for another version can't be used without the code
+finishOld();
+fs.remove("project/packages/hello/meson.build");
+printErrors(process.Options {});
+// => Error: Can't load project/packages/hello/finished for the package `hello`: It was built for Jazz 0.0.0, but this is <this>

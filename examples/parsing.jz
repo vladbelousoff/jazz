@@ -1,4 +1,4 @@
-// The `syntax` package reads Jazz code. Here it makes a calculator
+// The `syntax` package reads Jazz code. calculator.jz makes something of it
 import syntax;
 
 // Tokens are the words of the code
@@ -7,69 +7,21 @@ match syntax.tokenize("1 + x") {
     for token in tokens {
       print(token.kind);
     }
-  },
-  Failed(error) => { print(error.message); },
+  }
+  Failed(error) => { print(error.message); }
 }
 // => {"Int":{"value":1}}
 // => {"Punct":{"text":"+"}}
 // => {"Ident":{"name":"x"}}
 // => syntax.TokenKind.End
 
-// The parser turns them into a tree. To see one for a whole script,
-// open "Syntax tree" in the playground, or use `jazz --ast`
-evaluate(node: Node) -> ?float {
-  return match node {
-    Token(token) => match token.kind {
-      Int(value) => cast::<float>(value),
-      Float(value) => value,
-      _ => null,
-    },
-    Binary(op, lhs, rhs) => combine(op, evaluate(lhs), evaluate(rhs)),
-    // Parentheses, for example. Only one of the children has a value
-    Rule(_, children) => evaluateAny(children),
-    _ => null,
+// The parser turns them into a tree, or tells where it can't go on. To see the
+// tree of a script, open "Syntax tree" in the playground, or use `jazz --ast`
+check(code: string) -> string {
+  return match syntax.parse(code) {
+    Ok(_) => "fine",
+    Failed(error) => "{}:{} {}".format(error.line, error.column, error.message),
   };
 }
-
-evaluateAny(nodes: [Node]) -> ?float {
-  for node in nodes {
-    let value = evaluate(node);
-    if value != null {
-      return value;
-    }
-  }
-  return null;
-}
-
-combine(op: Token, a: ?float, b: ?float) -> ?float {
-  if a == null || b == null {
-    return null;
-  }
-  return match op.kind {
-    Punct(text) => match text {
-      "+" => a + b,
-      "-" => a - b,
-      "*" => a * b,
-      "/" => a / b,
-      _ => null,
-    },
-    _ => null,
-  };
-}
-
-calculate(formula: string) {
-  match syntax.parse(formula + ";") {
-    Ok(root) => print(evaluate(root)),
-    Failed(error) => print("{} at {}".format(error.message, error.column)),
-  }
-}
-calculate("1 + 2 * 3"); // => 7.0
-calculate("(1 + 2) * 3 / 4"); // => 2.25
-calculate("2 * x"); // => null
-calculate("2 * * 3"); // => Expected an expression after `*` at 5
-
-// Paths start in the directory you run `jazz` from, not next to this file
-print(match syntax.parseFile("game.jz") {
-  Ok(_) => "game.jz is fine",
-  Failed(error) => error.message,
-}); // => game.jz is fine
+print(check("let a = 1;")); // => fine
+print(check("let a = ;")); // => 1:9 Expected an expression after `=`

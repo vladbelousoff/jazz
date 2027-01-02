@@ -1,9 +1,7 @@
 // Most values are never null. Only a type with ? in front allows it
 struct Player {
   name: string,
-  target: ?string = null,
 }
-
 findPlayer(name: string) -> ?Player {
   if name == "Ada" {
     return Player { name: "Ada" };
@@ -25,52 +23,14 @@ if player != null {
   print(player.name); // => Ada
 }
 
-// Leaving early works too, and is often easier to read
-greeting(player: ?Player) -> string {
-  if player == null {
-    return "Who is there?";
-  }
-  return "Hello, " + player.name;
-}
-print(greeting(player)); // => Hello, Ada
-print(greeting(null)); // => Who is there?
-
-// So do && and ||, and giving the variable a value
-print(player != null && player.name == "Ada"); // => true
-let best: ?int = null;
-for score in [3, 8, 5] {
-  if best == null || score > best {
-    best = score;
-  }
-}
-print(best); // => 8
-best = 9;
-print(best + 1); // => 10
-
-// It works for fields too. But copy an item of an array or dictionary
-// into a variable first
-struct Player impl {
-  aim() -> string {
-    if self.target == null {
-      return self.name + " waits";
-    }
-    return self.name + " aims at " + self.target;
-  }
-}
-print(guest.aim()); // => Guest waits
-print(Player { ..guest, target: "Ada" }.aim()); // => Guest aims at Ada
-
-// `match` has an arm for null
-enum State {
-  Idle,
-  Running,
-}
-describe(state: ?State) -> string {
-  return match state {
-    null => "unknown",
-    Idle => "idle",
-    Running => "running",
+// `match` can have an arm for null
+let lives = ["Ada": 3, "Bob": 0];
+describe(lives: ?int) -> string {
+  return match lives {
+    null => "Who is that?",
+    0 => "Game over",
+    _ => "Still playing",
   };
 }
-print(describe(null)); // => unknown
-print(describe(State.Running)); // => running
+print(describe(lives["Bob"])); // => Game over
+print(describe(lives["Eve"])); // => Who is that?

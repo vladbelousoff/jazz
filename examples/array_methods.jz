@@ -1,0 +1,30 @@
+// These replace most loops. Like everything, they return new values
+let numbers = 1..6;
+
+// Change every item
+print(numbers.map((n: int) => n * n)); // => [1,4,9,16,25]
+
+// Keep some items
+print(numbers.filter((n: int) => n % 2 == 1)); // => [1,3,5]
+
+// Combine all items into one value, which starts with 0 here
+print(numbers.reduce(0, (sum: int, n: int) => sum + n)); // => 15
+
+// The first match, or null if there is none
+print(numbers.find((n: int) => n > 3)); // => 4
+print(numbers.find((n: int) => n > 9)); // => null
+
+// Ask about the items
+print(numbers.contains(3)); // => true
+print(numbers.any((n: int) => n > 4)); // => true
+print(numbers.all((n: int) => n > 4)); // => false
+
+// Take a part, or turn the order around
+print(numbers.slice(1, 3)); // => [2,3]
+print(numbers.reverse()); // => [5,4,3,2,1]
+
+// One after another, they read like a list of steps
+print(numbers
+  .filter((n: int) => n % 2 == 1)
+  .map((n: int) => n * n)
+  .reverse()); // => [25,9,1]

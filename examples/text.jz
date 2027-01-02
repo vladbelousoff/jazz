@@ -1,0 +1,21 @@
+// Look for a part
+print("sword.png".contains("or")); // => true
+print("sword.png".startsWith("sword")); // => true
+print("sword.png".endsWith(".jpg")); // => false
+
+// Take a part, from the first index up to the second one
+print("sword.png".slice(0, 5)); // => sword
+
+// Split a text into parts, and join them again
+print("1,2,3".split(",")); // => ["1","2","3"]
+print("abc".split("")); // => ["a","b","c"]
+print(["a", "b", "c"].join("-")); // => a-b-c
+
+// Strings never change, so these return new ones
+print("  Ada\n".trim()); // => Ada
+print("a-b-c".replace("-", "+")); // => a+b+c
+
+// Read a number, or get null if it isn't one
+print("12".toInt()); // => 12
+print("1.5".toFloat()); // => 1.5
+print("twelve".toInt()); // => null

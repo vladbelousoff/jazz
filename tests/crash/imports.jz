@@ -1,0 +1,21 @@
+// test: an error in another file shows its name
+import modules.runtime;
+
+print("starts"); // => starts
+print(divide(1, 0));
+// fails: Runtime error at line 2 of modules/runtime.jz in `divide`: Division by zero
+// called from line 5 in `<main>`
+
+// test: an error in an import stops the script before it starts
+import modules.start;
+// fails: Runtime error at line 2 of modules/start.jz in `<modules.start>`: The index 1 is out of range, the array has 1 item
+
+print("never");
+// called from line 10 in `<main>`
+
+// test: an error in a package shows its file
+import numbers;
+
+print([1].map((n: int) => half(n)));
+// fails: Runtime error at line 2 of packages/numbers/numbers.jz in `numbers.half`: Division by zero
+// called from line 19 in `<main>`

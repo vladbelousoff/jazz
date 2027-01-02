@@ -1,18 +1,11 @@
-// Jazz has no exceptions. A function that can fail says so in the type
-// of its result, so nobody can forget about it
+// Jazz has no exceptions. A function that can fail returns a `Result`, which is
+// an enum with the members `Ok` and `Failed`
 import result;
 
-// An optional is enough when the reason is clear
-priceOf(item: string) -> ?int {
-  return ["sword": 50, "bread": 5][item];
-}
-print(priceOf("bread")); // => 5
-print(priceOf("moon")); // => null
+let prices = ["sword": 50, "bread": 5];
 
-// A `Result` can also explain what went wrong. It's an enum with the
-// members `Ok` and `Failed`, and you decide what an `Ok` has
-buy(item: string, coins: int) -> Result<int> {
-  let price = priceOf(item);
+buy(prices: [string: int], item: string, coins: int) -> Result<int> {
+  let price = prices[item];
   if price == null {
     return Result.Failed("Nobody sells a " + item);
   }
@@ -24,32 +17,15 @@ buy(item: string, coins: int) -> Result<int> {
 
 // The only way to the coins is a `match`, which has to handle both
 for item in ["bread", "sword", "moon"] {
-  match buy(item, 20) {
-    Ok(coinsLeft) => { print("{} coins left".format(coinsLeft)); },
-    Failed(message) => { print(message); },
+  match buy(prices, item, 20) {
+    Ok(coins) => { print("{} coins left".format(coins)); }
+    Failed(message) => { print(message); }
   }
 }
 // => 15 coins left
 // => You need 30 more
 // => Nobody sells a moon
 
-// The library has it too, and only its name needs the import. Write an
-// enum of your own if you need more than a message
-
-// A few mistakes only show up while the script runs. They stop it, and
-// you can't catch them, so check first
-itemAt(items: [string], index: int) -> ?string {
-  if index < 0 || index >= items.length() {
-    return null;
-  }
-  return items[index];
-}
-let items = ["sword", "bread"];
-print(itemAt(items, 1)); // => bread
-print(itemAt(items, 2)); // => null
-
-// Wrong, because there is no third item:
-// print(items[2]);
-
-// Wrong, because an int can't be divided by zero:
-// print(10 / (items.length() - 2));
+// A few mistakes only show up while the script runs. They stop it, and you can't
+// catch them, so check first. Wrong, because there is no third item:
+// print(["sword", "bread"][2]);

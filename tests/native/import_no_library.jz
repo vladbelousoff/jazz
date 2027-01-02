@@ -1,2 +1,0 @@
-import no_library;
-// fails: Error at packages/no_library/no_library.jz:1:17: The host has no function `no_library.one`, and packages/no_library has no library

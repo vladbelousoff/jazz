@@ -1,0 +1,8 @@
+import console;
+import process;
+
+print(process.args());
+print(input());
+print(process.environment()["JAZZ_TEST"]);
+console.error("é");
+process.fail("no");

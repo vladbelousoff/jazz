@@ -337,6 +337,22 @@ jazz_read_args(int* count)
 }
 #endif
 
+static void
+jazz_print_help(void)
+{
+  printf("Usage: jazz [<option>...] <file> [<argument>...]\n"
+         "\n"
+         "Runs a script, which gets all arguments after its path.\n"
+         "\n"
+         "  --ast                    Prints the syntax tree as JSON\n"
+         "  --bytecode               Prints the compiled instructions\n"
+         "  --check                  Finds mistakes without running the script\n"
+         "  --debug [<host>:]<port>  Waits for a debugger, then runs the script\n"
+         "  --help                   Prints this\n"
+         "  --packages <directory>   Also looks for packages in this directory\n"
+         "  --version                Prints the version and the system\n");
+}
+
 static bool
 jazz_main(int argc, char* argv[])
 {
@@ -351,6 +367,10 @@ jazz_main(int argc, char* argv[])
   for (int i = 1; i < argc && !path; ++i) {
     if (strcmp(argv[i], "--version") == 0) {
       printf("jazz %s %s\n", JZ_VERSION, jz_native_system());
+      return true;
+    }
+    if (strcmp(argv[i], "--help") == 0) {
+      jazz_print_help();
       return true;
     }
     if (strcmp(argv[i], "--ast") == 0) {
@@ -373,10 +393,8 @@ jazz_main(int argc, char* argv[])
 
   if (!valid || !path || (debug && mode != JAZZ_RUN)) {
     fprintf(stderr,
-            "Usage: %s [--check | --ast | --bytecode | --debug "
-            "[<host>:]<port>] [--packages <directory>] <file> "
-            "[<argument>...]\n",
-            jz_path_basename(argv[0]));
+            "Usage: jazz [<option>...] <file> [<argument>...]\n"
+            "`jazz --help` lists the options\n");
     return false;
   }
 

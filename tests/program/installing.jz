@@ -1,0 +1,24 @@
+import process;
+import testing;
+
+// test: an installed `jazz` finds its library and packages
+// Meson puts everything in here, as if it were the root of the system
+let root = variable("JAZZ_BUILD") + "/tests/installed";
+let place = (path: string) => root + path.split(":").reverse()[0];
+let home = place(variable("JAZZ_HOME"));
+removeAll(root);
+createDirectories(home + "/packages/mine");
+
+let install = ["meson", "install", "-C", variable("JAZZ_BUILD"), "--no-rebuild"];
+let result = start([..install, "--destdir", root], process.Options {});
+if result.code != 0 {
+  print(result.output + result.errors);
+}
+print(entries(home + "/packages").length()); // => 1
+
+// On macOS, the library is only found where it would really be installed
+let options = process.Options { environment: ["DYLD_LIBRARY_PATH": home] };
+for program in [home + "/" + nameOf(variable("JAZZ")), place(variable("JAZZ_LINK"))] {
+  run([program, "scripts/installed.jz"], options); // => [1,2]
+}
+// => [1,2]

@@ -3,44 +3,19 @@ let name = "Ada"; // string
 let level = 3; // int
 let speed = 1.5; // float
 let alive = true; // bool
+print([name, level.toString(), speed.toString(), alive.toString()]);
+// => ["Ada","3","1.5","true"]
 
 // You can also write the type
 let lives: int = 5;
 
-// Variables can get a new value
+// A variable can get a new value
 name = "Bob";
 print(name); // => Bob
 
 // Wrong, because a variable keeps its type:
 // name = 5;
 
-// Short for `level = level + 1`. It works for all math operators
-level += 1;
-print(level); // => 4
-level *= 6;
-level -= 1;
-level /= 2;
-level %= 4;
-print(level); // => 3
-
-// For strings there is only +=
-name += "by";
-print(name); // => Bobby
-
-// A block can change the variables around it. Its own end with it
-if alive {
-  let bonus = 2;
-  lives += bonus;
-}
-print(lives); // => 7
-
-// Wrong, because `bonus` is gone:
-// print(bonus);
-
-// With `let`, a block can also reuse a name. That's a new variable,
-// which hides the outer one until the block ends
-if alive {
-  let speed = "fast";
-  print(speed); // => fast
-}
-print(speed); // => 1.5
+// Short for `lives = lives + 1`. There are also -=, *=, /= and %=
+lives += 1;
+print(lives); // => 6

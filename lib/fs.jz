@@ -16,6 +16,9 @@ export enum WriteResult {
   Failed(message: string),
 }
 
+// On Windows, turns every `\` into `/`, which works everywhere
+export external normalize(path: string) -> string;
+
 // Paths start in the working directory
 export external read(path: string) -> Result<string>;
 

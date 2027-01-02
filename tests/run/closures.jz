@@ -1,18 +1,20 @@
+// test: a closure keeps the parameters of its function
 makeAdder(bonus: int) -> (int) -> int {
   return (value: int) => value + bonus;
 }
+print(makeAdder(5)(10)); // => 15
 
+// test: a closure can call the functions that it keeps
 compose(f: (int) -> int, g: (int) -> int) -> (int) -> int {
   return (value: int) => g(f(value));
 }
+print(compose((x: int) => x + 5, (x: int) => x * x)(1)); // => 36
 
-let addFive = makeAdder(5);
-print(addFive(10)); // => 15
-print(compose(addFive, (x: int) => x * x)(1)); // => 36
+// test: a closure can be called right away
 print(((a: int, b: int) => a - b)(7, 3)); // => 4
 print((() => "no parameters")()); // => no parameters
 
-// The type of the result comes from the body
+// test: the type of the result comes from the body
 let nameOf = (id: int) => {
   if id == 1 {
     return "Ada";
@@ -22,6 +24,7 @@ let nameOf = (id: int) => {
 print(nameOf(1) ?? "nobody"); // => Ada
 print(nameOf(2) ?? "nobody"); // => nobody
 
+// test: a closure can return nothing
 let warn = (loud: bool) => {
   if !loud {
     return;
@@ -33,7 +36,7 @@ warn(true); // => Careful!
 let nothing = () => {};
 nothing();
 
-// A closure copies the local variables that it uses
+// test: a closure copies the local variables that it uses
 snapshot() {
   let count = 1;
   let list = [0];
@@ -45,6 +48,7 @@ snapshot() {
 }
 snapshot();
 
+// test: a closure can be called more than once
 makeList() -> (int) -> [int] {
   let base = [1];
   return (n: int) => [..base, n];
@@ -53,15 +57,20 @@ let grow = makeList();
 print(grow(2)); // => [1,2]
 print(grow(3)); // => [1,3]
 
-// Outside of functions they copy global variables too
+// test: a closure also copies the variables of the file
 let total = 10;
 let add = (n: int) => total + n;
 total = 0;
 print(add(1)); // => 11
-print(add == add); // => true
-let deeper = () => () => add(total) + total;
+
+// test: a closure in a closure copies when the outer one runs
+let total = 0;
+let deeper = () => () => total;
 total = 5;
-print(deeper()()); // => 10
+print(deeper()()); // => 0
+
+// test: a closure copies the variables of a block
+let total = 5;
 if true {
   let base = "block";
   let show = () => "{} {}".format(base, total);
@@ -69,19 +78,24 @@ if true {
   print(show()); // => block 5
 }
 
-// The value can be the only one that uses the old list
+// test: a callback can use the array that its result replaces
 let words = ["a" + "b"];
 words = [1, 2].map((n: int) => words[0] + n.toString());
 print(words); // => ["ab1","ab2"]
+
+// test: an array can be replaced with an item that a closure kept
+let words = ["ab1", "ab2"];
 let last = () => words[1];
 words = [last(), ..words];
 print(words); // => ["ab2","ab1","ab2"]
+
+// test: a closure can keep the closure that it replaces
 let same = () => 0;
 same = () => same() + 1;
 same = () => (() => same() + same())();
 print(same()); // => 2
 
-// Null checks around the closure count as well
+// test: a null check also counts in a closure
 let maybe: ?int = 4;
 if maybe != null {
   let next = () => maybe + 1;
@@ -89,10 +103,11 @@ if maybe != null {
   print(next()); // => 5
 }
 
-// Closures in closures
+// test: closures can return closures
 let digits = (a: int) => (b: int) => (c: int) => a * 100 + b * 10 + c;
 print(digits(1)(2)(3)); // => 123
 
+// test: a variable in a closure can hide the one around it
 hide() {
   let x = 1;
   let f = (y: int) => {
@@ -104,7 +119,7 @@ hide() {
 }
 hide();
 
-// Each round of a loop makes its own
+// test: each round of a loop makes its own closure
 loops() {
   let made: [() -> string] = [];
   for name in ["a", "b"] {
@@ -113,55 +128,64 @@ loops() {
   for f in made {
     print(f());
   }
-  // => aa
-  // => bb
-
-  let chain = (x: int) => x;
-  for i in [1, 2, 3] {
-    chain = (x: int) => chain(x) + i;
-  }
-  print(chain(10)); // => 16
-
-  let countUntilNegative = (items: [int]) => {
-    let n = 0;
-    for item in items {
-      if item < 0 {
-        break;
-      }
-      n += 1;
-    }
-    return n;
-  };
-  print(countUntilNegative([1, 2, -1, 3])); // => 2
 }
 loops();
+// => aa
+// => bb
 
-// In structs and dictionaries. A field needs parentheses, methods come first
-struct Player {
-  hp: int = 100,
-  onHit: (int) -> int = (damage: int) => damage * 2,
+// test: a chain of closures can grow in a loop
+let chain = (x: int) => x;
+for i in [1, 2, 3] {
+  chain = (x: int) => chain(x) + i;
 }
+print(chain(10)); // => 16
 
+// test: a closure can have a loop of its own
+let countUntilNegative = (items: [int]) => {
+  let n = 0;
+  for item in items {
+    if item < 0 {
+      break;
+    }
+    n += 1;
+  }
+  return n;
+};
+print(countUntilNegative([1, 2, -1, 3])); // => 2
+
+// test: a field can be a closure
+struct Player { onHit: (int) -> int = (damage: int) => damage * 2 }
+let player = Player {};
+print((player.onHit)(4)); // => 8
+
+// test: a method can return a closure that keeps the struct
+struct Player { hp: int = 100 }
 struct Player impl {
   healer(amount: int) -> () -> Player {
     return () => Player { ..self, hp: self.hp + amount };
   }
 }
+print(Player {}.healer(5)().hp); // => 105
 
-let player = Player {};
-print((player.onHit)(4)); // => 8
-print(player.healer(5)().hp); // => 105
+// test: a dictionary can contain closures
+let addFive = (x: int) => x + 5;
 let table = ["double": (x: int) => x * 2];
 print((table["double"] ?? addFive)(4)); // => 8
 print((table["none"] ?? addFive)(4)); // => 9
 
-// Equal when they have the same code and copied equal values
+// test: closures are equal when their code and their values are
+makeAdder(bonus: int) -> (int) -> int {
+  return (value: int) => value + bonus;
+}
 print(makeAdder(1) == makeAdder(1)); // => true
 print(makeAdder(1) == makeAdder(2)); // => false
-print(nameOf == nameOf); // => true
-print(addFive); // => <function closure>
+let same = () => 1;
+print(same == same); // => true
 
-// Calls in tail position don't use the stack
+// test: a closure prints as a function
+print(() => 1); // => <function closure>
+
+// test: a tail call in a closure doesn't use the stack
 countdown(n: int, done: (int) -> string) -> string {
   if n == 0 {
     return done(n);
@@ -173,6 +197,7 @@ countdown(n: int, done: (int) -> string) -> string {
 }
 print(countdown(100000, (x: int) => "done")); // => done!!!
 
+// test: the arguments can use the variables that the closure keeps
 manyArguments(prefix: string) -> string {
   let join = (a: string, b: string, c: string, d: string) => prefix + a + b + c + d;
   let x = "x" + prefix;
@@ -180,7 +205,7 @@ manyArguments(prefix: string) -> string {
 }
 print(manyArguments(">")); // => >x>2x>4
 
-// The type of a function without a result has no arrow
+// test: the type of a function without a result has no arrow
 each<T>(items: [T], f: (T)) {
   for item in items {
     f(item);
@@ -195,17 +220,23 @@ each([1, 2], show);
 each(["a"], (text: string) => print(text)); // => a
 each([1], (n: int) => {});
 
+// test: a function can return a closure without a result
 later(n: int) -> () {
   return () => print(n);
 }
-later(3)(); // => 3
-let actions: [()] = [later(4), () => show(5)];
+later(3)();
+let actions: [()] = [later(4), () => print(5)];
 for action in actions {
   action();
 }
+// => 3
 // => 4
 // => 5
 
+// test: an optional field can be a function
+show(n: int) {
+  print(n);
+}
 struct Listener { onHit: ?(int) = null }
 let listener = Listener { onHit: show };
 let onHit = listener.onHit;
@@ -214,7 +245,7 @@ if onHit != null {
 }
 print(Listener {}.onHit == null); // => true
 
-// Brackets around a name are still a part of a comparison
+// test: brackets around a name are still a part of a comparison
 let low = 1;
 let high = 2;
 print(low < (high)); // => true

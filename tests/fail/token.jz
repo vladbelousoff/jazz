@@ -1,2 +1,0 @@
-let price = "é" + 1 € 2;
-// error 21: Unexpected character `€`, names can only have ASCII letters

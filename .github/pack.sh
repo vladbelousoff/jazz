@@ -4,7 +4,7 @@ set -e
 jazz=$(ls build/jazz build/jazz.exe 2>/dev/null | head -n 1)
 name=$("$jazz" --version | tr -d '\r' | tr ' ' '-') # Like jazz-0.1.0-linux-x64
 if [[ $GITHUB_REF == refs/tags/* && $name != "jazz-${GITHUB_REF_NAME#v}-"* ]]; then
-  echo "The tag $GITHUB_REF_NAME needs the same version in include/jz.h, not $name"
+  echo "The tag $GITHUB_REF_NAME needs the same version in meson.build, not $name"
   exit 1
 fi
 

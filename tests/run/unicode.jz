@@ -1,12 +1,14 @@
-// Strings and comments can have any character: Комментарий, 注释, 🎮
+// test: strings and comments can have any character
+// Комментарий, 注释, 🎮
 struct Player { name: string }
 
 let player = Player { name: "Ада" };
 print("Привет, " + player.name + "!"); // => Привет, Ада!
 print(player); // => {"name":"Ада"}
 
-// These two look the same, but the second has a combining accent
+// test: a combining accent makes a different text
 print("é" == "é"); // => false
 
+// test: the keys of a dictionary can have any character
 print(["ключ": "значение", "🎮": "👩‍👩‍👧"]); // => {"ключ":"значение","🎮":"👩‍👩‍👧"}
 print(["ключ": 1]["кл" + "юч"]); // => 1

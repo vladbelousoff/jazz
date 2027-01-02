@@ -1,0 +1,31 @@
+// An array has items of one type
+let ids = [1, 2, 3];
+print(ids[0]); // => 1
+print(ids.length()); // => 3
+
+// Wrong, because these are two types:
+// let mixed = [1, "two"];
+
+// Arrays never change. Use .. to copy the items into a new one
+let more = [0, ..ids, 4];
+print(more); // => [0,1,2,3,4]
+print(ids); // => [1,2,3]
+
+// To "add" an item, give the variable the new array. Jazz reuses the old one if
+// nothing else needs it, so this is fast
+ids = [..ids, 4];
+print(ids); // => [1,2,3,4]
+
+// The same goes for replacing an item
+ids = ids.with(0, 9);
+print(ids); // => [9,2,3,4]
+
+// An empty array needs a type
+let names: [string] = [];
+names = [..names, "Ada"];
+print(names); // => ["Ada"]
+
+// Arrays can contain arrays, and numbers have a short form
+let board = [["x", "o"], ["o", "x"]];
+print(board[1][0]); // => o
+print(1..4); // => [1,2,3]

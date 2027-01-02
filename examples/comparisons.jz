@@ -1,0 +1,20 @@
+let hp = 70;
+print(hp > 50); // => true
+print(hp <= 50); // => false
+
+// == and != work for every type, and look at what is inside
+print("a" + "b" == "ab"); // => true
+print([1, 2] != [1, 2]); // => false
+
+// And, or, not
+print(hp > 0 && hp < 100); // => true
+print(hp == 0 || hp == 100); // => false
+print(!(hp == 0)); // => true
+
+// The right side only runs when it matters. So this never reads the first item
+// of an empty array, which would stop the script
+let items: [int] = [];
+print(items.length() > 0 && items[0] == 1); // => false
+
+// Wrong, because nothing uses the result:
+// hp == 1;

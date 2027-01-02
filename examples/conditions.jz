@@ -1,0 +1,27 @@
+// Conditions need no parentheses, but blocks always need braces
+describe(hp: int) -> string {
+  if hp <= 0 {
+    return "dead";
+  } else if hp < 100 {
+    return "hurt";
+  } else {
+    return "healthy";
+  }
+}
+print(describe(40)); // => hurt
+print(describe(100)); // => healthy
+
+// Wrong, because a condition has to be a bool:
+// if 40 {}
+
+// `match` compares a number, a string or a bool with several values.
+// `_` stands for all others
+greet(language: string) -> string {
+  return match language {
+    "de" => "Hallo",
+    "fr" => "Salut",
+    _ => "Hello",
+  };
+}
+print(greet("fr")); // => Salut
+print(greet("en")); // => Hello

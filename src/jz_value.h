@@ -336,6 +336,10 @@ jz_string_concat(jz_value a, jz_value b, jz_value* out);
 bool
 jz_string_append(jz_value* string, jz_value other);
 
+/* Nothing else can use the string */
+bool
+jz_string_extend(jz_value* string, const char* text, size_t length);
+
 /* In characters, not in bytes */
 size_t
 jz_string_count(jz_value string);

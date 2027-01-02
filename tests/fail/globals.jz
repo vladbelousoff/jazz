@@ -1,23 +1,27 @@
-// Functions can't use the variables of the file
 let count = 1;
 
+// test: a function can't read a variable of the file
 read() -> int {
   return count;
   // error 10: `count` is a global variable, functions and defaults can't use it
 }
 
+// test: a function can't change a variable of the file
 write() {
   count = 2;
   // error 3: `count` is a global variable, functions and defaults can't use it
   count += 1;
   // error 3: `count` is a global variable, functions and defaults can't use it
-  if true {
-    print(later);
-    // error 11: `later` is a global variable, functions and defaults can't use it
-  }
+}
+
+// test: a function can't read a variable that is declared later
+read() -> int {
+  return later;
+  // error 10: `later` is a global variable, functions and defaults can't use it
 }
 let later = 1;
 
+// test: a generic function can't read a variable of the file
 generic<T>(value: T) -> int {
   return count;
   // error 10: `count` is a global variable, functions and defaults can't use it
@@ -25,11 +29,14 @@ generic<T>(value: T) -> int {
 generic(1);
 generic("a");
 
+// test: a default can't read a variable of the file
 struct Player {
   hp: int = count,
   // error 13: `count` is a global variable, functions and defaults can't use it
 }
 
+// test: a method can't read a variable of the file
+struct Player { hp: int }
 struct Player impl {
   heal() -> int {
     return self.hp + count;
@@ -37,28 +44,33 @@ struct Player impl {
   }
 }
 
-// Closures inside of them can't either
+// test: a closure in a function can't read a variable of the file
 makeCounter() -> () -> int {
   return () => count;
   // error 16: `count` is a global variable, functions and defaults can't use it
 }
+
+// test: a closure in a default can't read a variable of the file
 struct Button {
   onClick: () -> int = () => count,
   // error 30: `count` is a global variable, functions and defaults can't use it
 }
 
-// Others copy the variables, so they can't assign to them
+// test: a closure can't assign to a variable of the file
 let set = (n: int) => { count = n; };
 // error 25: The closure can't assign to `count`, it only has a copy
 let add = (n: int) => () => { count += n; };
 // error 31: The closure can't assign to `count`, it only has a copy
+
+// test: a closure can't read a variable that is declared later
 let early = () => tooLate;
 // error 19: Unknown name `tooLate`
 let tooLate = 1;
 
-// These have their own `count`
+// test: a parameter can have the name of a variable of the file
 hide(count: int) -> int {
   let maybe = count;
   return maybe;
 }
 let own = (count: int) => count;
+print([hide(2), own(3)]); // => [2,3]

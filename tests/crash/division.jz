@@ -1,9 +1,0 @@
-half(n: int) -> int {
-  let kept = ["released", "on", "failure"];
-  return n / (n - n); // runtime error in `half`: Division by zero
-}
-
-print("before"); // => before
-print(half(4));
-print("after");
-// called from line 7 in `<main>`

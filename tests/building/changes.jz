@@ -1,0 +1,35 @@
+import fs;
+import process;
+import testing;
+
+usePackages(["hello", "fast"]);
+let main = [variable("JAZZ"), "project/main.jz"];
+
+// test: a package can't be built without Meson
+run(main, withoutMeson());
+// => Error: Can't build the package `fast`: It needs Meson, which isn't installed
+// => exit code 1
+
+// test: only the first start needs Meson
+run(main, process.Options {}); // => 3
+run(main, withoutMeson()); // => 3
+
+// test: a changed package is built again
+run(main, process.Options {}); // => 3
+replaceIn("project/packages/hello/hello.c", "a + b", "a + b * 100");
+run(main, process.Options {}); // => 201
+print(librariesIn("project").length()); // => 1
+
+// test: a changed package is built again after it moved
+run(main, process.Options {}); // => 3
+removeAll("moved here");
+fs.createDirectory("moved here");
+fs.copy("project/main.jz", "moved here/main.jz");
+fs.rename("project/packages", "moved here/packages");
+replaceIn("moved here/packages/hello/hello.c", "a + b", "a + b * 100");
+run([variable("JAZZ"), "moved here/main.jz"], process.Options {}); // => 201
+
+// test: a built package is found from every directory
+run(main, process.Options {}); // => 3
+run([variable("JAZZ"), "main.jz"], process.Options { ..withoutMeson(), directory: "project" });
+// => 3

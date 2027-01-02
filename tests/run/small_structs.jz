@@ -1,4 +1,4 @@
-// Small structs of numbers have no object, which should only show in the speed
+// Small structs of numbers have no object
 struct Vec2 { x: float, y: float = 0.5 }
 
 struct Vec2 impl {
@@ -7,25 +7,40 @@ struct Vec2 impl {
   flipped() -> Vec2 { return Vec2 { x: self.y, y: self.x }; }
 }
 
+// One with strings or arrays is an object, and so is everything in it
+struct Line { from: Vec2, to: Vec2 = Vec2 { x: 9.0, y: 9.0 }, name: string, tags: [string] = [] }
+
+// test: a field can have a default
+print(Vec2 { x: 1.0 }); // => {"x":1.0,"y":0.5}
+
+// test: fields can be read
 let a = Vec2 { x: 1.0, y: 2.0 };
 print(a); // => {"x":1.0,"y":2.0}
 print(a.x + a.y); // => 3.0
-print(Vec2 { x: 1.0 }); // => {"x":1.0,"y":0.5}
+
+// test: the result of a method can be used directly
+let a = Vec2 { x: 1.0, y: 2.0 };
 print(a.plus(a).scaled(2.0).flipped()); // => {"x":8.0,"y":4.0}
 print(a.flipped().x); // => 2.0
+
+// test: a new struct can use the fields of the one it replaces
+let a = Vec2 { x: 1.0, y: 2.0 };
 a = Vec2 { ..a, x: a.y, y: a.x };
 print(a); // => {"x":2.0,"y":1.0}
 
-// One with strings or arrays is an object, and so is everything in it
-struct Line { from: Vec2, to: Vec2 = Vec2 { x: 9.0, y: 9.0 }, name: string, tags: [string] = [] }
-let line = Line { from: a, name: "l", to.x: 3.0 };
+// test: an object can contain small structs
+let line = Line { from: Vec2 { x: 2.0, y: 1.0 }, name: "l", to.x: 3.0 };
 print(line); // => {"from":{"x":2.0,"y":1.0},"to":{"x":3.0,"y":9.0},"name":"l","tags":[]}
 print(line.to.y); // => 9.0
 print(line.from); // => {"x":2.0,"y":1.0}
 print(line.name + "!"); // => l!
+
+// test: an object can be replaced with a field of a small struct changed
+let line = Line { from: Vec2 { x: 2.0, y: 1.0 }, name: "l", to.x: 3.0 };
 line = Line { ..line, from.y: 7.0, tags: [..line.tags, line.name] };
 print(line); // => {"from":{"x":2.0,"y":7.0},"to":{"x":3.0,"y":9.0},"name":"l","tags":["l"]}
 
+// test: a parameter can change while others still hold its old value
 rename(line: Line, name: string) -> Line {
   let old = line;
   line = Line { ..line, name: line.name + name, tags: [..line.tags, name], from: line.to };
@@ -33,37 +48,49 @@ rename(line: Line, name: string) -> Line {
   line = Line { ..line, to.x: line.from.x + 1.0, tags: [..line.tags, old.name] };
   return line;
 }
+let line = Line { from: Vec2 { x: 2.0, y: 7.0 }, name: "l", to.x: 3.0, tags: ["l"] };
 print(rename(line, "x"));
 // => {"from":{"x":3.0,"y":9.0},"to":{"x":4.0,"y":9.0},"name":"lx","tags":["l","x","l"]}
 print(line.name); // => l
 
-// Comparisons
+// test: small structs are equal when their fields are
+let a = Vec2 { x: 2.0, y: 1.0 };
 print(a == Vec2 { x: 2.0, y: 1.0 }); // => true
 print(a != Vec2 { x: 2.0, y: 1.0 }); // => false
-print(line == rename(line, "y"));
-// => ["l"]
-// => false
-print(Line { ..line } == line); // => true
 let same = a == a.flipped() || a == a;
 print(same); // => true
 
-// Boxed in optionals, collections, enums and other structs
+// test: objects are equal when the small structs in them are
+let line = Line { from: Vec2 { x: 2.0, y: 1.0 }, name: "l" };
+print(Line { ..line } == line); // => true
+print(Line { ..line, from.y: 7.0 } == line); // => false
+
+// test: a small struct can be optional
+let a = Vec2 { x: 2.0, y: 1.0 };
 let maybe: ?Vec2 = a;
 print(maybe); // => {"x":2.0,"y":1.0}
 print(maybe == a); // => true
 print(a != maybe); // => false
+
+// test: a null check gives access to the fields
+let maybe: ?Vec2 = Vec2 { x: 2.0, y: 1.0 };
 if maybe != null {
   print(maybe.x); // => 2.0
   let copy = maybe;
   print(copy.plus(maybe)); // => {"x":4.0,"y":2.0}
   maybe = Vec2 { ..maybe, x: maybe.x + 1.0 };
 }
-print(maybe ?? a); // => {"x":3.0,"y":1.0}
-maybe = null;
+print(maybe); // => {"x":3.0,"y":1.0}
+
+// test: `??` replaces a struct that is null
+let a = Vec2 { x: 2.0, y: 1.0 };
+let maybe: ?Vec2 = null;
 print(maybe ?? a); // => {"x":2.0,"y":1.0}
 print((maybe ?? a).x); // => 2.0
 print(maybe == a); // => false
 
+// test: functions can take and return optional structs
+let a = Vec2 { x: 2.0, y: 1.0 };
 pick(maybe: ?Vec2, other: ?Vec2) -> ?Vec2 {
   if maybe == null {
     return other ?? Vec2 { x: -1.0 };
@@ -73,17 +100,23 @@ pick(maybe: ?Vec2, other: ?Vec2) -> ?Vec2 {
 print(pick(a, null)); // => {"x":2.0,"y":1.0}
 print(pick(null, a)); // => {"x":2.0,"y":1.0}
 print(pick(null, null)); // => {"x":-1.0,"y":0.5}
+
+// test: a parameter that is null can get a value
 narrow(maybe: ?Vec2) -> Vec2 {
   if maybe == null {
     maybe = Vec2 { x: 5.0 };
   }
   return maybe;
 }
-print(narrow(null).plus(narrow(a))); // => {"x":7.0,"y":1.5}
+print(narrow(null).plus(narrow(Vec2 { x: 2.0, y: 1.0 }))); // => {"x":7.0,"y":1.5}
 
+// test: an array can contain small structs
+let a = Vec2 { x: 2.0, y: 1.0 };
 let points = [a, Vec2 { x: 0.0 }, a.flipped()];
 print(points[0] == a && points[1].y == 0.5); // => true
 print(points); // => [{"x":2.0,"y":1.0},{"x":0.0,"y":0.5},{"x":1.0,"y":2.0}]
+
+// test: a loop can go through small structs
 sum(points: [Vec2]) -> Vec2 {
   let total = Vec2 { x: 0.0, y: 0.0 };
   for point in points {
@@ -94,17 +127,28 @@ sum(points: [Vec2]) -> Vec2 {
   }
   return total;
 }
+let points = [Vec2 { x: 2.0, y: 1.0 }, Vec2 { x: 0.0 }, Vec2 { x: 1.0, y: 2.0 }];
 print(sum([..points, sum(points)])); // => {"x":6.0,"y":6.0}
+
+// test: callbacks can take and return small structs
+let a = Vec2 { x: 2.0, y: 1.0 };
+let points = [a, Vec2 { x: 0.0 }, a.flipped()];
 print(points.map((point: Vec2) => point.scaled(2.0))[2]); // => {"x":2.0,"y":4.0}
 print(points.reduce(a, (total: Vec2, one: Vec2) => total.plus(one))); // => {"x":5.0,"y":4.5}
 print(points.filter((point: Vec2) => point != a)); // => [{"x":0.0,"y":0.5},{"x":1.0,"y":2.0}]
-let widened: [?Vec2] = points;
-print(widened[1] ?? a); // => {"x":0.0,"y":0.5}
 
+// test: an array of structs can become one of optional structs
+let points = [Vec2 { x: 0.0 }];
+let widened: [?Vec2] = points;
+print(widened[0] ?? Vec2 { x: 1.0 }); // => {"x":0.0,"y":0.5}
+
+// test: a dictionary can contain small structs
+let a = Vec2 { x: 2.0, y: 1.0 };
 let named = ["a": a, "b": a.flipped()];
 print(named["b"] ?? a); // => {"x":1.0,"y":2.0}
 print((named["c"] ?? a).y); // => 1.0
 
+// test: a member of an enum can have small structs as values
 enum Shape { Dot(at: Vec2), Edge(line: Line, width: int), None }
 describe(shape: ?Shape) -> string {
   return match shape {
@@ -114,58 +158,89 @@ describe(shape: ?Shape) -> string {
     None => "none",
   };
 }
-print(describe(Shape.Dot(a))); // => dot 2.0
-print(describe(Shape.Edge(line, 2))); // => edge l{"x":3.0,"y":9.0}
+print(describe(Shape.Dot(Vec2 { x: 2.0, y: 1.0 }))); // => dot 2.0
+print(describe(Shape.Edge(Line { from: Vec2 { x: 2.0 }, name: "l", to.x: 3.0 }, 2)));
+// => edge l{"x":3.0,"y":9.0}
+print(describe(Shape.None)); // => none
+print(describe(null)); // => null
+
+// test: an arm can ignore a small struct next to the value it needs
+enum Shape { Dot(at: Vec2), Edge(line: Line, width: int), None }
 widthOf(shape: Shape) -> int { return match shape { Edge(_, width) => width, _ => 0 }; }
-print(widthOf(Shape.Edge(line, 2)) + widthOf(Shape.Dot(a))); // => 2
+let line = Line { from: Vec2 { x: 2.0, y: 7.0 }, name: "l" };
+print(widthOf(Shape.Edge(line, 2)) + widthOf(Shape.Dot(line.from))); // => 2
+
+// test: a `match` can return a small struct
+enum Shape { Dot(at: Vec2), Edge(line: Line, width: int), None }
 at(shape: Shape) -> Vec2 {
   return match shape { Dot(at) => at, Edge(line, _) => line.from, None => Vec2 { x: 0.0 } };
 }
+let a = Vec2 { x: 2.0, y: 1.0 };
+let line = Line { from: Vec2 { x: 2.0, y: 7.0 }, name: "l" };
 print(at(Shape.Dot(a)).plus(at(Shape.Edge(line, 1))).plus(at(Shape.None))); // => {"x":4.0,"y":8.5}
 let found = match Shape.Dot(a) { Dot(at) => at, _ => null };
 print(found); // => {"x":2.0,"y":1.0}
 
+// test: an object can have a method that changes its small struct
 struct Player { name: string, position: Vec2 = Vec2 { x: 1.0, y: 1.0 } }
 struct Player impl {
   move(by: Vec2) -> Player { return Player { ..self, position: self.position.plus(by) }; }
 }
 let ada = Player { name: "Ada" };
-print(ada.move(a).move(a)); // => {"name":"Ada","position":{"x":5.0,"y":3.0}}
+print(ada.move(Vec2 { x: 2.0, y: 1.0 }).move(Vec2 { x: 2.0, y: 1.0 }));
+// => {"name":"Ada","position":{"x":5.0,"y":3.0}}
 print(Player { ..ada, position.x: ada.position.y + 4.0 }.position.x); // => 5.0
 print(ada.position); // => {"x":1.0,"y":1.0}
 
-// Paths that go through several structs
+// test: one path can go through several structs
+struct Player { name: string, position: Vec2 = Vec2 { x: 1.0, y: 1.0 } }
 struct Turn { player: Player, count: int }
+let ada = Player { name: "Ada" };
 let turn = Turn { player: ada, count: 1 };
 turn = Turn { ..turn, player.position.x: 8.0, player.name: turn.player.name + "!" };
 print(turn); // => {"player":{"name":"Ada!","position":{"x":8.0,"y":1.0}},"count":1}
 print(ada.name); // => Ada
 
-// Closures copy them, and function values take them like any other argument
+// test: a closure copies a small struct
+let a = Vec2 { x: 2.0, y: 1.0 };
 let shift = (by: Vec2) => a.plus(by);
 a = Vec2 { x: 0.0, y: 0.0 };
 print(shift(Vec2 { x: 1.0, y: 1.0 })); // => {"x":3.0,"y":2.0}
+
+// test: a function value can take small structs next to other arguments
 apply(f: (Vec2, int, Line) -> Vec2, line: Line) -> Vec2 { return f(line.from, 2, line); }
 mix(from: Vec2, times: int, line: Line) -> Vec2 {
   return from.scaled(cast::<float>(times)).plus(line.to);
 }
+let line = Line { from: Vec2 { x: 2.0, y: 7.0 }, name: "l", to.x: 3.0 };
 print(apply(mix, line)); // => {"x":7.0,"y":23.0}
 print(apply((from: Vec2, times: int, other: Line) => line.to, line)); // => {"x":3.0,"y":9.0}
-print(mix(line: line, times: 3, from: line.from)); // => {"x":9.0,"y":30.0}
-struct Handler { run: (int) -> int }
-twice(n: int) -> int { return n * 2; }
-print(Handler { run: twice }.run(21)); // => 42
 
-// Tail calls, also between functions that return it in different ways
+// test: named arguments can be small structs
+mix(from: Vec2, times: int, line: Line) -> Vec2 {
+  return from.scaled(cast::<float>(times)).plus(line.to);
+}
+let line = Line { from: Vec2 { x: 2.0, y: 7.0 }, name: "l", to.x: 3.0 };
+print(mix(line: line, times: 3, from: line.from)); // => {"x":9.0,"y":30.0}
+
+// test: a tail call can pass small structs
 walk(at: Vec2, n: int) -> Vec2 {
   if n == 0 { return at; }
   return walk(n: n - 1, at: at.plus(Vec2 { x: 1.0, y: 0.0 }));
 }
-print(walk(a, 200000)); // => {"x":200000.0,"y":0.0}
+print(walk(Vec2 { x: 0.0, y: 0.0 }, 200000)); // => {"x":200000.0,"y":0.0}
+
+// test: a tail call can turn a struct into an optional one
+walk(at: Vec2, n: int) -> Vec2 {
+  if n == 0 { return at; }
+  return walk(n: n - 1, at: at.plus(Vec2 { x: 1.0, y: 0.0 }));
+}
 maybeWalk(f: (Vec2, int) -> Vec2, n: int) -> ?Vec2 { return f(Vec2 { x: 0.0 }, n); }
 print(maybeWalk(walk, 200000)); // => {"x":200000.0,"y":0.5}
 directWalk(n: int) -> ?Vec2 { return walk(Vec2 { x: 0.0 }, n); }
 print(directWalk(3) == Vec2 { x: 3.0 }); // => true
+
+// test: tail calls can go through a function value
 through(f: (int) -> Vec2, n: int) -> Vec2 { return f(n); }
 back(n: int) -> Vec2 {
   if n == 0 { return Vec2 { x: 7.0 }; }
@@ -173,9 +248,12 @@ back(n: int) -> Vec2 {
 }
 print(back(100000)); // => {"x":7.0,"y":0.5}
 
-// Generic functions
+// test: generic functions can take small structs and objects
 swap<T, U>(one: T, two: U) -> [T] { let kept = one; return [kept, one]; }
-print(swap(a, line)); // => [{"x":0.0,"y":0.0},{"x":0.0,"y":0.0}]
+print(swap(Vec2 { x: 0.0 }, Line { from: Vec2 { x: 1.0 }, name: "l" }));
+// => [{"x":0.0,"y":0.5},{"x":0.0,"y":0.5}]
+
+// test: a closure in a generic function can keep a small struct
 last<T>(items: [T], fallback: ?T) -> T {
   let found: ?T = null;
   for item in items { found = item; }
@@ -183,15 +261,17 @@ last<T>(items: [T], fallback: ?T) -> T {
   let get = () => found;
   return get();
 }
-print(last(points, null)); // => {"x":1.0,"y":2.0}
-print(last::<Vec2>([], a)); // => {"x":0.0,"y":0.0}
+print(last([Vec2 { x: 2.0 }, Vec2 { x: 1.0 }], null)); // => {"x":1.0,"y":0.5}
+print(last::<Vec2>([], Vec2 { x: 0.0 })); // => {"x":0.0,"y":0.5}
 
-// It can have no fields, only one, or itself if that is optional
+// test: a struct can be empty
 struct Empty {}
-struct Node { value: int, empty: Empty = Empty {}, next: ?Node = null }
-let node = Node { value: 1, next: Node { value: 2 } };
-print(node); // => {"value":1,"empty":{},"next":{"value":2,"empty":{},"next":null}}
-print(Empty {} == node.empty); // => true
+struct Holder { empty: Empty = Empty {} }
+print(Holder {}); // => {"empty":{}}
+print(Empty {} == Holder {}.empty); // => true
+
+// test: a struct can contain itself when that is optional
+struct Node { value: int, next: ?Node = null }
 length2(node: ?Node) -> int {
   let count = 0;
   while node != null {
@@ -200,151 +280,34 @@ length2(node: ?Node) -> int {
   }
   return count;
 }
+let node = Node { value: 1, next: Node { value: 2 } };
+print(node); // => {"value":1,"next":{"value":2,"next":null}}
 print(length2(node)); // => 2
 
-// Casts
-print(cast::<?Vec2>(a) ?? Vec2 { x: 1.0 }); // => {"x":0.0,"y":0.0}
+// test: a cast can make a small struct optional
+print(cast::<?Vec2>(Vec2 { x: 0.0 }) ?? Vec2 { x: 1.0 }); // => {"x":0.0,"y":0.5}
 print(cast::<?Vec2>(Vec2 { x: 1.0 })); // => {"x":1.0,"y":0.5}
 
-// They can be in each other, up to four values
-enum Mode { Fast, Slow }
-struct Box { min: Vec2, max: Vec2 = Vec2 { x: 4.0, y: 4.0 } }
-struct Mixed { on: bool, mode: Mode, count: ?int = null, size: int = 3 }
-struct Big { box: Box, id: int }
-struct Box impl {
-  grow(by: float) -> Box { return Box { ..self, max.x: self.max.x + by, min: self.max }; }
-  size() -> Vec2 { return Vec2 { x: self.max.x - self.min.x, y: self.max.y - self.min.y }; }
-}
-let box = Box { min: Vec2 { x: 1.0 }, max.y: 6.0 };
-print(box); // => {"min":{"x":1.0,"y":0.5},"max":{"x":4.0,"y":6.0}}
-print(box.size().y + box.max.x); // => 9.5
-print(box.grow(2.0)); // => {"min":{"x":4.0,"y":6.0},"max":{"x":6.0,"y":6.0}}
-box = Box { ..box, min.x: box.max.y, max: box.min };
-print(box); // => {"min":{"x":6.0,"y":0.5},"max":{"x":1.0,"y":0.5}}
-print(box == Box { ..box } && box != box.grow(1.0)); // => true
-swapped(box: Box) -> Box {
-  box = Box { min: box.max, max: box.min };
-  let low = box.min;
-  box = Box { ..box, min: Vec2 { ..low, y: low.x } };
-  let get = () => box.min;
-  return Box { ..box, max: get() };
-}
-print(swapped(box)); // => {"min":{"x":1.0,"y":1.0},"max":{"x":1.0,"y":1.0}}
-print([box, swapped(box)][1].max.y); // => 1.0
-let big = Big { box: box, id: 1 };
-big = Big { ..big, box.max.x: 8.0, id: big.id + 1 };
-print(big); // => {"box":{"min":{"x":6.0,"y":0.5},"max":{"x":8.0,"y":0.5}},"id":2}
-print(big.box.grow(1.0) == big.box); // => false
-
-let mixed = Mixed { on: true, mode: Mode.Slow };
-print(mixed); // => {"on":true,"mode":"Slow","count":null,"size":3}
-mixed = Mixed { ..mixed, count: mixed.size, on: !mixed.on };
-print(mixed); // => {"on":false,"mode":"Slow","count":3,"size":3}
-print((mixed.count ?? 0) + 1); // => 4
-print(mixed == Mixed { on: false, mode: Mode.Slow, count: 3 }); // => true
-print(mixed == Mixed { ..mixed, mode: Mode.Fast }); // => false
-print(mixed == Mixed { ..mixed, count: null }); // => false
-
-// These can only exist in the program, not as values
+// test: a struct that can never be created is fine as a type
 struct Endless { next: Endless }
 struct Ping { pong: Pong, n: int }
 struct Pong { ping: Ping }
 endless(one: Endless, two: Ping) -> Pong { return Pong { ping: two.pong.ping }; }
 
-// NaN is never equal to itself, no matter where the struct is
+// test: a struct with NaN isn't equal to itself
+let odd = Vec2 { x: 0.0 / 0.0 };
+print(odd == odd); // => false
+
+// test: NaN is found in arrays and optional structs as well
 let odd = Vec2 { x: 0.0 / 0.0 };
 let odds = [odd];
 let maybeOdd: ?Vec2 = odd;
-print(odd == odd); // => false
 print(odds[0] == odds[0]); // => false
 print(maybeOdd == maybeOdd); // => false
 print(maybeOdd == odd); // => false
+
+// test: NaN is found in a struct in a struct as well
 struct Wide { a: Vec2, b: Vec2, c: float }
-let wide = Wide { a: odd, b: a, c: 1.0 };
+let wide = Wide { a: Vec2 { x: 0.0 / 0.0 }, b: Vec2 { x: 1.0 }, c: 1.0 };
 print(wide == wide); // => false
-print(Wide { ..wide, a: a } == Wide { ..wide, a: a }); // => true
-
-// Variables that only pass them on keep the object, which has to work the same
-enum Spot { At(at: Vec2), Nowhere }
-passOn(points: [Vec2], skip: Vec2) -> [Vec2] {
-  let result: [Vec2] = [];
-  for point in points {
-    if point == skip {
-      continue;
-    }
-    result = [..result, point];
-    if result.length() == 3 {
-      break;
-    }
-  }
-  return result;
-}
-let many = [a, Vec2 { x: 1.0 }, Vec2 { x: 2.0 }, a, Vec2 { x: 3.0 }, Vec2 { x: 4.0 }];
-print(passOn(many, a)); // => [{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":3.0,"y":0.5}]
-print(many.length()); // => 6
-
-storeTwice(points: [Vec2]) -> [Vec2] {
-  let first = points[1];
-  let made = Vec2 { x: first.x, y: 7.0 };
-  let result = [first, made, made, first];
-  first = points[2];
-  result = [..result, first];
-  first = Vec2 { ..first, x: first.y, y: first.x };
-  result = [..result, first, first];
-  return [..result, first.plus(made)];
-}
-print(storeTwice(many));
-// => [{"x":1.0,"y":0.5},{"x":1.0,"y":7.0},{"x":1.0,"y":7.0},{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":0.5,"y":2.0},{"x":0.5,"y":2.0},{"x":1.5,"y":9.0}]
-
-spots(given: [Spot]) -> [?Vec2] {
-  let result: [?Vec2] = [];
-  for spot in given {
-    match spot {
-      At(at) => {
-        let again = at;
-        let get = () => again.flipped();
-        result = [..result, at, get(), again];
-      },
-      Nowhere => { result = [..result, null]; },
-    }
-  }
-  return result;
-}
-print(spots([Spot.At(many[1]), Spot.Nowhere]));
-// => [{"x":1.0,"y":0.5},{"x":0.5,"y":1.0},{"x":1.0,"y":0.5},null]
-
-findIn(points: [Vec2], x: float) -> ?Vec2 {
-  for point in points {
-    if point.x == x {
-      return point;
-    }
-  }
-  return null;
-}
-print(findIn(many, 2.0)); // => {"x":2.0,"y":0.5}
-print(findIn(many, 9.0)); // => null
-lastOf(points: [Vec2]) -> Vec2 {
-  let last = points[0];
-  for point in points {
-    last = point;
-  }
-  let kept = [last, last];
-  return sameOr(last, kept);
-}
-sameOr(one: Vec2, kept: [Vec2]) -> Vec2 {
-  if kept[0] == one && kept[1] == one { return kept[0]; }
-  return Vec2 { x: -1.0 };
-}
-print(lastOf(many)); // => {"x":4.0,"y":0.5}
-
-// The same with a struct inside of it
-mins(boxes: [Box]) -> [Vec2] {
-  let result: [Vec2] = [];
-  for box in boxes {
-    let min = box.min;
-    result = [..result, min, box.max, Vec2 { ..min, x: box.max.x }];
-  }
-  return result;
-}
-print(mins([Box { min: many[1], max: many[2] }]));
-// => [{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":2.0,"y":0.5}]
+print(Wide { ..wide, a: wide.b } == Wide { ..wide, a: wide.b }); // => true

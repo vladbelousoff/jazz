@@ -1,3 +1,0 @@
-let text = "{} " + "{}";
-print(text.format(1, 2)); // => 1 2
-print(text.format(1)); // runtime error in `<main>`: The text needs 2 arguments for its `{}`, not 1

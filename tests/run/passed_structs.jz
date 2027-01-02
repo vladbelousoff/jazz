@@ -1,0 +1,104 @@
+// A variable that only passes a small struct on keeps its object
+struct Vec2 { x: float, y: float = 0.5 }
+struct Box { min: Vec2, max: Vec2 }
+
+// test: a loop can pass on some of the items
+passOn(points: [Vec2], skip: Vec2) -> [Vec2] {
+  let result: [Vec2] = [];
+  for point in points {
+    if point == skip {
+      continue;
+    }
+    result = [..result, point];
+    if result.length() == 3 {
+      break;
+    }
+  }
+  return result;
+}
+let origin = Vec2 { x: 0.0 };
+let many = [origin, Vec2 { x: 1.0 }, Vec2 { x: 2.0 }, origin, Vec2 { x: 3.0 }, Vec2 { x: 4.0 }];
+print(passOn(many, origin)); // => [{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":3.0,"y":0.5}]
+print(many.length()); // => 6
+
+// test: an array can take the same variable several times
+storeTwice(point: Vec2) -> [Vec2] {
+  let made = Vec2 { x: point.x, y: 7.0 };
+  return [point, made, made, point];
+}
+print(storeTwice(Vec2 { x: 1.0 }));
+// => [{"x":1.0,"y":0.5},{"x":1.0,"y":7.0},{"x":1.0,"y":7.0},{"x":1.0,"y":0.5}]
+
+// test: a variable can change after an array took it
+change(points: [Vec2]) -> [Vec2] {
+  let point = points[0];
+  let result = [point];
+  point = points[1];
+  result = [..result, point];
+  point = Vec2 { ..point, x: point.y, y: point.x };
+  return [..result, point, point];
+}
+print(change([Vec2 { x: 1.0 }, Vec2 { x: 2.0 }]));
+// => [{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":0.5,"y":2.0},{"x":0.5,"y":2.0}]
+
+// test: the value of an enum can go to an array and a closure
+enum Spot { At(at: Vec2), Nowhere }
+struct Vec2 impl {
+  flipped() -> Vec2 { return Vec2 { x: self.y, y: self.x }; }
+}
+spots(given: [Spot]) -> [?Vec2] {
+  let result: [?Vec2] = [];
+  for spot in given {
+    match spot {
+      At(at) => {
+        let again = at;
+        let get = () => again.flipped();
+        result = [..result, at, get(), again];
+      },
+      Nowhere => { result = [..result, null]; },
+    }
+  }
+  return result;
+}
+print(spots([Spot.At(Vec2 { x: 1.0 }), Spot.Nowhere]));
+// => [{"x":1.0,"y":0.5},{"x":0.5,"y":1.0},{"x":1.0,"y":0.5},null]
+
+// test: a loop can return an item as an optional struct
+findIn(points: [Vec2], x: float) -> ?Vec2 {
+  for point in points {
+    if point.x == x {
+      return point;
+    }
+  }
+  return null;
+}
+let many = [Vec2 { x: 1.0 }, Vec2 { x: 2.0 }];
+print(findIn(many, 2.0)); // => {"x":2.0,"y":0.5}
+print(findIn(many, 9.0)); // => null
+
+// test: a variable can be compared after an array took it
+lastOf(points: [Vec2]) -> Vec2 {
+  let last = points[0];
+  for point in points {
+    last = point;
+  }
+  let kept = [last, last];
+  return sameOr(last, kept);
+}
+sameOr(one: Vec2, kept: [Vec2]) -> Vec2 {
+  if kept[0] == one && kept[1] == one { return kept[0]; }
+  return Vec2 { x: -1.0 };
+}
+print(lastOf([Vec2 { x: 1.0 }, Vec2 { x: 4.0 }])); // => {"x":4.0,"y":0.5}
+
+// test: a field that is a struct can be passed on too
+mins(boxes: [Box]) -> [Vec2] {
+  let result: [Vec2] = [];
+  for box in boxes {
+    let min = box.min;
+    result = [..result, min, box.max, Vec2 { ..min, x: box.max.x }];
+  }
+  return result;
+}
+print(mins([Box { min: Vec2 { x: 1.0 }, max: Vec2 { x: 2.0 } }]));
+// => [{"x":1.0,"y":0.5},{"x":2.0,"y":0.5},{"x":2.0,"y":0.5}]

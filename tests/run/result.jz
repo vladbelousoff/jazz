@@ -1,0 +1,24 @@
+import result;
+
+half(n: int) -> Result<int> {
+  if n % 2 == 1 {
+    return Result.Failed("{} is odd".format(n));
+  }
+  return Result.Ok(n / 2);
+}
+
+// test: `Result.Ok` has the value
+print(half(8)); // => {"Ok":{"value":4}}
+
+// test: `Result.Failed` has the message
+print(half(7)); // => {"Failed":{"message":"7 is odd"}}
+
+// test: a generic function can change the type of the value
+map<T, U>(from: Result<T>, f: (T) -> U) -> Result<U> {
+  return match from {
+    Ok(value) => Result.Ok(f(value)),
+    Failed(message) => Result.Failed(message),
+  };
+}
+print(map(half(8), (n: int) => n.toString() + "!")); // => {"Ok":{"value":"4!"}}
+print(map(half(7), (n: int) => "never")); // => {"Failed":{"message":"7 is odd"}}

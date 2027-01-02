@@ -1,0 +1,52 @@
+// Puts queens on a chess board, so that none can take another one. A wrong start
+// ends early, and the search goes on with the next column
+isSafe(queens: [int], column: int) -> bool {
+  let row = queens.length();
+  for otherRow, other in queens {
+    let distance = row - otherRow;
+    if other == column || other == column - distance || other == column + distance {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Each item is the column of the queen in that row
+solve(queens: [int], size: int) -> ?[int] {
+  if queens.length() == size {
+    return queens;
+  }
+  for column in 0..size {
+    if isSafe(queens, column) {
+      let solution = solve([..queens, column], size);
+      if solution != null {
+        return solution;
+      }
+    }
+  }
+  return null;
+}
+
+count(queens: [int], size: int) -> int {
+  if queens.length() == size {
+    return 1;
+  }
+  return (0..size)
+    .filter((column: int) => isSafe(queens, column))
+    .reduce(0, (sum: int, column: int) => sum + count([..queens, column], size));
+}
+
+for queen in solve([], 8) ?? [] {
+  print((0..8).map((column: int) => match column == queen { true => "Q", false => "." }).join(" "));
+}
+// => Q . . . . . . .
+// => . . . . Q . . .
+// => . . . . . . . Q
+// => . . . . . Q . .
+// => . . Q . . . . .
+// => . . . . . . Q .
+// => . Q . . . . . .
+// => . . . Q . . . .
+print("{} ways for 6 queens, {} for 8".format(count([], 6), count([], 8)));
+// => 4 ways for 6 queens, 92 for 8
+print(solve([], 3)); // => null

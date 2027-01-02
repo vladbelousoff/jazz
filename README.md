@@ -102,12 +102,13 @@ sudo meson install -C build/release
 | Command | What it does |
 | --- | --- |
 | `jazz file.jz one two` | Runs a script with the arguments `one` and `two` |
-| `jazz --check file.jz` | Finds the mistakes without running it, also in scripts for other programs |
 | `jazz --ast file.jz` | Prints the syntax tree as JSON |
 | `jazz --bytecode file.jz` | Prints the compiled instructions |
-| `jazz --version` | Prints the version and the system, like `jazz 0.1.0 linux-x64` |
+| `jazz --check file.jz` | Finds the mistakes without running it, also in scripts for other programs |
 | `jazz --debug 25299 file.jz` | Waits for a [debugger](docs/debugging.md), like Visual Studio Code or Neovim |
+| `jazz --help` | Lists all options |
 | `jazz --packages directory file.jz` | Also looks for [packages](docs/native-packages.md) in this directory |
+| `jazz --version` | Prints the version and the system, like `jazz 0.1.0 linux-x64` |
 
 ## The library
 
@@ -117,7 +118,7 @@ Basics like `print`, `input` and `range` are always there. Import the rest:
 | --- | --- |
 | [`console`](lib/console.jz) | Printing to `stderr`, or without a new line ([example](examples/output.jz)) |
 | [`fs`](lib/fs.jz) | Text files, directories, copying ([example](examples/files.jz)) |
-| [`json`](lib/json.jz) | Turning values into JSON and back ([example](examples/output.jz)) |
+| [`json`](lib/json.jz) | Turning values into JSON and back ([example](examples/json.jz)) |
 | [`math`](lib/math.jz) | `sqrt`, `min`, `sin` and the like ([example](examples/math.jz)) |
 | [`process`](lib/process.jz) | The arguments of the script, environment variables, and running other programs ([example](examples/arguments.jz)) |
 | [`result`](lib/result.jz) | `Result<T>`, for functions that can fail ([example](examples/errors.jz)) |
@@ -204,13 +205,18 @@ meson test -C build/sanitize --print-errorlogs
 If Meson says that the linker doesn't support them, install `libasan` and `libubsan`. Or put
 `CC=clang CXX=clang++` in front of the first command, and `-Db_lundef=false` at its end.
 
-**Jazz tests itself.** Most tests are scripts that say what they should print:
+**Jazz tests itself.** Most tests are scripts that say what they should print. A file has many small
+ones, and each runs alone:
 
 ```
+// test: numbers can be added
 print(1 + 2); // => 3
+
+// test: text becomes a number
+print("12".toInt()); // => 12
 ```
 
-To add one, drop a file into the right directory. [testing.jz](tests/testing.jz) explains the
+To add one, write it into the file with that topic. [scripts.jz](tests/scripts.jz) explains all
 comments. The [examples](examples) are tested the same way. The APIs are tested in C++, so you need a
 C++20 compiler.
 
@@ -221,13 +227,12 @@ C++20 compiler.
 | [tests/crash](tests/crash) | Stop with an error while they run |
 | [tests/packages](tests/packages) | Import packages |
 | [tests/native](tests/native) | Import packages with a library in C or C++ |
-
-[program.jz](tests/program.jz) tests the options of `jazz` and installing it, and
-[building.jz](tests/building.jz) what can go wrong while it builds a package.
+| [tests/building](tests/building) | Build packages. New files also need a line in [meson.build](tests/meson.build) |
+| [tests/program](tests/program) | Run `jazz` itself, with all its options |
 
 ### Making a release
 
-1. Change `JZ_VERSION` in [include/jz.h](include/jz.h), and push it to `main`.
+1. Change `version` in [meson.build](meson.build), and push it to `main`.
 2. Push a tag with the same version, like `git tag v0.1.0 && git push origin v0.1.0`.
 3. [GitHub](.github/workflows/release.yml) builds and tests Jazz on Windows, Linux and macOS, and makes
    a **draft** with an archive for each. Check it on the page with the releases, and publish it.

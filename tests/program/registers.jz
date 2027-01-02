@@ -1,0 +1,105 @@
+// Instructions are longer for functions with more than 256 registers
+import fs;
+import testing;
+
+repeat(line: string, count: int) -> string {
+  return range(0, count).map((i: int) => line.replace("#", i.toString())).join("\n");
+}
+
+runLines(lines: [string]) {
+  fs.write("registers.tmp.jz", lines.join("\n"));
+  jazz(["registers.tmp.jz"]);
+}
+
+// test: a function can have 600 variables
+runLines([
+  "sum(start: int) -> int {",
+  repeat("let v# = start + #;", 600),
+  "let sum = v599 - v0;",
+  "for n in [" + repeat("v#,", 600) + "] { sum += n; }",
+  "return sum;",
+  "}",
+  "print(sum(1));",
+]);
+// => 180899
+
+// test: conditions can use variables after the first 256
+runLines([
+  "check(start: int) -> bool {",
+  repeat("let v# = start + #;", 600),
+  "return v599 > v0 && v300 == start + 300;",
+  "}",
+  "print(check(1));",
+]);
+// => true
+
+// test: a function can have 300 strings
+runLines([
+  "join(name: string) -> string {",
+  repeat("let s# = name + \"#\";", 300),
+  "let text = s299;",
+  "for item in [s0, s255, s256] { text += item; }",
+  "return text;",
+  "}",
+  "print(join(\"a\"));",
+]);
+// => a299a0a255a256
+
+// test: structs and closures work after 300 strings
+runLines([
+  "struct Vec2 { x: float, y: float }",
+  "struct Named { name: string, at: Vec2 }",
+  "move(name: string) -> Named {",
+  repeat("let s# = name + \"#\";", 300),
+  "let at = Vec2 { x: 1.0, y: 0.0 };",
+  "let get = (by: float) => Vec2 { ..at, x: at.x + by };",
+  "return Named { ..Named { name: s299, at: get(2.0) }, at.y: 3.0 };",
+  "}",
+  "print(move(\"a\"));",
+]);
+// => {"name":"a299","at":{"x":3.0,"y":3.0}}
+
+// test: a tail call works after 300 strings
+runLines([
+  "last(name: string, n: int) -> string {",
+  repeat("let s# = name + \"#\";", 300),
+  "if n > 0 { return last(s1, n - 1); }",
+  "return s299;",
+  "}",
+  "print(last(\"a\", 2));",
+]);
+// => a11299
+
+// test: a function can have 300 parameters
+runLines([
+  "pick(" + repeat("a#: int,", 300) + ") -> int { return a0 + a255 * a256 - a299; }",
+  "print(pick(" + repeat("#,", 300) + "));",
+]);
+// => 64981
+
+// test: deep calls get more registers
+runLines([
+  "deep(n: int) -> int {",
+  repeat("let d# = n;", 300),
+  "if n == 0 { return 0; }",
+  "return deep(n - 1) + d299 - d0 + 1;",
+  "}",
+  "print(deep(20000) + deep(10));",
+]);
+// => 20010
+
+// test: deep calls with structs, callbacks and function values get more registers
+runLines([
+  "struct Vec2 { x: float, y: float }",
+  "through(f: (Vec2, int) -> Vec2, at: Vec2, n: int) -> Vec2 { return f(at, n); }",
+  "deep(at: Vec2, n: int) -> Vec2 {",
+  repeat("let e# = at.x;", 300),
+  "if n == 0 { return at; }",
+  "if n % 3 == 0 { return through(deep, Vec2 { ..at, y: at.y + 1.0 }, n - 1); }",
+  "let next = [n].reduce(at, (from: Vec2, m: int) => Vec2 { ..from, x: from.x + 1.0 });",
+  "let last = deep(next, n - 1);",
+  "return Vec2 { ..last, x: last.x + e299 - e0 };",
+  "}",
+  "print(deep(Vec2 { x: 0.0, y: 0.0 }, 9000));",
+]);
+// => {"x":6000.0,"y":3000.0}

@@ -1,3 +1,4 @@
+// test: `if` chooses the first branch that is true
 sign(n: int) -> string {
   if n < 0 {
     return "negative";
@@ -11,6 +12,7 @@ print(sign(-1)); // => negative
 print(sign(0)); // => zero
 print(sign(1)); // => positive
 
+// test: a loop can continue and break
 for n in range(0, 10) {
   if n % 2 == 0 {
     continue;
@@ -24,7 +26,7 @@ for n in range(0, 10) {
 // => 3
 // => 5
 
-// Conditions with floats
+// test: conditions can compare floats
 steps(goal: float, step: float) -> int {
   let count = 0;
   let sum = 0.0;
@@ -40,6 +42,7 @@ steps(goal: float, step: float) -> int {
 print(steps(1.0, 0.25)); // => 4
 print(steps(0.0, 0.25)); // => -1
 
+// test: `while` can continue
 let left = 3;
 while left > 0 {
   left -= 1;
@@ -51,7 +54,7 @@ while left > 0 {
 // => 2
 // => 0
 
-// `break` only leaves the inner loop, `return` leaves both
+// test: `break` only leaves the inner loop, `return` leaves both
 firstBig(rows: [[int]]) -> ?int {
   for row in rows {
     for n in row {
@@ -68,7 +71,7 @@ firstBig(rows: [[int]]) -> ?int {
 print(firstBig([[1, -1, 50], [2, 20]])); // => 20
 print(firstBig([[1]])); // => null
 
-// The end of this function can't be reached, so it needs no `return` there
+// test: a function can end with an endless loop
 forever() -> string {
   while true {
     let text = "once";
@@ -77,11 +80,12 @@ forever() -> string {
 }
 print(forever()); // => once
 
+// test: a loop over an empty array never runs
 for unused in cast::<[int]>([]) {
   print("never");
 }
 
-// Blocks can reuse a name
+// test: a block can reuse a name
 let outer = 1;
 for item in [1, 2] {
   let outer = item * 10;
@@ -94,7 +98,7 @@ for item in [1, 2] {
 // => 21
 print(outer); // => 1
 
-// `??` comes before comparisons, and after `+`
+// test: `??` comes before comparisons, and after `+`
 let ages = ["Ada": 36];
 print(ages["Ada"] ?? 0 == 36); // => true
 print(ages["Bob"] ?? 1 + 1); // => 2

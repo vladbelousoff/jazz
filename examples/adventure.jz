@@ -1,0 +1,109 @@
+// A small adventure. In the playground, the box below the output has the
+// commands, and in a terminal you can type your own
+// stdin: take key
+// stdin: go east
+// stdin: go north
+// stdin: go west
+// stdin: take lamp
+// stdin: go east
+// stdin: dance
+// stdin: go north
+struct Room {
+  description: string,
+  exits: [string: string],
+}
+let rooms = [
+  "kitchen": Room { description: "A kitchen. It smells of soup.", exits: ["east": "hall"] },
+  "hall": Room {
+    description: "A hall with a dark stairway.",
+    exits: ["west": "kitchen", "north": "attic"],
+  },
+  "attic": Room { description: "An attic full of treasure. You win!", exits: [:] },
+];
+
+struct World {
+  room: string = "kitchen",
+  items: [string: string] = ["key": "kitchen", "lamp": "kitchen"],
+}
+struct World impl {
+  has(item: string) -> bool { return self.items[item] == "you"; }
+}
+
+enum Command {
+  Go(direction: string),
+  Take(item: string),
+  Unknown,
+}
+parse(line: string) -> Command {
+  let words = line.split(" ");
+  if words.length() != 2 {
+    return Command.Unknown;
+  }
+  return match words[0] {
+    "go" => Command.Go(words[1]),
+    "take" => Command.Take(words[1]),
+    _ => Command.Unknown,
+  };
+}
+
+// The next world, and what happened
+struct Turn {
+  world: World,
+  text: string,
+}
+play(rooms: [string: Room], world: World, command: Command) -> Turn {
+  let nothing = (text: string) => Turn { world, text };
+  match command {
+    Go(direction) => {
+      let exits: [string: string] = [:];
+      let here = rooms[world.room];
+      if here != null {
+        exits = here.exits;
+      }
+      let next = exits[direction] ?? "";
+      let room = rooms[next];
+      if room == null {
+        return nothing("There is only a wall.");
+      }
+      if next == "attic" && !world.has("lamp") {
+        return nothing("It's too dark up there.");
+      }
+      return Turn { world: World { ..world, room: next }, text: room.description };
+    }
+    Take(item) => {
+      if world.items[item] != world.room {
+        return nothing("There is no {} here.".format(item));
+      }
+      return Turn {
+        world: World { ..world, items: [..world.items, item: "you"] },
+        text: "You have the {} now.".format(item),
+      };
+    }
+    Unknown => { return nothing("You can only `go` and `take`."); }
+  }
+}
+
+let world = World {};
+let line = input();
+while line != null && world.room != "attic" {
+  let turn = play(rooms, world, parse(line));
+  print("> {}\n{}".format(line, turn.text));
+  world = turn.world;
+  line = input();
+}
+// => > take key
+// => You have the key now.
+// => > go east
+// => A hall with a dark stairway.
+// => > go north
+// => It's too dark up there.
+// => > go west
+// => A kitchen. It smells of soup.
+// => > take lamp
+// => You have the lamp now.
+// => > go east
+// => A hall with a dark stairway.
+// => > dance
+// => You can only `go` and `take`.
+// => > go north
+// => An attic full of treasure. You win!

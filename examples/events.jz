@@ -1,0 +1,34 @@
+// The members of an enum can carry values
+enum Event {
+  Hit(amount: int, critical: bool),
+  Heal(amount: int),
+  Died,
+}
+let hit = Event.Hit(10, true);
+print(hit); // => {"Hit":{"amount":10,"critical":true}}
+
+// `match` names the values. An arm can be a block
+apply(hp: int, event: Event) -> int {
+  match event {
+    Hit(amount, critical) => {
+      if critical {
+        return hp - amount * 2;
+      }
+      return hp - amount;
+    }
+    Heal(amount) => { return hp + amount; }
+    Died => { return 0; }
+  }
+}
+print(apply(100, hit)); // => 80
+print(apply(100, Event.Heal(5))); // => 105
+
+// `_` skips a value, or stands for all other members
+describe(event: Event) -> string {
+  return match event {
+    Hit(amount, _) => "hit for {}".format(amount),
+    _ => "something else",
+  };
+}
+print(describe(hit)); // => hit for 10
+print(describe(Event.Died)); // => something else

@@ -2,19 +2,23 @@ import a;
 import b;
 import text;
 
-// The packages that other files import aren't there
+// test: an unknown name can belong to a package of the library
 encode(1);
 // error 1: Unknown name `encode`, it needs `import json;`
+
+// test: the packages of other files aren't there
 c.one;
 // error 1: Unknown name `c`
 onlyInC();
 // error 1: Unknown name `onlyInC`, this file doesn't import its package `c`
 let type: c.One = 1;
 // error 11: Unknown package `c`
+
+// test: a package isn't a part of another one
 let deep: a.b.One = 1;
 // error 13: `a.b` is not a package
 
-// Two packages have these
+// test: a name of two packages needs one of them
 both();
 // error 1: `both` is ambiguous, write `a.both` or `b.both`
 a.both();
@@ -22,28 +26,38 @@ let sameType: Both = 1;
 // error 15: `Both` is ambiguous, write `a.Both` or `b.Both`
 // error 22: The value of `sameType` must be a.Both, not int
 
-// Types with the same name are still different types
+// test: types with the same name are still different types
 struct Point { x: int }
 let other: b.Point = Point { x: 1 };
 // error 22: The value of `other` must be b.Point, not Point
 let mixed: a.Point = b.Point { x: 1 };
 // error 22: The value of `mixed` must be a.Point, not b.Point
 
+// test: a package has only its names
 a.missing;
 // error 3: The package `a` has no name `missing`
 a.missing = 1;
 // error 3: The package `a` has no name `missing`
 let missing: a.Missing = 1;
 // error 16: The package `a` has no type `Missing`
+
+// test: a package has only its traits and structs
+struct Point { x: int }
 struct Point impl a.Missing {}
 // error 21: The package `a` has no trait `Missing`
 struct a.Nothing impl {}
 // error 10: The package `a` has no struct `Nothing`
 bounded<T: a.Point>(value: T) {}
 // error 14: The package `a` has no trait `Point`
+
+// test: a type isn't a value
 a.Both;
 // error 3: `Both` is a type, not a value
+
+// test: a variable of a package can't be used
 a.number = 2;
 // error 3: `number` is a global variable of packages/a/a.jz, other files can't use it
+
+// test: a field of a package can't be assigned
 a.point.x = 2;
 // error 3: Fields can't be assigned, use a copy with changes like in `player = Player { ..player, hp: 1 }`

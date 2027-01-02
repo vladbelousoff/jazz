@@ -1,35 +1,55 @@
+// test: a variable keeps its type
 let count = 1;
 count = "two";
 // error 9: The new value of `count` must be int, not string
 count = null;
 // error 9: The new value of `count` must be int, not null
+
+// test: a variable can't get the result of a function without one
+nothing() {}
+let count = 1;
 count = nothing();
 // error 9: The new value of `count` must be int, not nothing
-count += 1.5;
-// error 7: `+=` needs two ints, two floats or two strings, not int and float
-
-let maybe: ?int = 1;
-maybe = "text";
-// error 9: The new value of `maybe` must be ?int, not string
-count = maybe;
-// error 9: The new value of `count` must be int, not ?int
-
-let text = "a";
-text -= "b";
-// error 6: `-=` needs two ints or two floats, not string and string
-
-let count = 2;
-// error 5: `count` is already declared
-let name: int = "Ada";
-// error 17: The value of `name` must be int, not string
-let hero: Missing = 1;
-// error 11: Unknown type `Missing`
 let result = nothing();
 // error 14: The expression has no value
 let typed: int = nothing();
 // error 18: The expression has no value
 
-// Jazz has to know the type
+// test: a short form needs the same type
+let count = 1;
+count += 1.5;
+// error 7: `+=` needs two ints, two floats or two strings, not int and float
+
+// test: an optional variable keeps its type
+let maybe: ?int = 1;
+maybe = "text";
+// error 9: The new value of `maybe` must be ?int, not string
+
+// test: a value that may be null doesn't fit
+let count = 1;
+let maybe: ?int = 1;
+count = maybe;
+// error 9: The new value of `count` must be int, not ?int
+
+// test: strings can't be subtracted
+let text = "a";
+text -= "b";
+// error 6: `-=` needs two ints or two floats, not string and string
+
+// test: a variable can't be declared twice
+let count = 1;
+let count = 2;
+// error 5: `count` is already declared
+
+// test: the value has to fit the type
+let name: int = "Ada";
+// error 17: The value of `name` must be int, not string
+
+// test: a variable needs a known type
+let hero: Missing = 1;
+// error 11: Unknown type `Missing`
+
+// test: the type of an empty value has to be known
 let unclear = null;
 // error 15: The type of null is not known here, add one like in `let unclear: ?int`
 let list = [];
@@ -37,28 +57,41 @@ let list = [];
 let table = [:];
 // error 13: The type of [:] is not known here, add one like in `let table: [string: int]`
 
-// These aren't variables
-struct Player { hp: int }
-nothing() {}
+// test: an unknown name can't be assigned
 unknown = 1;
 // error 1: Unknown name `unknown`
-Player = 1;
-// error 1: `Player` is a type, not a value
-print = 1;
-// error 1: `print` is a function, not a variable
-nothing += 1;
-// error 1: `nothing` is a function, not a variable
+
+// test: a variable has to be declared before it is assigned
 later = 2;
 // error 1: Unknown name `later`
 let later = 1;
 
-change(player: Player, ids: [int]) {
+// test: a type can't be assigned
+struct Player {}
+Player = 1;
+// error 1: `Player` is a type, not a value
+
+// test: a function can't be assigned
+nothing() {}
+print = 1;
+// error 1: `print` is a function, not a variable
+nothing += 1;
+// error 1: `nothing` is a function, not a variable
+
+// test: a parameter can't be declared again
+change(player: int) {
   let player = 1;
   // error 7: `player` is already declared in this block
-  for id in ids {
-    id = "a";
-    // error 10: The new value of `id` must be int, not string
-  }
-  player.hp = 2;
-  // error 10: Fields can't be assigned, use a copy with changes like in `player = Player { ..player, hp: 1 }`
 }
+
+// test: a loop variable keeps its type
+for id in [1, 2] {
+  id = "a";
+  // error 8: The new value of `id` must be int, not string
+}
+
+// test: a field can't be assigned
+struct Player { hp: int }
+let player = Player { hp: 1 };
+player.hp = 2;
+// error 8: Fields can't be assigned, use a copy with changes like in `player = Player { ..player, hp: 1 }`

@@ -1,32 +1,55 @@
-import fs;
+// test: a function needs the right number of arguments
 import json;
-import syntax;
-
-nothing() {}
-
 json.encode(1, 1);
 // error 6: Expected 1 argument, not 2
+
+// test: a value can't be the result of a function without one
+import json;
+nothing() {}
 json.encode(nothing());
 // error 6: The type `T` of `json.encode` can't be nothing
+
+// test: an argument needs the right type
+import json;
 json.pretty(1, 2);
 // error 16: The argument `indent` must be json.Indent, not int
+
+// test: a generic function can't be a value
+import json;
 let encode = json.encode;
 // error 19: `json.encode` is generic, so it can only be called
+
+// test: an enum has only its members
+import json;
 json.Indent.Tabs;
 // error 13: The enum `json.Indent` has no member `Tabs`
 
+// test: a result has no fields
+import fs;
 fs.read("a").text;
 // error 14: result.Result<string> has no field `text`
+
+// test: a package has only its names
+import fs;
 fs.delete("a");
 // error 4: The package `fs` has no name `delete`
+
+// test: a result has the type of its package
+import fs;
 let saved: string = fs.write("a", "b");
 // error 24: The value of `saved` must be string, not fs.WriteResult
 
+// test: a parser needs text
+import syntax;
 syntax.parse(1);
 // error 14: The argument `source` must be string, not int
+
+// test: an enum with values has only its members
+import syntax;
 syntax.TokenKind.Name("a");
 // error 18: The enum `syntax.TokenKind` has no member `Name`
 
+// test: a package has to be imported
 process.args();
 // error 1: Unknown name `process`, it needs `import process;`
 console.write("a");

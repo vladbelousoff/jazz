@@ -1,0 +1,16 @@
+import process;
+import testing;
+
+errorsOf(script: string) -> string {
+  return start([variable("JAZZ"), "project/" + script], process.Options {}).errors;
+}
+
+// test: a package can have no library for this system
+usePackages(["other_system"]);
+print(errorsOf("import_other_system.jz").replace(system(), "<system>").trim());
+// => Error: The package `other_system` has no library for <system>, only for amiga, commodore
+
+// test: a library can be missing
+usePackages(["no_file"]);
+print(errorsOf("import_no_file.jz").split("`: ")[0]); // The rest depends on the system
+// => Error: Can't load project/packages/no_file/missing.so for the package `no_file

@@ -1,68 +1,103 @@
 trait Named {
   name() -> string;
-  rename(name: string) -> Self;
 }
-trait Other {}
 
 struct Player { hp: int }
-struct Player impl Named {
+
+// test: a struct needs every method of the trait
+struct Player impl Named {}
 // error 20: `Player` doesn't implement `name` of `Named`
-// error 20: The signature of `Player.rename` doesn't match the trait `Named`
+
+// test: a method needs the signature of the trait
+struct Player impl Named {
+// error 20: The signature of `Player.name` doesn't match the trait `Named`
+  name() -> int { return 1; }
+}
+
+// test: a struct can't add methods to a trait
+struct Player impl Named {
 // error 20: The trait `Named` has no method `extra`
-  rename(name: int) -> Self { return self; }
+  name() -> string { return "a"; }
   extra() {}
 }
 
+// test: a trait isn't a type
 let named: Named = 1;
 // error 12: The trait `Named` can't be used as a type yet
 use(value: Named) {}
 // error 12: The trait `Named` can't be used as a type yet
 
-// Bounds
+// test: a bound has to be a trait
 unknown<T: Missing>(value: T) {}
 // error 12: Unknown trait `Missing`
 notTrait<T: Player>(value: T) {}
 // error 13: Unknown trait `Player`
+
+// test: a colon needs a bound
 nothing<T: >(value: T) {}
 // error 10: `T` needs a trait after `:`
 
+// test: a type needs the trait of the bound
 greet<T: Named>(value: T) {}
-both<T: Named + Other>(value: T) {}
-
 greet(1);
 // error 1: `greet` needs a type with the trait `Named`, but int doesn't implement it
 greet::<?Player>(null);
 // error 1: `greet` needs a type with the trait `Named`, but ?Player doesn't implement it
 greet([Player { hp: 1 }]);
 // error 1: `greet` needs a type with the trait `Named`, but [Player] doesn't implement it
+
+// test: a type needs every trait of the bound
+trait Other {}
+struct Player impl Named {
+  name() -> string { return "a"; }
+}
+both<T: Named + Other>(value: T) {}
 both(Player { hp: 1 });
 // error 1: `both` needs a type with the trait `Other`, but Player doesn't implement it
 
-// The same methods are not enough
+// test: the same methods are not enough
+greet<T: Named>(value: T) {}
 struct Crate {}
 struct Crate impl {
   name() -> string { return "a"; }
-  rename(name: string) -> Self { return self; }
 }
 greet(Crate {});
 // error 1: `greet` needs a type with the trait `Named`, but Crate doesn't implement it
 
-// The body can only use what the bounds promise
-body<T: Named, U, V: Named>(a: T, b: U, c: V) -> T {
-  a.missing();
-  // error 5: T has no method `missing`, it needs a trait like in `<T: Trait>`
-  a.name(1);
-  // error 5: Expected 0 arguments, not 1
-  a.rename(5);
-  // error 12: The argument `name` must be string, not int
-  a.hp;
-  // error 5: T has no field `hp`
-  b.name();
-  // error 5: U has no method `name`, it needs a trait like in `<U: Trait>`
-  greet(b);
-  // error 3: `greet` needs a type with the trait `Named`, but U doesn't implement it
-  a == c;
-  // error 5: `==` can't compare T and V
-  return c.rename("a");
-  // error 12: The returned value must be T, not V
+// test: a generic value has only the methods of its bound
+body<T: Named>(value: T) {
+  value.missing();
+  // error 9: T has no method `missing`, it needs a trait like in `<T: Trait>`
+  value.hp;
+  // error 9: T has no field `hp`
+}
+
+// test: a generic value without a bound has no methods
+body<T>(value: T) {
+  value.name();
+  // error 9: T has no method `name`, it needs a trait like in `<T: Trait>`
+}
+
+// test: the methods of a bound need the right arguments
+trait Renamed { rename(name: string) -> Self; }
+body<T: Renamed>(value: T) {
+  value.rename();
+  // error 9: Expected 1 argument, not 0
+  value.rename(5);
+  // error 16: The argument `name` must be string, not int
+}
+
+// test: a generic value needs a bound to call a function with one
+greet<T: Named>(value: T) {}
+body<T>(value: T) {
+  greet(value);
+  // error 3: `greet` needs a type with the trait `Named`, but T doesn't implement it
+}
+
+// test: types with the same bound are still different types
+body<T: Named, U: Named>(a: T, b: U) -> T {
+  a == b;
+  // error 5: `==` can't compare T and U
+  return b;
+  // error 10: The returned value must be T, not U
 }

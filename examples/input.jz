@@ -24,4 +24,4 @@ while line != null {
 print("{} others: {}".format(others.length(), others));
 // => 2 others: ["Bob","Eve"]
 
-// Input is always text, and there is no function to parse numbers yet
+// Input is always text. `"12".toInt()` makes a number of it

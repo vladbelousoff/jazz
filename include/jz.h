@@ -4,15 +4,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Has JZ_VERSION, which is set in meson.build */
+#include "jz_version.h"
+
 #if defined(__cplusplus) && __cplusplus >= 201402L \
   || defined(_MSVC_LANG) && _MSVC_LANG >= 201402L
 #define JZ_CONSTEXPR constexpr
 #else
 #define JZ_CONSTEXPR
 #endif
-
-/* The library of a package only works with the version it was built for */
-#define JZ_VERSION "0.1.0"
 
 #if defined(_WIN32)
 #define JZ_EXPORT __declspec(dllexport)

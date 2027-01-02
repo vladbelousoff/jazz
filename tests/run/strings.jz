@@ -1,10 +1,14 @@
+// test: `+` joins strings
 let name = "Ada";
 print("Hello, " + name + "!"); // => Hello, Ada!
-print("a" + "b" == "ab"); // => true
-print("a" + "b" != "ba"); // => true
 print("" + ""); // =>
 print((cast::<?string>(null) ?? "no") + "body"); // => nobody
 
+// test: strings are equal when their characters are
+print("a" + "b" == "ab"); // => true
+print("a" + "b" != "ba"); // => true
+
+// test: a function can return a string that grows
 repeat(text: string, times: int) -> string {
   if times == 0 {
     return "";
@@ -13,26 +17,37 @@ repeat(text: string, times: int) -> string {
 }
 print(repeat("xyz", 3)); // => xyzxyzxyz
 
-// Escape sequences
+// test: a text can have several lines and tabs
 print("one\ntwo\tthree");
 // => one
 // => two	three
+
+// test: a text can have quotes and backslashes
 print("say \"hi\""); // => say "hi"
 print("back\\slash \\n"); // => back\slash \n
+
+// test: a text can have characters by their number
 print("\u{41}\u{e9}\u{E9}\u{20AC}\u{1F3AE}\u{01f3ae}"); // => Aéé€🎮🎮
+
+// test: a text can have a carriage return
 print("a\r\n" == "a" + "\r" + "\n"); // => true
 
-// The length and the index count characters, not bytes
-let mixed = "aé日🎮z";
-print(mixed.length()); // => 5
+// test: the length counts characters, not bytes
+print("aé日🎮z".length()); // => 5
 print("".length()); // => 0
+
+// test: the index counts characters, not bytes
+let mixed = "aé日🎮z";
 print(range(0, 5).map((i: int) => mixed[i])); // => ["a","é","日","🎮","z"]
 print(range(0, 5).reverse().map((i: int) => mixed[i])); // => ["z","🎮","日","é","a"]
 print(mixed[4] + mixed[0] + mixed[3]); // => za🎮
+
+// test: a new string can have an index
 print(("a" + "bc")[2]); // => c
 print(["one", "two"][1][2]); // => o
 print(["a": 1, "b": 2]["cab"[2]]); // => 2
 
+// test: a string that grows has the right length
 let grown = "x";
 for i in range(0, 3) {
   grown += "é";

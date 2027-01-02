@@ -1,0 +1,25 @@
+import process;
+import testing;
+
+let echo = [variable("JAZZ"), "scripts/echo.jz"];
+
+// test: a program gets arguments, input and variables, and returns what it printed
+run([..echo, "a b", "\"", "\\", ""], process.Options {
+  input: "one\ntwo",
+  environment: ["JAZZ_TEST": "é=1"],
+});
+// => ["a b","\"","\\",""]
+// => one
+// => é=1
+// => é
+// => Runtime error at line 8 in `<main>`: no
+// => exit code 1
+
+// test: a program can start in another directory
+run([variable("JAZZ"), "echo.jz"], process.Options { directory: "scripts" });
+// => []
+// => null
+// => null
+// => é
+// => Runtime error at line 8 in `<main>`: no
+// => exit code 1

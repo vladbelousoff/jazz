@@ -1,0 +1,20 @@
+// An enum can work with any type, too
+enum Slot<T> {
+  Empty,
+  Full(item: T),
+}
+take<T>(slot: Slot<T>, other: T) -> T {
+  return match slot {
+    Full(item) => item,
+    Empty => other,
+  };
+}
+
+// Give it a type where you use it
+let pocket: Slot<string> = Slot.Empty;
+print(take(pocket, "nothing")); // => nothing
+pocket = Slot.Full("key");
+print(take(pocket, "nothing")); // => key
+
+// Wrong, because the type of the item is missing:
+// let bag = Slot.Empty;

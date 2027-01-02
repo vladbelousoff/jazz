@@ -1,9 +1,12 @@
-// ASCII characters are shared, which shouldn't show when one of them grows
+// ASCII characters are shared, which shouldn't show
+
+// test: a character that grows leaves the others alone
 let word = "abca";
 let first = word[0];
 first += "!";
 print(first + word[0] + word[3] + "a"[0]); // => a!aaa
 
+// test: a character that grows in a loop leaves the others alone
 letters(text: string) -> [string] {
   let found: [string] = [];
   for i in range(0, text.length()) {
@@ -17,6 +20,7 @@ print(letters("aba")); // => ["a0","a","b1","b","a2","a"]
 print(letters("aéa")); // => ["a0","a","é1","é","a2","a"]
 print(letters("")); // => []
 
+// test: a character can be compared
 count(text: string, wanted: string) -> int {
   let count = 0;
   for i in range(0, text.length()) {
@@ -29,17 +33,22 @@ count(text: string, wanted: string) -> int {
 print(count("banana", "a")); // => 3
 print(count("éa🎮a", "a")); // => 2
 print(count("éa🎮a", "🎮")); // => 1
+
+// test: a character can be a key
 print(["a": 1]["cab"[1]]); // => 1
 
-// The length of values that only exist for it, and of parts of others
+// test: strings and arrays in other values have a length
 struct Row { cells: [string], name: string }
-lengths(row: Row, rows: [[int]], name: ?string) -> [int] {
-  return [
-    row.cells.length(), row.name.length(), rows[1].length(), row.cells[0].length(),
-    (row.name + "é").length(), [..row.cells, "x"].length(), range(0, 7).length(),
-    (name ?? "none").length(), [1, 2].length(),
-  ];
-}
-print(lengths(Row { cells: ["ab" + "c", "d"], name: "né" }, [[], [1, 2, 3]], null));
-// => [2,2,3,3,3,3,7,4,2]
+let row = Row { cells: ["ab" + "c", "d"], name: "né" };
+print([row.cells.length(), row.name.length(), row.cells[0].length()]); // => [2,2,3]
+
+// test: values that only exist for it have a length
+let items = ["a"];
+print([("a" + "é").length(), [..items, "x"].length(), range(0, 7).length()]); // => [2,2,7]
+
+// test: the result of `??` has a length
+length(name: ?string) -> int { return (name ?? "none").length(); }
+print([length(null), length("a")]); // => [4,1]
+
+// test: a callback can return a length
 print(["a", "bcd"].map((text: string) => text.length())); // => [1,3]

@@ -1,3 +1,13 @@
-// The other mistakes are in run/syntax.jz, which reads code from strings
+// More mistakes are in run/syntax.jz, which reads code from strings
+
+// test: a mistake in the grammar stops the script
 let x = 1.5 as int;
 // error 13: Expected `;` after `1.5`
+
+// test: a mistake in the tokens stops the script
+let price = "é" + 1 € 2;
+// error 21: Unexpected character `€`, names can only have ASCII letters
+
+// test: columns count characters, not bytes
+let s = "ééé 🎮"; missing;
+// error 18: Unknown name `missing`

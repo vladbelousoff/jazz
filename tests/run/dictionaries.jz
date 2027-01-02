@@ -1,14 +1,13 @@
-let scores = ["b" + "!": 2, "a": 1, "c": 3];
-
-// In the order of the keys
-for name, score in scores {
+// test: a loop goes through a dictionary in its order
+for name, score in ["b" + "!": 2, "a": 1, "c": 3] {
   print("{} {}".format(name, score));
 }
 // => b! 2
 // => a 1
 // => c 3
 
-for name, score in scores {
+// test: a loop over a dictionary can continue and break
+for name, score in ["b": 2, "a": 1, "c": 3] {
   if score == 2 {
     continue;
   }
@@ -18,13 +17,14 @@ for name, score in scores {
   print(name); // => a
 }
 
-// The loop keeps the dictionary that it started with
+// test: a loop keeps the dictionary that it started with
+let scores = ["a": 1, "b": 2];
 for name, score in scores {
   scores = [..scores, name + "2": score];
 }
-print(scores.length()); // => 6
+print(scores); // => {"a":1,"b":2,"a2":1,"b2":2}
 
-// Both are variables of their own
+// test: the key and the value are variables of their own
 for key, value in [1: [1, 2], 2: []] {
   key += 1;
   value = [..value, key];
@@ -33,6 +33,7 @@ for key, value in [1: [1, 2], 2: []] {
 // => [1,2,2]
 // => [3]
 
+// test: a loop over a dictionary can return
 find(ids: [string: int], wanted: int) -> ?string {
   for name, id in ids {
     if id == wanted {
@@ -41,10 +42,10 @@ find(ids: [string: int], wanted: int) -> ?string {
   }
   return null;
 }
-print(find(scores, 3)); // => c
-print(find(scores, 9)); // => null
+print(find(["a": 1, "b": 3], 3)); // => b
+print(find(["a": 1, "b": 3], 9)); // => null
 
-// Small structs are in registers
+// test: the value can be a small struct
 struct Point {
   x: int,
   y: int,
@@ -56,22 +57,25 @@ for side, point in [Side.Left: Point { x: 1, y: 2 }, Side.Right: Point { x: 3, y
 // => Side.Left 2
 // => Side.Right 12
 
+// test: a dictionary can be empty
 let empty: [string: int] = [:];
 for name, score in empty { print("never"); }
 print(empty.length()); // => 0
 print(empty.keys()); // => []
 print(empty.without("a")); // => {}
 
-print(scores.keys()); // => ["b!","a","c","b!2","a2","c2"]
+// test: `keys` returns an array
+print(["b": 2, "a": 1].keys()); // => ["b","a"]
 print([true: 1].keys()); // => [true]
 
-// The others keep their order, and the original stays as it was
+// test: `without` leaves the original and the order alone
+let scores = ["b": 2, "a": 1, "c": 3];
 let fewer = scores.without("a").without("missing");
-print(fewer.keys()); // => ["b!","c","b!2","a2","c2"]
+print(fewer); // => {"b":2,"c":3}
 print(fewer["a"]); // => null
-print(fewer["c2"]); // => 3
 print(scores["a"]); // => 1
 
+// test: many keys can be removed
 shrink(count: int) -> [int: string] {
   let items: [int: string] = [:];
   for i in 0..count {

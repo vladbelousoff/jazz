@@ -1,19 +1,28 @@
+// test: `split` returns the parts between the separators
 print("a,b,,c".split(",")); // => ["a","b","","c"]
 print("a--b---c".split("--")); // => ["a","b","-c"]
 print("abc".split(",")); // => ["abc"]
 print("".split(",")); // => [""]
 print(",".split(",")); // => ["",""]
+
+// test: `split` without a separator returns the characters
 print("né🎮".split("")); // => ["n","é","🎮"]
 print("".split("")); // => []
+
+// test: `split` can use any character
 print("né🎮é".split("é")); // => ["n","🎮",""]
 
+// test: `slice` returns a part
 print("hello".slice(1, 3)); // => el
 print("né🎮!".slice(1, 3)); // => é🎮
+
+// test: `slice` stops at the ends of the text
 print("né🎮!".slice(2, 99)); // => 🎮!
 print("hello".slice(-1, 2)); // => he
 print("hello".slice(3, 1) == ""); // => true
 print("".slice(0, 1) == ""); // => true
 
+// test: `contains` looks for a part
 print("hello".contains("ell")); // => true
 print("hello".contains("lle")); // => false
 print("hello".contains("hello!")); // => false
@@ -21,28 +30,58 @@ print("aaab".contains("aab")); // => true
 print("hello".contains("")); // => true
 print("né🎮".contains("🎮")); // => true
 
+// test: `startsWith` compares the start
+print("né🎮".startsWith("né")); // => true
+print("né🎮".startsWith("é")); // => false
+print("a".startsWith("ab")); // => false
+print("a".startsWith("")); // => true
+
+// test: `endsWith` compares the end
+print("né🎮".endsWith("🎮")); // => true
+print("né🎮".endsWith("é")); // => false
+print("a".endsWith("ba")); // => false
+print("".endsWith("")); // => true
+
+// test: `trim` removes the space around the text
+print("[{}]".format(" \t a b\r\n".trim())); // => [a b]
+print("[{}]".format(" \n ".trim())); // => []
+print("né".trim()); // => né
+
+// test: `replace` replaces every part that fits
+print("a-b--c".replace("-", "+")); // => a+b++c
+print("aaa".replace("aa", "b")); // => ba
+print("né🎮é".replace("é", "")); // => n🎮
+print("aa".replace("a", "aa")); // => aaaa
+
+// test: `replace` changes nothing when no part fits
+print("abc".replace("d", "e")); // => abc
+print("abc".replace("", "-")); // => abc
+
+// test: `toInt` reads a number
 print("12".toInt()); // => 12
 print("-007".toInt()); // => -7
+print(("4" + "2").toInt() ?? 0); // => 42
+
+// test: `toInt` reads the smallest and the largest number
 print("2147483647".toInt()); // => 2147483647
 print("-2147483648".toInt()); // => -2147483648
-for text in ["2147483648", "-2147483649", "99999999999999999999", "", "-", "+1", " 1", "1 ", "1.0", "0x1", "a"] {
-  if text.toInt() != null {
-    print("wrong: " + text);
-  }
-}
 
+// test: `toInt` returns null for everything else
+let wrong = ["2147483648", "-2147483649", "99999999999999999999", "", "-", "+1", " 1", "1 ", "1.0", "0x1", "a"];
+print(wrong.all((text: string) => text.toInt() == null)); // => true
+
+// test: `toFloat` reads a number
 print("1.5".toFloat()); // => 1.5
 print("-2".toFloat()); // => -2.0
 print("1e3".toFloat()); // => 1000.0
 print("2.5E-1".toFloat()); // => 0.25
 print("0.1".toFloat() == 0.1); // => true
-for text in ["", "-", ".5", "1.", "1e", "1e+", "inf", "nan", "1e99", "0x1", " 1", "1,5", "1.5.1"] {
-  if text.toFloat() != null {
-    print("wrong: " + text);
-  }
-}
-print(("4" + "2").toInt() ?? 0); // => 42
 
+// test: `toFloat` returns null for everything else
+let wrong = ["", "-", ".5", "1.", "1e", "1e+", "inf", "nan", "1e99", "0x1", " 1", "1,5", "1.5.1"];
+print(wrong.all((text: string) => text.toFloat() == null)); // => true
+
+// test: strings are ordered by their characters
 print("a" < "b"); // => true
 print("b" < "a"); // => false
 print("a" < "a"); // => false
@@ -52,6 +91,8 @@ print("" < "a"); // => true
 print("Z" < "a"); // => true
 print("z" >= "é"); // => false
 print("é" < "🎮"); // => true
+
+// test: an order can be a condition
 middle(a: string, b: string, c: string) -> bool {
   return a + "" <= b && b < c + "";
 }

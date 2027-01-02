@@ -8,24 +8,35 @@ show<T>(from: Result<T>) -> string {
   };
 }
 
-// Simple values
+// test: numbers can be decoded
 print(json.decode::<int>("-5")); // => {"Ok":{"value":-5}}
 print(json.decode::<float>("2")); // => {"Ok":{"value":2.0}}
+
+// test: a string can be decoded
 print(json.decode::<string>("\"a\\n\\u00e9\"") == Result.Ok("a\né")); // => true
+
+// test: null and bools can be decoded
 print(json.decode::<?bool>("null")); // => {"Ok":{"value":null}}
 print(json.decode::<?bool>(" true ")); // => {"Ok":{"value":true}}
+
+// test: arrays can be decoded
 print(json.decode::<[[int]]>("[[1],[]]")); // => {"Ok":{"value":[[1],[]]}}
 
-// Dictionaries, whose keys are always strings in JSON
-enum Color { Red, Green }
+// test: a dictionary keeps its order
 print(json.decode::<[string: int]>("{\"b\": 1, \"a\": 2}")); // => {"Ok":{"value":{"b":1,"a":2}}}
+
+// test: the keys of a dictionary can have other types
+enum Color { Red, Green }
 print(show(json.decode::<[int: string]>("{\"1\": \"a\"}"))); // => {"1":"a"}
 print(show(json.decode::<[bool: int]>("{\"true\": 1, \"false\": 0}"))); // => {"true":1,"false":0}
 print(show(json.decode::<[Color: int]>("{\"Green\": 1}"))); // => {"Green":1}
+
+// test: a key has to fit its type
+enum Color { Red, Green }
 print(show(json.decode::<[int: int]>("{\"a\": 1}"))); // => The value has the key `a`, which isn't int
 print(show(json.decode::<[Color: int]>("{\"Blue\": 1}"))); // => The value has the key `Blue`, which isn't Color
 
-// Structs. What is missing gets its default or null
+// test: missing fields get their defaults or null
 struct Point {
   x: int = 1,
   y: int = 2,
@@ -42,63 +53,116 @@ maxHp() -> int { return 100; }
 
 print(show(json.decode::<Player>("{\"name\": \"Ada\", \"age\": 36}")));
 // => {"name":"Ada","hp":-100,"title":"nobody","position":{"x":1,"y":2},"tags":["new"],"friend":null}
+
+// test: the fields replace the defaults
+struct Point {
+  x: int = 1,
+  y: int = 2,
+}
+struct Player {
+  name: string,
+  hp: int = -maxHp(),
+  title: string = "no" + "body",
+  position: Point = Point {},
+  tags: [string] = ["new"],
+  friend: ?Player,
+}
+maxHp() -> int { return 100; }
 let text = "{\"name\": \"Bob\", \"hp\": 3, \"title\": \"\", \"position\": {\"y\": 5}, \"tags\": [], \"friend\": {\"name\": \"Eve\"}}";
 let bob = json.decode::<Player>(text);
 print(show(bob));
 // => {"name":"Bob","hp":3,"title":"","position":{"x":1,"y":5},"tags":[],"friend":{"name":"Eve","hp":-100,"title":"nobody","position":{"x":1,"y":2},"tags":["new"],"friend":null}}
-match bob {
-  Ok(player) => { print(player.position.x + player.position.y); } // => 6
+
+// test: a decoded struct can be used like any other
+struct Point { x: int, y: int }
+match json.decode::<Point>("{\"x\": 1, \"y\": 5}") {
+  Ok(point) => { print(point.x + point.y); } // => 6
   Failed(message) => { print(message); }
 }
 
-// Enums look like in `json.encode`
+// test: an enum is the same after encoding and decoding
+struct Point { x: int = 1, y: int = 2 }
 enum Event {
   Quit,
   Move(to: Point, speed: ?float),
   Group(events: [Event]),
 }
+let events = Event.Group([Event.Quit, Event.Move(Point { x: 3 }, 0.5), Event.Move(Point {}, null)]);
+print(json.decode::<Event>(json.encode(events)) == Result.Ok(events)); // => true
+
+// test: a generic enum is the same after encoding and decoding
 enum Option<T> {
   None,
   Some(value: T),
 }
-let events = Event.Group([Event.Quit, Event.Move(Point { x: 3 }, 0.5), Event.Move(Point {}, null)]);
-print(json.decode::<Event>(json.encode(events)) == Result.Ok(events)); // => true
 let option = Option.Some([Option.Some(1), Option.None]);
 print(json.decode::<Option<[Option<int>]>>(json.encode(option)) == Result.Ok(option)); // => true
 
+// test: a generic function can encode and decode
 again<T>(value: T) -> bool {
   return json.decode::<T>(json.encode(value)) == Result.Ok(value);
 }
+enum Color { Red, Green }
 print(again([Color.Red: [1.5, -0.1]])); // => true
 print(again("\"é🎮\\\n")); // => true
+struct Player { name: string, friend: ?Player }
 print(again(Player { name: "Ada", friend: Player { name: "Bob", friend: null } })); // => true
 
-// What is wrong, and where
+// test: a number has to be an int
 print(show(json.decode::<int>("1.5"))); // => The value must be int, not 1.5
+
+// test: an int has to be in its range
 print(show(json.decode::<int>("2147483648"))); // => The value must be int, not 2147483648
 print(show(json.decode::<int>("-2147483648"))); // => -2147483648
 print(show(json.decode::<int>("-2147483649"))); // => The value must be int, not -2147483649
+
+// test: a float has to be in its range
 print(show(json.decode::<float>("1e300"))); // => The value must be float, not 1e+300
+
+// test: the type of a value has to fit
 print(show(json.decode::<string>("null"))); // => The value must be string, not null
 print(show(json.decode::<[int]>("{}"))); // => The value must be [int], not an object
+print(show(json.decode::<bool>("1"))); // => The value must be bool, not 1
+
+// test: a mistake in an array has its index
 print(show(json.decode::<[int]>("[1, \"2\"]"))); // => `[1]` must be int, not a string
-print(show(json.decode::<Point>("[]"))); // => The value must be Point, not an array
+
+// test: a struct needs an object with all fields that have no default
+struct Player { name: string, hp: int = 1 }
+print(show(json.decode::<Player>("[]"))); // => The value must be Player, not an array
 print(show(json.decode::<Player>("{}"))); // => The value has no `name`
+
+// test: a mistake in nested values has its path
+struct Point { x: int = 1 }
+struct Player { name: string, position: Point = Point {}, friend: ?Player }
 print(show(json.decode::<[Player]>("[{\"name\": \"a\", \"friend\": {\"name\": \"b\", \"position\": {\"x\": true}}}]")));
 // => `[0].friend.position.x` must be int, not true
 print(show(json.decode::<[string: Player]>("{\"a\": {\"name\": \"\", \"friend\": {}}}"))); // => `a.friend` has no `name`
+
+// test: an enum needs one of its members
+enum Color { Red, Green }
 print(show(json.decode::<Color>("\"Blue\""))); // => The value must be Color, which has no member `Blue`
 print(show(json.decode::<Color>("1"))); // => The value must be Color, not 1
+
+// test: a member needs exactly its values
+enum Event { Quit, Move(to: int) }
 print(show(json.decode::<Event>("\"Move\""))); // => The value needs an object with the values of `Move`
 print(show(json.decode::<Event>("{\"Quit\": {}}"))); // => The value has values, but `Quit` has none
-print(show(json.decode::<Event>("{\"Move\": {\"to\": 1}}"))); // => `Move.to` must be Point, not 1
+print(show(json.decode::<Event>("{\"Move\": {\"to\": \"\"}}"))); // => `Move.to` must be int, not a string
+
+// test: a mistake in a generic enum has its path
+enum Option<T> { None, Some(value: T) }
 print(show(json.decode::<Option<int>>("{\"Some\": {\"value\": \"\"}}"))); // => `Some.value` must be int, not a string
+
+// test: a string can't have a null character
 print(show(json.decode::<string>("\"\\u0000\""))); // => The value has the character \u0000
+
+// test: invalid JSON has the place of the mistake
 print(show(json.decode::<int>(""))); // => Invalid JSON at line 1, column 1: unexpected end of data
 print(show(json.decode::<[int]>("[1,\n2"))); // => Invalid JSON at line 2, column 2: unexpected end of data
 print(show(json.decode::<int>("1 2"))); // => Invalid JSON at line 1, column 3: unexpected content after document
 
-// Too deep for the stack of C
+// test: JSON can be nested deeply, but not without an end
 struct Chain { next: ?Chain }
 deep(count: int) -> string {
   let start = "";

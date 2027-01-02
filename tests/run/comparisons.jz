@@ -1,54 +1,71 @@
-// Comparisons in conditions have their own instructions, so each one is here
-// both as a condition and as a value
-enum State { Idle, Running }
-enum Event { Hit(amount: int), Died }
+// Comparisons in conditions have their own instructions
+
+// test: a variable can be compared with null
+check(name: ?string) {
+  if name == null { print("null"); } else { print("not null"); }
+  if null != name { print("not null"); } else { print("null"); }
+  print([name == null, name != null]);
+}
+check("a" + "b");
+// => not null
+// => not null
+// => [false,true]
+check(null);
+// => null
+// => null
+// => [true,false]
+
+// test: a field can be compared with null
 struct Point { x: int, y: int }
-struct Node { name: ?string, point: ?Point = null, next: ?Node = null }
+struct Node { name: ?string = null, point: ?Point = null }
+check(node: Node) {
+  if node.name == null { print("no name"); }
+  if node.point != null { print("a point"); }
+  print([node.name != null, null == node.point]);
+}
+check(Node { name: "a" });
+// => [true,true]
+check(Node { point: Point { x: 1, y: 2 } });
+// => no name
+// => a point
+// => [false,false]
 
+// test: the item of a dictionary can be compared with null
+check(names: [string: string], key: string) {
+  if names[key] == null { print("missing"); }
+  if !(names[key] == null) { print("there"); }
+  print(names[key] != null);
+}
+check(["a": "b"], "a");
+// => there
+// => true
+check(["a": "b"], "b");
+// => missing
+// => false
+
+// test: the result of a call can be compared with null
 text(n: int) -> ?string {
-  if n > 0 {
-    return "text " + n.toString();
-  }
+  if n > 0 { return "text " + n.toString(); }
   return null;
 }
-point(n: int) -> ?Point {
-  if n > 0 {
-    return Point { x: n, y: 0 };
-  }
-  return null;
-}
+print([text(1) == null, text(0) == null]); // => [false,true]
+if text(1) != null && text(0) == null { print("yes"); } // => yes
+if text(0) != null || text(-1) != null { print("never"); }
 
-// Null, in variables and everywhere else
-describe(node: Node, names: [string: string], key: string) -> string {
-  let found = "";
-  if node.name == null { found += "a"; }
-  if node.name != null { found += "b"; }
-  if null == node.next { found += "c"; }
-  if node.point != null { found += "d"; }
-  if names[key] == null { found += "e"; }
-  if names[key] != null && null != node.next { found += "f"; }
-  if !(names[key] == null) || node.next != null { found += "g"; }
-  let isNamed = node.name != null;
-  let isLast = node.next == null;
-  return "{} {} {} {}".format(found, isNamed, isLast, names[key] != null);
-}
-let last = Node { name: "last", point: Point { x: 1, y: 2 } };
-print(describe(last, ["a": "b"], "a")); // => bcdg true true true
-print(describe(Node { name: null, next: last }, ["a": "b"], "b")); // => aeg false false false
-
-results() {
-  print(text(1) == null); // => false
-  print(text(0) == null); // => true
-  if text(1) != null && text(0) == null { print("yes"); } // => yes
-  if text(0) != null || point(0) != null { print("never"); }
-  print(point(1) != null); // => true
-  let value = point(2);
-  if value != null { print(value.x); } // => 2
+// test: a variable can become null
+struct Point { x: int, y: int }
+check() {
+  let value: ?Point = Point { x: 2, y: 0 };
+  if value != null { print(value.x); }
   value = null;
-  if value == null { print("gone"); } // => gone
+  if value == null { print("gone"); }
 }
-results();
+check();
+// => 2
+// => gone
 
+// test: a loop can end at null
+struct Node { next: ?Node = null }
 count(node: ?Node) -> int {
   let count = 0;
   while node != null {
@@ -57,33 +74,73 @@ count(node: ?Node) -> int {
   }
   return count;
 }
-print(count(Node { name: null, next: last })); // => 2
+print(count(Node { next: Node {} })); // => 2
 print(count(null)); // => 0
 
-// Strings
-strings(a: string, b: string) -> string {
-  let found = "";
-  if a == b { found += "a"; } else { found += "b"; }
-  if a != b { found += "c"; } else { found += "d"; }
-  if "key" == a || b == "key" { found += "e"; }
-  if !(a == "key") && b != "" { found += "f"; }
-  if a + "1" == b + "1" { found += "g"; }
-  while a != b { a = b; found += "h"; }
-  return found + (a == b).toString();
+// test: strings can be compared
+check(a: string, b: string) {
+  if a == b { print("same"); } else { print("different"); }
+  if a != b { print("different"); } else { print("same"); }
+  print([a == b, a != b]);
 }
-print(strings("k" + "ey", "key")); // => adegtrue
-print(strings("one", "key")); // => bcefhtrue
-print(strings("", "")); // => adgtrue
+check("k" + "ey", "key");
+// => same
+// => same
+// => [true,false]
+check("", "key");
+// => different
+// => different
+// => [false,true]
 
-// Enums
-enums(state: State, states: [State], event: Event) -> string {
-  let found = "";
-  if state == State.Idle { found += "a"; } else { found += "b"; }
-  if State.Idle != state { found += "c"; }
-  if states[0] == state && states[1] != state { found += "d"; }
-  if event == Event.Hit(1) { found += "e"; }
-  if event != Event.Died { found += "f"; }
-  return found + (state == State.Running).toString();
+// test: a string can be compared with a constant
+check(text: string) {
+  if "key" == text || text == "" { print("one of them"); }
+  if !(text == "key") && text != "" { print("none of them"); }
 }
-print(enums(State.Idle, [State.Idle, State.Running], Event.Hit(1))); // => adeffalse
-print(enums(State.Running, [State.Idle, State.Running], Event.Died)); // => bctrue
+check("k" + "ey"); // => one of them
+check(""); // => one of them
+check("a"); // => none of them
+
+// test: new strings can be compared
+check(a: string, b: string) {
+  if a + "1" == b + "1" { print("same"); } else { print("different"); }
+}
+check("a", "a"); // => same
+check("a", "b"); // => different
+
+// test: a loop can end when strings are equal
+grow(text: string) -> string {
+  while text != "aaa" { text += "a"; }
+  return text;
+}
+print(grow("")); // => aaa
+
+// test: members of an enum can be compared
+enum State { Idle, Running }
+check(state: State, other: State) {
+  if state == State.Idle { print("idle"); } else { print("running"); }
+  if State.Idle != state { print("running"); }
+  if state == other { print("same"); }
+  print([state == State.Running, state != other]);
+}
+check(State.Idle, State.Idle);
+// => idle
+// => same
+// => [false,false]
+check(State.Running, State.Idle);
+// => running
+// => running
+// => [true,true]
+
+// test: members with values can be compared
+enum Event { Hit(amount: int), Died }
+check(event: Event) {
+  if event == Event.Hit(1) { print("hit 1"); }
+  if event != Event.Died { print("alive"); }
+  print(event == Event.Died);
+}
+check(Event.Hit(1));
+// => hit 1
+// => alive
+// => false
+check(Event.Died); // => true

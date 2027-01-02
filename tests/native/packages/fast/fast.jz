@@ -1,7 +1,6 @@
 export external twice(n: int) -> int;
 export external each(items: [int], f: (int) -> int) -> [int];
 
-// An object of the library
 export external struct Counter;
 export external newCounter() -> Counter;
 struct Counter impl { external next() -> int; }

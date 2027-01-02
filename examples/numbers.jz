@@ -1,0 +1,23 @@
+// A division of ints drops the fraction, and % is the remainder
+print((7 + 2) * 3); // => 27
+print(7 / 2); // => 3
+print(7 % 2); // => 1
+
+// Floats keep it
+print(7.0 / 2.0); // => 3.5
+print(1.5e3); // => 1500.0
+
+// Wrong, because Jazz never converts a type by itself:
+// print(1 + 0.5);
+
+// `cast` does
+print(cast::<float>(1) + 0.5); // => 1.5
+print(cast::<int>(2.9)); // => 2
+
+// Big numbers are easier to read with _, and 0x starts a hexadecimal one
+print(1_000_000); // => 1000000
+print(0xFF); // => 255
+
+// Both types have 32 bits. Ints wrap around, and floats become infinite
+print(2147483647 + 1); // => -2147483648
+print(1.0 / 0.0); // => inf

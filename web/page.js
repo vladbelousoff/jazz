@@ -1,12 +1,23 @@
 "use strict";
 
 const GROUPS = [
-  ["The basics", ["hello", "variables", "operators", "strings", "control_flow", "functions", "closures"]],
-  ["Working with data", ["collections", "structs", "builtins", "enums", "optionals", "errors"]],
-  ["Reusing code", ["generics", "traits", "imports", "game", "game/vectors"]],
-  ["Using the library", ["output", "input", "arguments", "files", "math", "parsing"]],
+  ["The basics", [
+    "hello", "variables", "blocks", "numbers", "comparisons", "strings", "formatting", "text",
+    "conditions", "loops", "functions", "recursion",
+  ]],
+  ["Functions as values", ["callbacks", "closures"]],
+  ["Working with data", [
+    "arrays", "array_methods", "sorting", "dictionaries", "structs", "methods", "enums", "events",
+    "optionals", "null_checks", "errors",
+  ]],
+  ["Reusing code", ["generics", "generic_enums", "traits", "imports", "game"]],
+  ["Using the library", [
+    "output", "input", "arguments", "json", "files", "directories", "math", "parsing",
+  ]],
   ["Talking to C and C++", ["externals"]],
-  ["Putting it together", ["battle", "life"]],
+  ["Games", ["battle", "adventure", "save_game"]],
+  ["Algorithms", ["life", "mandelbrot", "queens", "maze", "routes"]],
+  ["Tools", ["words", "undo", "calculator", "robot"]],
 ];
 
 const STARTER = `import json;

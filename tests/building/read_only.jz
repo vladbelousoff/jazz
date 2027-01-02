@@ -1,0 +1,13 @@
+import fs;
+import process;
+import testing;
+
+// test: a package that can't be written to is built in the cache
+usePackages(["hello", "fast"]);
+fs.write("project/packages/hello/build", ""); // A file is in the way
+let home = variable("JAZZ_BUILD") + "/tests/cache";
+removeAll(home);
+let environment = ["XDG_CACHE_HOME": home, "HOME": home, "LOCALAPPDATA": home];
+let main = [variable("JAZZ"), "project/main.jz"];
+run(main, process.Options { environment: environment }); // => 3
+run(main, process.Options { environment: [..environment, "PATH": ""] }); // => 3

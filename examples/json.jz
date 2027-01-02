@@ -1,0 +1,27 @@
+import json;
+
+struct Player {
+  name: string,
+  hp: int = 100,
+}
+let ada = Player { name: "Ada" };
+
+// For other programs, and for people
+print(json.encode([ada])); // => [{"name":"Ada","hp":100}]
+print(json.pretty(ada, json.Indent.TwoSpaces));
+// => {
+// =>   "name": "Ada",
+// =>   "hp": 100
+// => }
+
+// And back. The type goes after ::, and you get a `Result`
+load(text: string) -> string {
+  return match json.decode::<Player>(text) {
+    Ok(player) => player.toString(),
+    Failed(message) => message,
+  };
+}
+
+// A missing field gets its default, or null if it is optional
+print(load("{\"name\": \"Bob\"}")); // => {"name":"Bob","hp":100}
+print(load("{\"name\": 5}")); // => `name` must be string, not 5

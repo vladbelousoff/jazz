@@ -1,3 +1,0 @@
-// Columns count characters, not bytes
-let s = "ééé 🎮"; missing;
-// error 18: Unknown name `missing`

@@ -1,21 +1,22 @@
-// The host has to implement everything, also what nobody calls
+// test: the host has to implement every function, even unused ones
 external playSound(name: string);
 // error 10: The host has no function `playSound`
+print("This doesn't run");
 
+// test: the host has to implement every method
 external struct Texture;
 struct Texture impl {
   external width() -> int;
   // error 12: The host has no function `Texture.width`
 }
 
-// Once for each type that the script uses
+// test: a generic function is needed once for each type that the script uses
 external load<T>() -> ?T;
 // error 10: The host has no function `load`
 // error 10: The host has no function `load`
 load::<int>();
 load::<string>();
 
-// Nobody uses it, so there is nothing to check
+// test: a generic function that nobody uses isn't needed
 external save<T>(value: T);
-
-print("This doesn't run");
+print("This runs"); // => This runs

@@ -1,30 +1,51 @@
+// test: a text needs as many values as `{}`
 "{} {}".format(1);
 // error 9: The text needs 2 arguments for its `{}`, not 1
 "{}".format(1, 2);
 // error 6: The text needs 1 argument for its `{}`, not 2
+
+// test: `{}` is empty
 "{0}".format(1);
 // error 7: Use `{}` for a value or `{{` for a brace, not a single `{`
+
+// test: a single brace isn't text
 "}".format();
 // error 5: Use `}}` for a brace, not a single `}`
+
+// test: `format` has no named arguments
 "{}".format(value: 1);
 // error 13: `format` has no named arguments
+
+// test: `format` has no types
 "{}".format::<int>(1);
 // error 6: `format` is not generic
+
+// test: `format` can't be a value
 let a = "{}".format;
 // error 14: The method `format` can only be called
+
+// test: a text that may be null can't be formatted
 cast::<?string>("{}").format(1);
 // error 23: The value is ?string and may be null, use `??` first
 
+// test: a value of a function without a result can't be formatted
 nothing() {}
 "{}".format(nothing());
 // error 13: The expression has no value
 
-// It is the same with `toString`
+// test: `toString` has no parameters
 1.toString(2);
 // error 3: Expected 0 arguments, not 1
+
+// test: a value that may be null has no `toString`
 cast::<?int>(null).toString();
 // error 20: The value is ?int and may be null, use `??` first
+
+// test: a function without a result has no `toString`
+nothing() {}
 nothing().toString();
 // error 11: nothing has no method `toString`
+
+// test: `toString` can't be a value
 let b = 1.toString;
 // error 11: The method `toString` can only be called

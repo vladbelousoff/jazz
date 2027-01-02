@@ -1,15 +1,15 @@
 import json;
 
-struct Player { name: string, hp: int = 100 }
-enum Event { Hit(amount: int), Died }
-
-let players = [Player { name: "Ada" }, Player { name: "Bob", hp: 5 }];
-
+// test: a function can take any type
 identity<T>(value: T) -> T { return value; }
 print(identity(3)); // => 3
 print(identity("a" + "b")); // => ab
-print(identity::<?Player>(null)); // => null
 
+// test: the type can be written
+identity<T>(value: T) -> T { return value; }
+print(identity::<?int>(null)); // => null
+
+// test: the type can come from an array
 first<T>(items: [T]) -> ?T {
   for item in items { return item; }
   return null;
@@ -18,39 +18,54 @@ print(first([1, 2])); // => 1
 print(first::<int>([])); // => null
 print(first([null, 3])); // => null
 
+// test: values of any type can be compared
 has<T>(items: [T], wanted: T) -> bool {
   for item in items { if item == wanted { return true; } }
   return false;
 }
 print(has(["a", "b"], "a" + "")); // => true
 print(has([1, null], 2)); // => false
-print(has([Event.Hit(1), Event.Died], Event.Hit(1))); // => true
-print(has(players, Player { name: "Bob" })); // => false
 
+// test: enums and structs can be compared in a generic function
+has<T>(items: [T], wanted: T) -> bool {
+  for item in items { if item == wanted { return true; } }
+  return false;
+}
+enum Event { Hit(amount: int), Died }
+print(has([Event.Hit(1), Event.Died], Event.Hit(1))); // => true
+struct Player { name: string, hp: int = 100 }
+print(has([Player { name: "Ada" }], Player { name: "Ada" })); // => true
+print(has([Player { name: "Ada" }], Player { name: "Bob" })); // => false
+
+// test: a function can have several types
 compose<A, B, C>(f: (A) -> B, g: (B) -> C) -> (A) -> C {
   return (value: A) => g(f(value));
 }
 print(compose((n: int) => n + 1, (n: int) => n.toString() + "!")(4)); // => 5!
 
-// `null` makes the type optional
+// test: null makes the type optional
 orElse<T>(value: ?T, other: T) -> T { return value ?? other; }
 print(orElse(null, 7)); // => 7
-print(orElse(first(players), Player { name: "none" }).name); // => Ada
+print(orElse(cast::<?string>(null), "none")); // => none
 print(orElse::<?int>(null, null)); // => null
+
+// test: a callback can take and return optional values
 print([1, 2].map((n: ?int) => n ?? 0)); // => [1,2]
 print([1].map::<int, ?int>((n: int) => cast::<?int>(null))); // => [null]
 
-// Generic functions call themselves and each other
+// test: a generic function can call itself
 repeat<T>(value: T, n: int) -> [T] {
   if n == 0 { return []; }
   return [value, ..repeat(value, n - 1)];
 }
 print(repeat("x", 3)); // => ["x","x","x"]
 
+// test: a generic function can call one that is declared later
 pairs<T>(items: [T]) -> [[T]] { return items.map((item: T) => two(item)); }
 two<T>(item: T) -> [T] { return [item, item]; }
 print(pairs([1.5, 2.5])); // => [[1.5,1.5],[2.5,2.5]]
 
+// test: generic functions can call each other without using the stack
 even<T>(value: T, n: int) -> string {
   if n == 0 { return "even {}".format(value); }
   return odd(value, n - 1);
@@ -62,21 +77,28 @@ odd<T>(value: T, n: int) -> string {
 print(even([1], 100001)); // => odd [1]
 print(even("b", 100000)); // => even b
 
-// Methods, dictionaries and named arguments
+// test: a method can be generic
+struct Player { name: string, hp: int = 100 }
 struct Player impl {
   with<T>(value: T, f: (Player, T) -> Player) -> Player { return f(self, value); }
 }
-print(players[0].with(5, (p: Player, n: int) => Player { ..p, hp: n })); // => {"name":"Ada","hp":5}
-print(players[0].with::<string>(value: "Eve", f: (p: Player, name: string) => Player { ..p, name: name }));
+let ada = Player { name: "Ada" };
+print(ada.with(5, (p: Player, n: int) => Player { ..p, hp: n })); // => {"name":"Ada","hp":5}
+print(ada.with::<string>(value: "Eve", f: (p: Player, name: string) => Player { ..p, name: name }));
 // => {"name":"Eve","hp":100}
+
+// test: the type can come from a dictionary or a named argument
 get<T>(items: [string: T], key: string) -> ?T { return items[key]; }
 print(get(["a": [1]], "a")); // => [1]
 print(get(key: "b", items: ["a": 1.5])); // => null
 
-// Closures and matches can use T too
+// test: a closure can return a value of any type
 constant<T>(value: T) -> () -> T { return () => value; }
 print(constant("o" + "ne")()); // => one
 print(constant([1, 2])()[1]); // => 2
+
+// test: a `match` can return a value of any type
+enum Event { Hit(amount: int), Died }
 choose<T>(event: Event, hit: T, other: T) -> T {
   let result = other;
   match event {
@@ -87,9 +109,9 @@ choose<T>(event: Event, hit: T, other: T) -> T {
 }
 print(choose(Event.Hit(2), "hit", "other")); // => hit
 print(choose(Event.Hit(1), 1.5, 2.5)); // => 2.5
-print(choose(Event.Died, players, [])); // => []
+print(choose(Event.Died, [1], [])); // => []
 
-// Only a trait would let the function see the method of the struct
+// test: a generic function doesn't see the methods of a struct
 struct Loud { text: string }
 struct Loud impl {
   toString() -> string { return self.text + "!"; }
@@ -97,9 +119,12 @@ struct Loud impl {
 describe<T>(value: T) -> string { return value.toString() + json.encode(value); }
 print(Loud { text: "a" }.toString()); // => a!
 print(describe(Loud { text: "a" })); // => {"text":"a"}{"text":"a"}
+
+// test: a generic function can turn null into text
+describe<T>(value: T) -> string { return value.toString() + json.encode(value); }
 print(describe(cast::<?int>(null))); // => nullnull
 
-// These aren't type arguments
+// test: comparisons aren't type arguments
 let a = 1;
 let b = 2;
 let c = 3;

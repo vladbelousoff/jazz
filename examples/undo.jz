@@ -1,0 +1,81 @@
+// A text editor with undo and redo. Values never change, so the old text is
+// still there, and a history is only an array of it
+enum Edit {
+  Type(text: string),
+  Erase(count: int),
+  Replace(old: string, new: string),
+  Undo,
+  Redo,
+}
+
+struct Editor {
+  text: string = "",
+  before: [string] = [],
+  after: [string] = [],
+}
+
+struct Editor impl {
+  // A new text makes it impossible to redo the old ones
+  change(text: string) -> Self {
+    return Editor { text, before: [..self.before, self.text] };
+  }
+
+  apply(edit: Edit) -> Self {
+    return match edit {
+      Type(text) => self.change(self.text + text),
+      Erase(count) => self.change(self.text.slice(0, self.text.length() - count)),
+      Replace(old, new) => self.change(self.text.replace(old, new)),
+      Undo => self.undo(),
+      Redo => self.redo(),
+    };
+  }
+
+  undo() -> Self {
+    let last = self.before.length() - 1;
+    if last < 0 {
+      return self;
+    }
+    return Editor {
+      text: self.before[last],
+      before: self.before.slice(0, last),
+      after: [..self.after, self.text],
+    };
+  }
+
+  redo() -> Self {
+    let last = self.after.length() - 1;
+    if last < 0 {
+      return self;
+    }
+    return Editor {
+      text: self.after[last],
+      before: [..self.before, self.text],
+      after: self.after.slice(0, last),
+    };
+  }
+}
+
+let editor = Editor {};
+for edit in [
+  Edit.Type("Hello"),
+  Edit.Type(" wurld"),
+  Edit.Replace("wurld", "world"),
+  Edit.Undo,
+  Edit.Undo,
+  Edit.Redo,
+  Edit.Erase(6),
+  Edit.Type(", Ada"),
+  Edit.Redo,
+] {
+  editor = editor.apply(edit);
+  print("{}: \"{}\"".format(edit, editor.text));
+}
+// => {"Type":{"text":"Hello"}}: "Hello"
+// => {"Type":{"text":" wurld"}}: "Hello wurld"
+// => {"Replace":{"old":"wurld","new":"world"}}: "Hello world"
+// => Edit.Undo: "Hello wurld"
+// => Edit.Undo: "Hello"
+// => Edit.Redo: "Hello wurld"
+// => {"Erase":{"count":6}}: "Hello"
+// => {"Type":{"text":", Ada"}}: "Hello, Ada"
+// => Edit.Redo: "Hello, Ada"

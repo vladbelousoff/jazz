@@ -1,0 +1,18 @@
+// A function can call itself
+factorial(n: int) -> int {
+  if n <= 1 {
+    return 1;
+  }
+  return n * factorial(n - 1);
+}
+print(factorial(5)); // => 120
+
+// A call right after `return` needs no extra memory, so this one could go on
+// forever. Above, the multiplication still waits for the result
+sum(n: int, total: int) -> int {
+  if n == 0 {
+    return total;
+  }
+  return sum(n - 1, total + n);
+}
+print(sum(10_000, 0)); // => 50005000

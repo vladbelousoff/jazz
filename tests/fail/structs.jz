@@ -1,52 +1,93 @@
-external struct Texture;
-
 struct Vec2 { x: float, y: float }
 
+// test: a struct needs all fields without a default
 Vec2 { x: 1.0 };
 // error 1: The field `y` is missing
+
+// test: a struct has only its fields
 Vec2 { x: 1.0, y: 2.0, z: 3.0 };
 // error 24: Vec2 has no field `z`
+
+// test: a field needs the right type
 Vec2 { x: 1, y: 2.0 };
 // error 11: The field must be float, not int
+
+// test: a field is set once
 Vec2 { x: 1.0, x: 2.0, y: 2.0 };
 // error 16: The field is already set
+
+// test: the spread comes first
 Vec2 { x: 1.0, ..Vec2 { x: 1.0, y: 2.0 } };
 // error 16: The spread must be the first item of a struct literal
+
+// test: a struct has only its methods
 Vec2 { x: 1.0, y: 2.0 }.length();
 // error 25: Vec2 has no method `length`
+
+// test: a struct that may be null has no fields
 cast::<?Vec2>(null).x;
 // error 21: The value is ?Vec2 and may be null, use `??` first
+
+// test: only the host can create its types
+external struct Texture;
 Texture {};
 // error 1: `Texture` can't be created with a literal
 
+// test: a default needs the right type
 struct Player {
   hp: int = "full",
   // error 13: The default must be int, not string
+}
+
+// test: a field can't be declared twice
+struct Player {
+  hp: int,
   hp: int,
   // error 3: The field `hp` is already declared
+}
+
+// test: a field needs a known type
+struct Player {
   kind: Unknown,
   // error 9: Unknown type `Unknown`
 }
 
+// test: a field needs a value before its fields
 struct Line { from: Vec2 }
 Line { from.x: 1.0 };
 // error 8: `from` needs a value before its fields
 
+// test: a method can't have the name of a field
+struct Line { from: Vec2 }
 struct Line impl {
   from() {}
   // error 3: `Line` already has a member `from`
+}
+
+// test: a method can't be a value
+struct Line impl {
   length() {}
 }
-let measure = Line { from: Vec2 { x: 1.0, y: 1.0 } }.length;
-// error 54: The method `length` can only be called
+struct Line {}
+let measure = Line {}.length;
+// error 23: The method `length` can only be called
 
+// test: a struct can't be declared twice
+struct Player {}
 struct Player {}
 // error 8: The type `Player` is already declared
+
+// test: methods need a known struct
 struct Missing impl {}
 // error 8: Unknown struct `Missing`
 
-// Short fields
+// test: a variable has to fit the field with its name
 let x = 1;
+let y = 1.0;
 let short = Vec2 { x, y };
 // error 20: The field must be float, not int
+
+// test: a field without a value needs a variable with its name
+let x = 1.0;
+let short = Vec2 { x, y };
 // error 23: Unknown name `y`

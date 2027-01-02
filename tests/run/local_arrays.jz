@@ -1,8 +1,6 @@
-// Small arrays of simple values can be in registers while they are in a
-// variable, which should only show in the speed
-enum Mode { Slow, Fast }
-struct Vec2 { x: int, y: int }
+// Small arrays of simple values can be in registers, too
 
+// test: a loop can read the items by index
 reads(n: int) -> int {
   let items = [n, n * 2, n * 3];
   let sum = items[0] + items[2] * 10;
@@ -14,7 +12,8 @@ reads(n: int) -> int {
 print(reads(1)); // => 41
 print(reads(2)); // => 102
 
-// Every type without objects
+// test: numbers, bools, enums and optional numbers can be items
+enum Mode { Slow, Fast }
 types(i: int) -> string {
   let floats = [0.5, 1.5];
   let bools = [true, false];
@@ -32,6 +31,7 @@ types(i: int) -> string {
 print(types(0)); // => 0.57yesslow
 print(types(1)); // => 1.51fast
 
+// test: loops over them can be nested
 loops(limit: int) -> string {
   let items = [1, 2, 3];
   let text = "";
@@ -57,7 +57,7 @@ loops(limit: int) -> string {
 print(loops(2)); // => 12;36;
 print(loops(3)); // => 123;369!
 
-// A new array can use the last one, and each round of a loop has its own
+// test: a new array can use the one it replaces
 chain(count: int) -> int {
   let first = [count, count + 1];
   let second = [first[1], first[0], first[first[1] - first[0]]];
@@ -71,15 +71,17 @@ chain(count: int) -> int {
 }
 print(chain(4)); // => 1554
 
-// The items go elsewhere, but the array stays in the registers
+// test: the items can go to a struct and a function
+struct Vec2 { x: int, y: int }
+sum(a: int, b: int) -> int { return a * 10 + b; }
 passes(n: int) -> [Vec2] {
   let items = [n, n + 1];
   let point = Vec2 { x: items[1], y: items[0] };
-  return [point, Vec2 { ..point, x: reads(items[0]) }];
+  return [point, Vec2 { ..point, x: sum(items[0], items[1]) }];
 }
-print(passes(1)); // => [{"x":2,"y":1},{"x":41,"y":1}]
+print(passes(1)); // => [{"x":2,"y":1},{"x":12,"y":1}]
 
-// These need the array itself
+// test: a function can return the array
 returned(n: int) -> [int] {
   let items = [n, n + 1];
   if items[0] > 1 {
@@ -90,12 +92,14 @@ returned(n: int) -> [int] {
 print(returned(1)); // => [1,2,2]
 print(returned(2)); // => [2,3]
 
+// test: a closure can keep the array
 captured(n: int) -> () -> int {
   let items = [n, n + 1];
   return () => items[0] * 10 + items[1] + items.length();
 }
 print(captured(3)()); // => 36
 
+// test: an array can grow in a loop
 assigned(n: int) -> int {
   let items = [n];
   while items.length() < 20 {
@@ -109,6 +113,7 @@ assigned(n: int) -> int {
 }
 print(assigned(1)); // => 210
 
+// test: arrays can be compared and go to other arrays
 compared(n: int) -> string {
   let items = [n, 2];
   let nested = [items, [n]];
@@ -118,7 +123,7 @@ compared(n: int) -> string {
 print(compared(1)); // => true[[1,2],[1]][1,2]
 print(compared(3)); // => false[[3,2],[3]][3,2]
 
-// Too many for the registers
+// test: an array can be too large for the registers
 many(n: int) -> int {
   let items = [n, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
   return items[n] + items.length() + items[0];

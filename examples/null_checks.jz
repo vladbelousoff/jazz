@@ -1,0 +1,47 @@
+// Jazz follows your checks. Leaving early is often the easiest to read
+greeting(name: ?string) -> string {
+  if name == null {
+    return "Who is there?";
+  }
+  return "Hello, " + name;
+}
+print(greeting("Ada")); // => Hello, Ada
+print(greeting(null)); // => Who is there?
+
+// && and || check from left to right
+isLong(name: ?string) -> bool {
+  return name != null && name.length() > 5;
+}
+print(isLong("Ada")); // => false
+
+largest(scores: [int]) -> ?int {
+  let best: ?int = null;
+  for score in scores {
+    if best == null || score > best {
+      best = score;
+    }
+  }
+  return best;
+}
+print(largest([3, 8, 5])); // => 8
+print(largest([])); // => null
+
+// A variable with a new value isn't null either
+let lives: ?int = null;
+lives = 3;
+print(lives + 1); // => 4
+
+// Fields work too. But copy an item of an array or a dictionary into a
+// variable first
+struct Player {
+  name: string,
+  target: ?string = null,
+}
+aim(player: Player) -> string {
+  if player.target == null {
+    return player.name + " waits";
+  }
+  return player.name + " aims at " + player.target;
+}
+print(aim(Player { name: "Ada" })); // => Ada waits
+print(aim(Player { name: "Ada", target: "Bob" })); // => Ada aims at Bob

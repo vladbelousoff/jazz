@@ -1,33 +1,58 @@
+// test: a package needs a jazz.json
 import no_manifest;
 // fails: Error: The package in packages/no_manifest has no jazz.json
+import only_files;
+// fails: Error: The package in packages/only_files has no jazz.json
+
+// test: a jazz.json has to be valid JSON
 import bad_json;
 // fails: Error at packages/bad_json/jazz.json:4:28: This isn't valid JSON: unexpected character, expected a string key
+
+// test: a jazz.json has to be an object
 import no_object;
 // fails: Error: packages/no_object/jazz.json must be a JSON object
+
+// test: a package needs a name
 import no_name;
 // fails: Error: packages/no_name/jazz.json needs a `name`
+
+// test: a package needs the name of its directory
 import other_name;
 // fails: Error: The package in packages/other_name is called `Other_name` in its jazz.json
+
+// test: a package needs a version with three numbers
 import no_version;
 // fails: Error: packages/no_version/jazz.json needs a version like "1.2.0" for `version`
 import bad_version;
 // fails: Error: packages/bad_version/jazz.json needs a version like "1.2.0" for `version`
+
+// test: dependencies have to be an object
 import bad_list;
 // fails: Error: `dependencies` in packages/bad_list/jazz.json must be an object like {"url": "1.2.0"}
+
+// test: a dependency needs a version with three numbers
 import bad_needs;
 // fails: Error: packages/bad_needs/jazz.json needs a version like "1.2.0" for `url`
+
+// test: a package needs a list of its files
 import no_files;
 // fails: Error: packages/no_files/jazz.json needs a list of the .jz files in the package, like "files": ["no_files.jz"]
 import bad_files;
 // fails: Error: packages/bad_files/jazz.json needs a list of the .jz files in the package, like "files": ["bad_files.jz"]
+
+// test: a file in the list has to exist
 import no_file;
 // fails: Error: Can't read packages/no_file/no_file.jz, which is in the jazz.json of `no_file`
+
+// test: a file of a package can't be imported alone
 import hello.words;
 // error 8: A package is imported as a whole, with `import hello;`
+
+// test: a package can be missing
 import nobody;
 // error 8: Can't read the module `nobody` from nobody.jz, and no package is called `nobody`
-import only_files;
-// fails: Error: The package in packages/only_files has no jazz.json
+
+// test: a package can't have the name of one in the library
 import math;
 // error 8: The package in packages/math needs another name, because `math` belongs to the library
 import math.vectors;

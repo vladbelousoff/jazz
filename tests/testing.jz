@@ -1,28 +1,45 @@
-// What the tests share. They print the format of https://testanything.org
 import fs;
 import process;
 
-export struct Test {
-  name: string,
-  run: () -> ?string, // What is wrong, or null
+export variable(name: string) -> string {
+  return fs.normalize(process.environment()[name] ?? "");
 }
 
-export runTests(tests: [Test]) {
-  print("1..{}".format(tests.length()));
-  for i in 0..tests.length() {
-    let run = tests[i].run;
-    let problem = run();
-    let title = "{} {}".format(i + 1, tests[i].name);
-    if problem == null {
-      print("ok " + title);
-    } else {
-      print("not ok " + title);
-      print("# " + problem.split("\n").join("\n# "));
-    }
+export nameOf(path: string) -> string {
+  return fs.normalize(path).split("/").reverse()[0];
+}
+
+export jazz(args: [string]) {
+  run([variable("JAZZ"), ..args], process.Options {});
+}
+
+export run(command: [string], options: process.Options) {
+  let result = start(command, options);
+  print((result.output + result.errors).trim());
+  if result.code != 0 {
+    print("exit code {}".format(result.code));
   }
 }
 
-// Files
+// Meson tells its tests where the libraries are, but jazz has to find them itself
+export start(command: [string], options: process.Options) -> process.Output {
+  let environment = ["LD_LIBRARY_PATH": "", "DYLD_LIBRARY_PATH": "", ..options.environment];
+  return match process.run(command, process.Options { ..options, environment: environment }) {
+    Ok(result) => process.Output {
+      ..result,
+      output: result.output.replace("\r\n", "\n"),
+      errors: result.errors.replace("\r\n", "\n"),
+    },
+    Failed(message) => process.Output { code: -1, output: "", errors: message },
+  };
+}
+
+export read(path: string) -> string {
+  return match fs.read(path) {
+    Ok(text) => text,
+    Failed(message) => message,
+  };
+}
 
 export entries(directory: string) -> [fs.Entry] {
   return match fs.list(directory) {
@@ -34,17 +51,9 @@ export entries(directory: string) -> [fs.Entry] {
 export scriptsIn(directory: string) -> [string] {
   return entries(directory)
     .map((entry: fs.Entry) => entry.name)
-    .filter((name: string) => name.contains(".jz"));
+    .filter((name: string) => name.endsWith(".jz"));
 }
 
-export readFile(path: string) -> string {
-  return match fs.read(path) {
-    Ok(text) => text,
-    Failed(message) => message,
-  };
-}
-
-// Also creates the directories around it
 export createDirectories(path: string) {
   let parts = path.split("/");
   for i in 1..parts.length() + 1 {
@@ -62,193 +71,31 @@ export removeAll(path: string) {
   }
 }
 
-// Programs
-
-// Meson tells its tests where the libraries are, but jazz has to find them itself
-export runProgram(command: [string], options: process.Options) -> process.Output {
-  let environment = ["LD_LIBRARY_PATH": "", "DYLD_LIBRARY_PATH": "", ..options.environment];
-  return match process.run(command, process.Options { ..options, environment: environment }) {
-    Ok(result) => process.Output {
-      ..result,
-      output: result.output.split("\r\n").join("\n"),
-      errors: result.errors.split("\r\n").join("\n"),
-    },
-    Failed(message) => process.Output { code: -1, output: "", errors: message },
-  };
+export withoutMeson() -> process.Options {
+  return process.Options { environment: ["PATH": ""] };
 }
 
-// Runs it, and compares everything it prints. A * is any text within a line
-export expect(command: [string], options: process.Options, wanted: string) -> ?string {
-  let result = runProgram(command, options);
-  let printed = result.output + result.errors;
-  if matches(printed, wanted) {
-    return null;
+export usePackages(names: [string]) {
+  removeAll("project/packages");
+  fs.createDirectory("project/packages");
+  for name in names {
+    fs.copy("{}/tests/native/packages/{}".format(variable("JAZZ_SOURCE"), name),
+      "project/packages/" + name);
   }
-  return "{}\nexpected: {}\nprinted:  {}".format(command.join(" "), wanted, printed);
 }
 
-matches(text: string, pattern: string) -> bool {
-  let parts = pattern.split("*");
-  let last = parts.length() - 1;
-  if last == 0 {
-    return text == pattern;
-  }
-
-  let rest = without(text, parts[0]);
-  for part in parts.slice(1, last) {
-    if rest == null {
-      return false;
-    }
-    let skipped = rest.split(part)[0];
-    if skipped.contains("\n") {
-      return false;
-    }
-    rest = without(rest, skipped + part);
-  }
-  if rest == null || rest.length() < parts[last].length() {
-    return false;
-  }
-  let end = rest.length() - parts[last].length();
-  return rest.slice(end, rest.length()) == parts[last] && !rest.slice(0, end).contains("\n");
+export replaceIn(path: string, old: string, new: string) {
+  fs.write(path, read(path).replace(old, new));
 }
 
-// The text after its start, or null if it starts with something else
-without(text: ?string, start: string) -> ?string {
-  if text == null || text.length() < start.length() || text.slice(0, start.length()) != start {
-    return null;
-  }
-  return text.slice(start.length(), text.length());
+export librariesIn(project: string) -> [string] {
+  let build = "{}/packages/hello/build/{}".format(project, system());
+  return entries(build)
+    .filter((entry: fs.Entry) => entry.name.startsWith("hello-"))
+    .map((entry: fs.Entry) => build + "/" + entry.name);
 }
 
-// Scripts that say in comments what they print:
-//
-//   print(1 + 2); // => 3
-//
-//   let a = 1 + "b";
-//   // error 11: `+` needs two ints, two floats or two strings, not int and string
-//
-//   half(0); // runtime error in `half`: Division by zero
-//   // called from line 5 in `<main>`
-//
-//   import broken; // fails: Error at broken.jz:1:5: Expected a name after `let`
-//
-//   console.error("Hello"); // stderr: Hello
-//
-//   // stdin: Ada
-//   print(input()); // => Ada
-//
-// The number after `error` is the column. Use `fails` for errors in other files,
-// with their exact text. A comment on a line of its own belongs to the code above
-// it. Errors can come in any order
-
-struct Expected {
-  input: [string] = [],
-  output: [string] = [],
-  errors: [string] = [],
-  fails: bool = false,
-}
-
-export checkScript(jazz: string, options: [string], directory: string, script: string) -> ?string {
-  let expected = readExpected(readFile(directory + "/" + script));
-  let result = runProgram([jazz, ..options, script], process.Options {
-    directory: directory,
-    input: expected.input.map((line: string) => line + "\n").join(""),
-  });
-  return compare("output", expected.output, lines(result.output))
-    ?? compare("errors", expected.errors.sort(), lines(result.errors).sort())
-    ?? compare("exit code", [exitCode(expected)], [result.code.toString()]);
-}
-
-readExpected(text: string) -> Expected {
-  let expected = Expected {};
-  let all = lines(text);
-  let code = 0;
-  for i in 0..all.length() {
-    let line = all[i];
-    if !isComment(line) {
-      code = i + 1;
-    }
-
-    let typed = after(line, "// stdin:");
-    let output = after(line, "// =>");
-    let error = after(line, "// error ");
-    let runtimeError = after(line, "// runtime error ");
-    let failure = after(line, "// fails: ");
-    let message = after(line, "// stderr: ");
-    let caller = after(line, "// called from ");
-    if typed != null {
-      expected = Expected { ..expected, input: [..expected.input, withoutSpace(typed)] };
-    } else if output != null {
-      expected = Expected { ..expected, output: [..expected.output, withoutSpace(output)] };
-    } else if error != null && error.split(": ")[0].toInt() != null {
-      expected = withError(expected, "Error at {}:{}".format(code, error), true);
-    } else if runtimeError != null {
-      expected = withError(expected, "Runtime error at line {} {}".format(code, runtimeError), true);
-    } else if failure != null {
-      expected = withError(expected, failure, true);
-    } else if message != null {
-      expected = withError(expected, message, false);
-    } else if caller != null {
-      expected = withError(expected, "  called from " + caller, false);
-    } else if matches(line, "// and * more") {
-      expected = withError(expected, "  " + line.slice(3, line.length()), false);
-    }
-  }
-  return expected;
-}
-
-withError(expected: Expected, error: string, fails: bool) -> Expected {
-  return Expected {
-    ..expected,
-    errors: [..expected.errors, error],
-    fails: expected.fails || fails,
-  };
-}
-
-exitCode(expected: Expected) -> string {
-  return match expected.fails { true => "1", false => "0" };
-}
-
-lines(text: string) -> [string] {
-  let all = text.split("\n");
-  let last = all.length() - 1;
-  if all[last] != "" {
-    return all;
-  }
-  return all.slice(0, last);
-}
-
-isComment(line: string) -> bool {
-  return line.contains("//") && line.split("//")[0].split(" ").join("") == "";
-}
-
-after(line: string, mark: string) -> ?string {
-  let parts = line.split(mark);
-  if parts.length() == 1 {
-    return null;
-  }
-  return parts.slice(1, parts.length()).join(mark);
-}
-
-withoutSpace(text: string) -> string {
-  return without(text, " ") ?? text;
-}
-
-// Only shows the first difference
-compare(what: string, expected: [string], actual: [string]) -> ?string {
-  for i in 0..expected.length() + actual.length() {
-    let wanted = lineAt(expected, i);
-    let got = lineAt(actual, i);
-    if wanted != got {
-      return "Wrong {}\nexpected: {}\nactual:   {}".format(what, wanted, got);
-    }
-  }
-  return null;
-}
-
-lineAt(lines: [string], index: int) -> string {
-  if index < lines.length() {
-    return lines[index];
-  }
-  return "<nothing>";
+// Like linux-x64
+export system() -> string {
+  return start([variable("JAZZ"), "--version"], process.Options {}).output.trim().split(" ")[2];
 }

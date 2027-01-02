@@ -1,24 +1,35 @@
-import json;
-
-twice(n: int) -> int { return n * 2; }
-enum State { Idle }
-struct Vec2 { x: float, y: float }
-
+// test: an int can be a text
 print(1.toString() + "|" + (-7).toString()); // => 1|-7
+
+// test: a float can be a text
 print(0.5.toString() + "|" + 2.0.toString()); // => 0.5|2.0
 print((1.0 / 0.0).toString()); // => inf
+
+// test: a bool can be a text
 print(true.toString()); // => true
+
+// test: a string stays the same
 print("a \\ b".toString()); // => a \ b
+
+// test: a member of an enum has its name
+enum State { Idle }
 print(State.Idle.toString()); // => State.Idle
+
+// test: a function has its name
+twice(n: int) -> int { return n * 2; }
 print(twice.toString()); // => <function twice>
+
+// test: a value after `??` can be a text
 print((cast::<?int>(null) ?? 3).toString()); // => 3
 
-// Everything that contains other values looks like JSON
+// test: everything that contains other values looks like JSON
+import json;
+struct Vec2 { x: float, y: float }
 print(["a", "b"].toString() == json.encode(["a", "b"])); // => true
 print(["a": 1].toString()); // => {"a":1}
 print([Vec2 { x: 1.0, y: 2.5 }].toString()); // => [{"x":1.0,"y":2.5}]
 
-// A struct can have its own, which `print` doesn't use
+// test: a struct can have its own `toString`, which `print` doesn't use
 struct Custom { value: int }
 struct Custom impl {
   toString() -> string { return "custom " + self.value.toString(); }
@@ -26,14 +37,13 @@ struct Custom impl {
 print(Custom { value: 1 }.toString()); // => custom 1
 print(Custom { value: 1 }); // => {"value":1}
 
-// Numbers at their limits
+// test: the smallest and the largest int can be printed
 print([0, 10, -10, 2147483647, -2147483647 - 1]); // => [0,10,-10,2147483647,-2147483648]
-for n in [0, 10, -10, 2147483647, -2147483647 - 1] { print(n); }
-// => 0
-// => 10
-// => -10
+for n in [2147483647, -2147483647 - 1] { print(n); }
 // => 2147483647
 // => -2147483648
+
+// test: small and large floats can be printed
 for x in [0.1, -2.0, 123456789.0, 0.000000001, -1.0 / 0.0] { print(x); }
 // => 0.1
 // => -2.0

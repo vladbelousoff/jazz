@@ -264,8 +264,7 @@ jz_string_concat(jz_value a, jz_value b, jz_value* out)
   return true;
 }
 
-/* Nothing else can use the string */
-static bool
+bool
 jz_string_extend(jz_value* value, const char* text, size_t text_length)
 {
   jz_string_object* string = jz_value_string(*value);

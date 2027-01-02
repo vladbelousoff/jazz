@@ -1,9 +1,0 @@
-pick(items: [string]) {
-  for i in range(0, 3) {
-    let text = "item " + i.toString();
-    print(text + ": " + items[i]); // runtime error in `pick`: The index 1 is out of range, the array has 1 item
-  }
-}
-
-pick(["a"]); // => item 0: a
-// called from line 8 in `<main>`

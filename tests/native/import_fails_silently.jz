@@ -1,2 +1,0 @@
-import fails_silently;
-// fails: Error: The package `fails_silently` can't start

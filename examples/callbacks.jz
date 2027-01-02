@@ -1,0 +1,37 @@
+// Functions are values. The type of this one is (int) -> int
+double(n: int) -> int {
+  return n * 2;
+}
+let change = double;
+print(change(4)); // => 8
+
+// So a function can take another function
+twice(n: int, f: (int) -> int) -> int {
+  return f(f(n));
+}
+print(twice(5, double)); // => 20
+
+// Write a small one right where you need it
+print(twice(5, (n: int) => n + 1)); // => 7
+
+// With braces, it can have several statements
+print(twice(5, (n: int) => {
+  if n > 10 {
+    return 10;
+  }
+  return n * 3;
+})); // => 10
+
+// Without a result, the type ends after the parameters
+repeat(times: int, action: (int)) {
+  for i in 0..times {
+    action(i);
+  }
+}
+repeat(2, (i: int) => print("Round {}".format(i)));
+// => Round 0
+// => Round 1
+
+// Arrays, dictionaries and structs can contain functions
+let steps = [double, (n: int) => n + 5, (n: int) => -n];
+print(steps.reduce(1, (n: int, step: (int) -> int) => step(n))); // => -7

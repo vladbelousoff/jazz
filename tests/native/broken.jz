@@ -1,0 +1,40 @@
+// test: a package can say why it can't start
+import fails;
+// fails: Error: The package `fails` can't start: No audio device
+
+// test: a package can fail to start without a reason
+import fails_silently;
+// fails: Error: The package `fails_silently` can't start
+
+// test: a package can only register its own names
+import foreign_name;
+// fails: Error: The package `foreign_name` can't start: It can't register `hello.add`, only names like `foreign_name.add`
+
+// test: a name can only be registered once
+import twice;
+// fails: Error: The package `twice` can't start: It registers `twice.one` twice
+
+// test: a library needs all functions of its package
+import missing_function;
+// fails: Error at packages/missing_function/missing_function.jz:2:17: `missing_function.two` is missing in packages/missing_function/library.so
+
+// test: a function needs the same type in C
+import wrong_type;
+// fails: Error at packages/wrong_type/wrong_type.jz:1:17: `wrong_type.one` is () -> string in the script, but () -> int in packages/wrong_type/library.so
+
+// test: a package with functions of the host needs a library
+import no_library;
+// fails: Error at packages/no_library/no_library.jz:1:17: The host has no function `no_library.one`, and packages/no_library has no library
+
+// test: the libraries have to be an object
+import bad_libraries;
+// fails: Error: `libraries` in packages/bad_libraries/jazz.json must be an object like {"linux-x64": "linux-x64/hello.so"}
+
+// test: a meson.build needs a library with the name of the package
+import no_target;
+// fails: Error: Can't build the package `no_target`: Its meson.build needs `shared_module('no_target', ...)`
+
+// test: packages start after the ones that they need
+import fails;
+import depends;
+// fails: Error: The package `fails` can't start: No audio device

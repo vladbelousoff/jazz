@@ -1,0 +1,21 @@
+struct Player {
+  name: string,
+  hp: int = 100,
+}
+
+// Methods get the struct as `self`, and `Self` is short for its type
+struct Player impl {
+  isAlive() -> bool {
+    return self.hp > 0;
+  }
+
+  damage(amount: int) -> Self {
+    return Player { ..self, hp: self.hp - amount };
+  }
+}
+
+// A method returns a changed copy, so you can write one after another
+let ada = Player { name: "Ada" };
+print(ada.damage(30).damage(50)); // => {"name":"Ada","hp":20}
+print(ada.damage(100).isAlive()); // => false
+print(ada.isAlive()); // => true

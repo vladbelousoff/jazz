@@ -1,4 +1,4 @@
-// Every type of number and text has the short forms
+// test: every short form works with ints
 let n = 9;
 n += 5;
 n -= 1 - 3;
@@ -7,6 +7,7 @@ n /= 2;
 n %= 10;
 print(n); // => 4
 
+// test: every short form works with floats
 let ratio = 1.5;
 ratio += 0.5;
 ratio *= 3.0;
@@ -15,6 +16,7 @@ ratio /= 2.0;
 ratio %= 2.0;
 print(ratio); // => 0.5
 
+// test: a string can grow, and its old value stays
 let word = "a";
 let before = word;
 word += "b" + word;
@@ -22,7 +24,7 @@ word += word;
 print(word); // => abaaba
 print(before); // => a
 
-// A variable keeps the type of its declaration
+// test: a variable keeps the type of its declaration
 let maybe: ?int = null;
 maybe = 5;
 maybe = null;
@@ -31,7 +33,7 @@ let ids: [?int] = [];
 ids = [1, null];
 print(ids); // => [1,null]
 
-// Parameters and loop variables can change, but only in the function
+// test: parameters and loop variables only change in the function
 sumOfDoubles(items: [int]) -> int {
   let total = 0;
   for item in items {
@@ -45,7 +47,7 @@ let numbers = [1, 2, 3];
 print(sumOfDoubles(numbers)); // => 12
 print(numbers); // => [1,2,3]
 
-// An inner variable hides the outer one until the block ends
+// test: an inner variable hides the outer one until the block ends
 hide() -> int {
   let a = 1;
   if true {
@@ -60,7 +62,7 @@ print(hide());
 // => inner!
 // => 2
 
-// Calls can use the old value too
+// test: a function can use the old value of the variable it changes
 let name = "x" + "y";
 rename(old: string) -> string {
   old += "+";
@@ -68,37 +70,47 @@ rename(old: string) -> string {
 }
 name += rename(name) + name;
 print(name); // => xyxy+xy
-let names = [name];
-names = names.map((old: string) => rename(old) + "!");
-names = [..names, name, names[0]];
-print(names); // => ["xyxy+xy+!","xyxy+xy","xyxy+xy+!"]
 
+// test: a callback can use the old value of the variable it changes
+let names = ["x"];
+names = names.map((old: string) => old + names.length().toString());
+names = [..names, "y", names[0]];
+print(names); // => ["x1","y","x1"]
+
+// test: a short form reads the variable before the call
 let count = 1;
 bump(n: int) -> int { return n + 1; }
 count += bump(count) * 10;
 print(count); // => 21
 
-// Blocks outside of functions share the variables of the file
+// test: blocks can change the variables of the file
+let count = 20;
 for i in [1, 2] {
   if i == 2 {
     count += i;
   }
+}
+print(count); // => 22
+
+// test: a variable in a block doesn't change the one of the file
+let count = 1;
+if true {
   let count = "inner";
 }
-while count > 20 {
-  count -= 1;
-}
-print(count); // => 20
+print(count); // => 1
 
-// The loop and the comparison keep the values they started with
+// test: a loop keeps the array it started with
 let letters = ["a" + "1", "b" + "2"];
 for letter in letters {
   letters = [..letters, letter];
 }
 print(letters); // => ["a1","b2","a1","b2"]
+
+// test: an equal copy is equal
+let letters = ["a" + "1"];
 print(letters == [..letters]); // => true
 
-// The new value can use the old one in all kinds of ways
+// test: an operator can use the variable that it changes
 second(a: int, b: int) -> int { return b; }
 reuse(n: int, maybe: ?int, a: bool) -> string {
   n = second(n, n * 2);
@@ -113,7 +125,7 @@ reuse(n: int, maybe: ?int, a: bool) -> string {
 print(reuse(3, null, true)); // => -6 true true
 print(reuse(3, 1, false)); // => 1 false false
 
-// The text moves into the array, and the loop gives the variable a new one
+// test: a string can move into an array and get a new value
 collect(n: int) -> [string] {
   let text = "a" + n.toString();
   let texts = [text];

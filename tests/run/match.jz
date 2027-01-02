@@ -7,22 +7,25 @@ enum Event {
   Died,
 }
 
-enum State { Idle, Running }
-
-// Members with values print like JSON
-let hit = Event.Hit(10, true);
-print(hit); // => {"Hit":{"amount":10,"critical":true}}
-print(Event.Hit(critical: false, amount: 1 + 2)); // => {"Hit":{"amount":3,"critical":false}}
-print(Event.Died); // => Event.Died
+// test: a member with values prints like JSON
+print(Event.Hit(10, true)); // => {"Hit":{"amount":10,"critical":true}}
 print([Event.Say("a"), Event.Died]); // => [{"Say":{"text":"a"}},"Died"]
 
+// test: a member without values prints its name
+print(Event.Died); // => Event.Died
+
+// test: the values of a member can have names
+print(Event.Hit(critical: false, amount: 1 + 2)); // => {"Hit":{"amount":3,"critical":false}}
+
+// test: members are equal when their values are
+let hit = Event.Hit(10, true);
 print(hit == Event.Hit(10, true)); // => true
 print(hit == Event.Hit(10, false)); // => false
 print(hit != Event.Heal(10)); // => true
 print(Event.Died == hit); // => false
 print(Event.Say("ab") == Event.Say("a" + "b")); // => true
 
-// As a statement
+// test: the arms can be blocks that return
 apply(hp: int, event: Event) -> int {
   match event {
     Hit(amount, critical) => {
@@ -36,13 +39,13 @@ apply(hp: int, event: Event) -> int {
     Died => { return 0; },
   }
 }
-print(apply(100, hit)); // => 80
+print(apply(100, Event.Hit(10, true))); // => 80
 print(apply(100, Event.Hit(10, false))); // => 90
 print(apply(100, Event.Heal(5))); // => 105
 print(apply(100, Event.Say("hi"))); // => 100
 print(apply(100, Event.Died)); // => 0
 
-// As an expression, where `_` stands for the rest
+// test: the arms can be values, where `_` stands for the rest
 describe(event: Event) -> string {
   return match event {
     Say(text) => text + "!",
@@ -51,19 +54,25 @@ describe(event: Event) -> string {
   };
 }
 print(describe(Event.Say("hey"))); // => hey!
-print(describe(hit)); // => hit 10
+print(describe(Event.Hit(10, true))); // => hit 10
 print(describe(Event.Died)); // => other
 
+// test: a `match` can be a part of an expression
+let hit = Event.Hit(10, true);
 print(1 + match hit { Hit(amount, _) => amount, _ => 0 } * 2); // => 21
+
+// test: a `match` can be a condition
+let hit = Event.Hit(10, true);
 if match hit { Hit(_, critical) => critical, _ => false } {
   print("critical"); // => critical
 }
 
-// The arms can have different types when they fit together
+// test: the arms can have different types that fit together
+let hit = Event.Hit(10, true);
 print(match hit { Hit(amount, _) => amount, _ => null } ?? -1); // => 10
 print(match hit { Died => [], _ => [1, 2] }); // => [1,2]
 
-// Optionals
+// test: an arm can match null
 let events = ["a": Event.Heal(3), "b": Event.Died];
 lookup(events: [string: Event], name: string) -> int {
   return match events[name] {
@@ -75,13 +84,16 @@ lookup(events: [string: Event], name: string) -> int {
 print(lookup(events, "a")); // => 3
 print(lookup(events, "b")); // => 0
 print(lookup(events, "c")); // => -1
+
+// test: `_` also stands for null
+enum State { Idle, Running }
 let nothing: ?State = null;
 match nothing {
   Idle => { print("idle"); },
   _ => { print("running or nothing"); }, // => running or nothing
 }
 
-// In a loop, `break` and `continue` belong to the loop
+// test: `break` and `continue` in an arm belong to the loop
 steps(events: [Event]) -> string {
   let log = "";
   for event in events {
@@ -100,9 +112,11 @@ steps(events: [Event]) -> string {
   }
   return log;
 }
-print(steps([Event.Say("a"), Event.Say("skip"), hit, Event.Heal(2), Event.Died, Event.Say("b")]));
+print(steps([Event.Say("a"), Event.Say("skip"), Event.Hit(1, true), Event.Heal(2), Event.Died, Event.Say("b")]));
 // => a..2.
 
+// test: an endless loop can end with a `return` in an arm
+enum State { Idle, Running }
 forever() -> int {
   let state = State.Idle;
   while true {
@@ -114,17 +128,20 @@ forever() -> int {
 }
 print(forever()); // => 7
 
-// The new value of a variable can come from the old one
+// test: a variable can get a new value from a `match` of itself
 let step = Event.Heal(4);
 step = match step { Heal(amount) => Event.Heal(amount + 1), _ => step };
 print(step); // => {"Heal":{"amount":5}}
+
+// test: a parameter can get a new value from its old one
 square(step: Event, n: int) -> int {
   n = match step { Heal(amount) => amount + n * n, _ => n };
   return n;
 }
-print(square(step, 3)); // => 14
+print(square(Event.Heal(5), 3)); // => 14
 
-// A match in a match, and closures that keep the values
+// test: a `match` can be in an arm of another one
+let hit = Event.Hit(10, true);
 join(first: ?Event, second: Event) -> string {
   return match first {
     null => "none",
@@ -137,6 +154,7 @@ print(join(Event.Say("a"), Event.Say("b"))); // => ab
 print(join(Event.Say("a"), hit)); // => a
 print(join(hit, Event.Say("c"))); // => c
 
+// test: a closure in an arm keeps the value
 adder(event: Event) -> (int) -> int {
   return match event {
     Heal(amount) => (n: int) => n + amount,
@@ -144,11 +162,20 @@ adder(event: Event) -> (int) -> int {
   };
 }
 print(adder(Event.Heal(5))(1)); // => 6
-print(adder(hit)(1)); // => 1
+print(adder(Event.Died)(1)); // => 1
 
-// An enum can contain itself. The calls in the arms are tail calls
+// test: an enum can contain itself
 enum List { Item(value: int, rest: List), End }
+build(n: int, list: List) -> List {
+  if n == 0 {
+    return list;
+  }
+  return build(n - 1, List.Item(n, list));
+}
+print(build(2, List.End)); // => {"Item":{"value":1,"rest":{"Item":{"value":2,"rest":"End"}}}}
 
+// test: a call in an arm can be a tail call
+enum List { Item(value: int, rest: List), End }
 build(n: int, list: List) -> List {
   if n == 0 {
     return list;
@@ -161,10 +188,9 @@ sum(list: List, total: int) -> int {
     End => total,
   };
 }
-print(build(2, List.End)); // => {"Item":{"value":1,"rest":{"Item":{"value":2,"rest":"End"}}}}
 print(sum(build(10000, List.End), 0)); // => 50005000
 
-// The types of the values can be declared later
+// test: the types of the values can be declared later
 enum Shape {
   Circle(at: Point, radius: float),
   Path(points: [Point], next: ?Shape),
@@ -183,7 +209,11 @@ let circle = Shape.Circle(Point { x: 0.0, y: 0.0 }, 2.0);
 print(area(Shape.Lazy(() => circle))); // => 12.0
 print(area(Shape.Path([], circle))); // => 1.0
 print(area(Shape.Path([Point { x: 1.0, y: 2.0 }], null))); // => 0.0
-print(json.pretty(circle, Indent.TwoSpaces));
+
+// test: a struct in a member prints with `json.pretty`
+enum Shape { Circle(at: Point, radius: float) }
+struct Point { x: float, y: float }
+print(json.pretty(Shape.Circle(Point { x: 0.0, y: 0.0 }, 2.0), Indent.TwoSpaces));
 // => {
 // =>   "Circle": {
 // =>     "at": {
@@ -194,11 +224,15 @@ print(json.pretty(circle, Indent.TwoSpaces));
 // =>   }
 // => }
 
-// Numbers, strings and bools
+// test: numbers can be matched
 word(n: int) -> string {
   return match n { 0 => "zero", -1 => "minus one", 1_000_000 => "million", _ => "many" };
 }
 print([0, -1, 1000000, 5].map(word)); // => ["zero","minus one","million","many"]
+half(x: float) -> string { return match x { 0.5 => "half", -1.5 => "minus", _ => "other" }; }
+print([half(0.5), half(-1.5), half(2.0)]); // => ["half","minus","other"]
+
+// test: strings can be matched
 key(text: string) -> int {
   match text + "" {
     "a" => { return 1; }
@@ -208,11 +242,11 @@ key(text: string) -> int {
   }
 }
 print([key("a"), key("b\n"), key(""), key("zz")]); // => [1,2,0,9]
-half(x: float) -> string { return match x { 0.5 => "half", -1.5 => "minus", _ => "other" }; }
-print([half(0.5), half(-1.5), half(2.0)]); // => ["half","minus","other"]
+
+// test: bools can be matched
 print(match 1 < 2 { true => "yes", false => "no" }); // => yes
 
-// With null, the other arms know that the value isn't null
+// test: next to an arm for null, the value isn't null
 name(text: ?string) -> string { return match text { null => "nobody", "x" => "x!", _ => text + "?" }; }
 print(name(null) + name("x") + name("y")); // => nobodyx!y?
 next(n: ?int) -> int { return match n { null => 0, 3 => n * 2, _ => n + 1 }; }
@@ -220,11 +254,11 @@ print([next(null), next(3), next(4)]); // => [0,6,5]
 flag(on: ?bool) -> string { return match on { null => "?", true => "on", false => "off" }; }
 print(flag(null) + flag(true) + flag(false)); // => ?onoff
 
-// An arm is a value or a block, and the comma after a block is optional
-enum Answer { Text(text: string), Skip, Stop }
+// test: the comma after a block is optional
 match 3 { 1 => print("one"), 3 => { print("three"); } _ => print("other") } // => three
 
-// A block in a `match` with a value has to leave
+// test: a block in a `match` with a value can return from the function
+enum Answer { Text(text: string), Skip, Stop }
 early(answer: Answer) -> string {
   let text = match answer {
     Text(text) => text + "!",
@@ -235,6 +269,9 @@ early(answer: Answer) -> string {
 }
 print(early(Answer.Text("a" + "b"))); // => got ab!
 print(early(Answer.Skip) + early(Answer.Stop)); // => skipped!stop
+
+// test: a block in a `match` with a value can continue or end the loop
+enum Answer { Text(text: string), Skip, Stop }
 collect(answers: [Answer]) -> string {
   let all = "";
   for i, answer in answers {
@@ -255,8 +292,12 @@ for text in ["a", "b", "c"] {
   joined = match text { "b" => { break; } _ => joined + text };
 }
 print(joined); // => g0a
+
+// test: a block in a `match` with a value can return from a closure
 let named = (n: int) => match n { 1 => "one", _ => { return "other" + "!"; } };
 print([1, 2].map(named)); // => ["one","other!"]
+
+// test: a block can leave from a `match` in a `match`
 nested(n: int, more: ?int) -> int {
   let result = match n { 1 => match more { null => { return -1; } _ => more + 1 }, _ => 0 };
   return result * 10;

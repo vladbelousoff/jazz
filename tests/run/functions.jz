@@ -1,3 +1,4 @@
+// test: a function can call itself
 fib(n: int) -> int {
   if n < 2 {
     return n;
@@ -6,7 +7,8 @@ fib(n: int) -> int {
 }
 print(fib(20)); // => 6765
 
-// Named arguments can have any order, and run in the order of the call
+// test: named arguments can have any order, and run in the order of the call
+subtract(a: int, b: int) -> int { return a - b; }
 show(label: string, value: int) -> int {
   print(label);
   return value;
@@ -15,18 +17,24 @@ print(subtract(b: show("first", 1), a: show("second", 10)));
 // => first
 // => second
 // => 9
+
+// test: calls can be arguments, with and without names
+subtract(a: int, b: int) -> int { return a - b; }
 print(subtract(subtract(10, 1), subtract(a: 5, b: subtract(3, 1)))); // => 6
 
-subtract(a: int, b: int) -> int {
-  return a - b;
-}
+// test: a function can be declared after its call
+print(later()); // => later
+later() -> string { return "later"; }
 
-// Functions are values
+// test: a function is a value
+subtract(a: int, b: int) -> int { return a - b; }
 let f = subtract;
 print(f(1, 2)); // => -1
 print(f == subtract); // => true
 print(f); // => <function subtract>
 
+// test: a function can return a function
+subtract(a: int, b: int) -> int { return a - b; }
 pick(first: bool) -> (int, int) -> int {
   if first {
     return subtract;
@@ -36,7 +44,7 @@ pick(first: bool) -> (int, int) -> int {
 print(pick(true)(5, 3)); // => 2
 print(pick(false)(5, 3)); // => 8
 
-// The variables of the file don't matter to them, so the names are free
+// test: a function can use the names of the variables of the file
 let greeting = "hi";
 greet(greeting: string) { print(greeting + "!"); }
 greet(greeting); // => hi!

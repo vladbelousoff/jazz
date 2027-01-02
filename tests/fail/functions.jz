@@ -1,21 +1,37 @@
+// test: a call needs all arguments
 add(a: int, b: int) -> int { return a + b; }
-nothing() {}
-
 add(1);
 // error 1: Expected 2 arguments, not 1
+
+// test: an argument needs the right type
+add(a: int, b: int) -> int { return a + b; }
 add(1, "2");
 // error 8: The argument `b` must be int, not string
+
+// test: a named argument needs a parameter
+add(a: int, b: int) -> int { return a + b; }
 add(a: 1, c: 2);
 // error 11: `add` has no parameter `c`
+
+// test: a named argument is given once
+add(a: int, b: int) -> int { return a + b; }
 add(a: 1, a: 2);
 // error 11: `a` is given twice
+
+// test: a function has no fields
+add(a: int, b: int) -> int { return a + b; }
 add.x;
 // error 5: (int, int) -> int has no field `x`
+
+// test: only functions can be called
 1();
 // error 1: int can't be called
+
+// test: a call needs a known name
 unknown();
 // error 1: Unknown name `unknown`
 
+// test: a function returns a value on every path
 missing(a: bool) -> int {
   if a {
     return 1;
@@ -23,20 +39,25 @@ missing(a: bool) -> int {
 }
 // error 1: `missing` must return a value on every path
 
+// test: a returned value needs the right type
 wrong() -> int {
   return "text";
   // error 10: The returned value must be int, not string
 }
 
+// test: `return` needs a value when the function has a result
 nothingReturned() -> int {
   return;
   // error 3: The function must return int
 }
 
+// test: `return` can't have a value when the function has no result
 none() {
   return 1;
   // error 10: The function has no return type
 }
 
+// test: a function can't be declared twice
+nothing() {}
 nothing(a: int) {}
 // error 1: The function `nothing` is already declared

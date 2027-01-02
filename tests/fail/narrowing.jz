@@ -2,38 +2,65 @@ struct Player { hp: int, target: ?int = null }
 
 findPlayer() -> ?Player { return null; }
 
-let mine: ?Player = findPlayer();
+// test: a value that may be null has no fields
+let mine = findPlayer();
+mine.hp;
+// error 6: `mine` is ?Player and may be null, compare it with null or use `??` first
+
+// test: a check counts only in its block
+let mine = findPlayer();
 if mine != null {
   let hp = mine.hp;
   let copied = () => mine.hp;
 }
 let late = () => mine.hp;
 // error 23: `mine` is ?Player and may be null, compare it with null or use `??` first
-mine.hp;
-// error 6: `mine` is ?Player and may be null, compare it with null or use `??` first
 
+// test: `||` doesn't check both sides
 branches(player: ?Player, other: ?Player) {
   if player != null || other != null {
     player.hp;
     // error 12: `player` is ?Player and may be null, compare it with null or use `??` first
   }
+}
+
+// test: the opposite of `&&` doesn't check both sides
+branches(player: ?Player, other: ?Player) {
   if player != null && other != null {
   } else {
     other.hp;
     // error 11: `other` is ?Player and may be null, compare it with null or use `??` first
   }
+}
+
+// test: a variable is null where it was compared with null
+branches(player: ?Player) {
   if player == null {
     player.hp;
     // error 12: `player` is ?Player and may be null, compare it with null or use `??` first
-    other = Player { hp: 1 };
   }
-  other.hp;
-  // error 9: `other` is ?Player and may be null, compare it with null or use `??` first
+}
+
+// test: an assignment in one branch isn't enough
+branches(isNew: bool, player: ?Player) {
+  if isNew {
+    player = Player { hp: 1 };
+  }
+  player.hp;
+  // error 10: `player` is ?Player and may be null, compare it with null or use `??` first
+}
+
+// test: an assignment can make a variable null again
+branches(player: ?Player) {
   if player != null {
     player = findPlayer();
     player.hp;
     // error 12: `player` is ?Player and may be null, compare it with null or use `??` first
   }
+}
+
+// test: a new struct can have other fields
+branches(player: ?Player) {
   if player != null && player.target != null {
     let sum = player.target + 1;
     player = Player { hp: 1 };
@@ -42,20 +69,27 @@ branches(player: ?Player, other: ?Player) {
   }
 }
 
-loops(player: ?Player, items: [int]) {
-  if player == null {
-    return;
-  }
+// test: a loop can set a variable to null for the next round
+loops(player: Player, items: [int]) {
+  let maybe: ?Player = player;
   for item in items {
-    player.hp;
-    // error 12: `player` is ?Player and may be null, compare it with null or use `??` first
-    player = null;
+    maybe.hp;
+    // error 11: `maybe` is ?Player and may be null, compare it with null or use `??` first
+    maybe = null;
   }
-  player = Player { hp: 1 };
+}
+
+// test: the condition of a loop runs again after its body
+loops() {
+  let player: ?Player = Player { hp: 1 };
   while player.hp > 0 {
   // error 16: `player` is ?Player and may be null, compare it with null or use `??` first
     player = null;
   }
+}
+
+// test: every `break` counts for what comes after the loop
+loops(player: ?Player, items: [int]) {
   while true {
     player = Player { hp: 1 };
     if items == [] {
@@ -70,29 +104,40 @@ loops(player: ?Player, items: [int]) {
   // error 10: `player` is ?Player and may be null, compare it with null or use `??` first
 }
 
+// test: a closure needs a check before it
 closures(player: ?Player) -> () -> int {
-  let late = () => player.hp;
-  // error 27: `player` is ?Player and may be null, compare it with null or use `??` first
+  return () => player.hp;
+  // error 23: `player` is ?Player and may be null, compare it with null or use `??` first
+}
+
+// test: a closure in the wrong branch knows that the variable is null
+closures(player: ?Player) -> () -> int {
   if player == null {
     return () => player.hp;
     // error 25: `player` is ?Player and may be null, compare it with null or use `??` first
   }
-  let hidden = (player: ?Player) => player.hp;
-  // error 44: `player` is ?Player and may be null, compare it with null or use `??` first
   return () => player.hp;
 }
 
-matches(player: ?State) {
-  match player {
-    null => {},
+// test: a parameter of a closure hides a checked variable
+closures(player: Player) {
+  let hidden = (player: ?Player) => player.hp;
+  // error 44: `player` is ?Player and may be null, compare it with null or use `??` first
+}
+
+// test: a checked variable is never null
+enum State { Idle }
+matches(state: ?State) {
+  match state {
+    null => {}
     _ => {
-      match player { null => {}, _ => {} }
-      // error 22: State is never null
-    },
+      match state { null => {}, _ => {} }
+      // error 21: State is never null
+    }
   }
 }
-enum State { Idle }
 
+// test: a generic value is null where it was compared with null
 generic<T>(value: ?T) -> T {
   if value == null {
     return value;
@@ -101,21 +146,29 @@ generic<T>(value: ?T) -> T {
   return value;
 }
 
-// Fields
-struct Team { leader: ?Player = null, size: ?int = null }
+// test: a check of a field counts only for its variable
+struct Team { size: ?int = null }
 fields(team: Team, other: Team) {
-  if team.leader != null && team.size != null {
-    print(team.leader.hp + team.size);
+  if team.size != null {
+    print(team.size + 1);
     print(other.size + 1);
     // error 22: `+` needs two ints, two floats or two strings, not ?int and int
+  }
+}
+
+// test: a new value of a variable needs a new check of its fields
+struct Team { size: ?int = null }
+fields(team: Team, other: Team) {
+  if team.size != null {
     team = Team { ..other, size: 1 };
     print(team.size + 1);
     // error 21: `+` needs two ints, two floats or two strings, not ?int and int
   }
-  while team.size != null {
-    print(team.size + 1);
-    team = other;
-  }
+}
+
+// test: a check of a field doesn't count for its fields
+struct Team { leader: ?Player = null }
+fields(other: Team) {
   if other.leader == null { return; }
   print(other.leader.hp);
   print(other.leader.target + 1);

@@ -1,7 +1,0 @@
-last(n: int) -> int {
-  let items = [n];
-  return items[1]; // runtime error in `last`: The index 1 is out of range, the array has 1 item
-}
-
-print(last(1));
-// called from line 6 in `<main>`

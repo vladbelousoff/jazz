@@ -228,6 +228,95 @@ jz_library_contains_text(const jz_value* args, jz_value* result)
   return true;
 }
 
+static bool
+jz_library_starts_with(jz_script* script,
+                       const jz_value* args,
+                       size_t arg_count,
+                       jz_value* result,
+                       void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  const jz_string_object* string = jz_value_string(args[0]);
+  const jz_string_object* start = jz_value_string(args[1]);
+  *result = jz_bool(string->length >= start->length
+                    && memcmp(string->data, start->data, start->length) == 0);
+  return true;
+}
+
+static bool
+jz_library_ends_with(jz_script* script,
+                     const jz_value* args,
+                     size_t arg_count,
+                     jz_value* result,
+                     void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  const jz_string_object* string = jz_value_string(args[0]);
+  const jz_string_object* end = jz_value_string(args[1]);
+  *result = jz_bool(string->length >= end->length
+                    && memcmp(string->data + string->length - end->length,
+                              end->data, end->length)
+                         == 0);
+  return true;
+}
+
+static bool
+jz_library_is_space(char c)
+{
+  return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+static bool
+jz_library_trim(jz_script* script,
+                const jz_value* args,
+                size_t arg_count,
+                jz_value* result,
+                void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  const jz_string_object* string = jz_value_string(args[0]);
+  const char* start = string->data;
+  const char* end = start + string->length;
+  while (start < end && jz_library_is_space(*start)) {
+    ++start;
+  }
+  while (start < end && jz_library_is_space(end[-1])) {
+    --end;
+  }
+  return jz_new_string(start, (size_t)(end - start), result);
+}
+
+static bool
+jz_library_replace(jz_script* script,
+                   const jz_value* args,
+                   size_t arg_count,
+                   jz_value* result,
+                   void* user)
+{
+  (void)script;
+  (void)arg_count;
+  (void)user;
+  const jz_string_object* string = jz_value_string(args[0]);
+  const jz_string_object* old = jz_value_string(args[1]);
+  const char* start = string->data;
+  const char* end = start + string->length;
+  bool ok = jz_new_string("", 0, result);
+  while (ok && start) {
+    const char* next =
+      old->length > 0 ? jz_library_find_text(start, end, old) : NULL;
+    ok = jz_string_extend(result, start, (size_t)((next ? next : end) - start))
+      && (!next || jz_string_append(result, args[2]));
+    start = next ? next + old->length : NULL;
+  }
+  return ok;
+}
+
 /*
  * The registers of the arguments belong to the call, and nothing reads them
  * afterwards. So what only they own can change in place.
@@ -836,6 +925,10 @@ jz_library_register(jz_vm* vm)
     {".format", jz_library_format},
     {".length", jz_library_length},
     {".contains", jz_library_contains},
+    {".startsWith", jz_library_starts_with},
+    {".endsWith", jz_library_ends_with},
+    {".trim", jz_library_trim},
+    {".replace", jz_library_replace},
     {".reverse", jz_library_reverse},
     {".slice", jz_library_slice},
     {".split", jz_library_split},
@@ -854,6 +947,7 @@ jz_library_register(jz_vm* vm)
     {".filter", jz_library_filter},
     {".map", jz_library_map},
     {".reduce", jz_library_reduce},
+    {"fs.normalize", jz_fs_normalize},
     {"fs.read", jz_fs_read},
     {"fs.write", jz_fs_write},
     {"fs.append", jz_fs_append},

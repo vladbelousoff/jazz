@@ -1,0 +1,19 @@
+// A block can change the variables around it. Its own end with it
+let lives = 5;
+if true {
+  let bonus = 2;
+  lives += bonus;
+}
+print(lives); // => 7
+
+// Wrong, because `bonus` is gone:
+// print(bonus);
+
+// With `let`, a block can reuse a name. That's a new variable, which hides
+// the outer one until the block ends
+let speed = 1.5;
+if true {
+  let speed = "fast";
+  print(speed); // => fast
+}
+print(speed); // => 1.5

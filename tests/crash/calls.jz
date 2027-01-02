@@ -1,0 +1,66 @@
+// test: dividing by zero shows the function and its caller
+half(n: int) -> int {
+  let kept = ["released", "on", "failure"];
+  return n / (n - n); // runtime error in `half`: Division by zero
+}
+
+print("before"); // => before
+print(half(4));
+print("after");
+// called from line 8 in `<main>`
+
+// test: a closure shows where it was called
+divideBy(names: [string], by: int) -> (int) -> int {
+  return (value: int) => {
+    let copy = [..names, "last"];
+    return value / by; // runtime error in `closure`: Division by zero
+  };
+}
+
+let names = ["Ada", "Bob"];
+print(divideBy(names, 2)(10)); // => 5
+print(divideBy(names, 0)(10));
+// called from line 22 in `<main>`
+
+// test: the calls before a tail call leave no trace
+count(n: int, items: [string]) -> int {
+  let kept = [..items, "kept"];
+  if n == 0 {
+    return 1 / n; // runtime error in `count`: Division by zero
+  }
+  return count(n - 1, [kept[0]]);
+}
+
+count(100000, ["first"]);
+// called from line 34 in `<main>`
+
+// test: a condition that runs after the body shows its own line
+countdown(n: int) {
+  while 6 / n > 0 { // runtime error in `countdown`: Division by zero
+    print(n);
+    n -= 1;
+  }
+}
+
+countdown(2);
+// => 2
+// => 1
+// called from line 45 in `<main>`
+
+// test: calls without an end stop the script
+forever(names: [string]) -> int {
+  return 1 + forever([..names]); // runtime error in `forever`: Stack overflow
+}
+
+forever(["a"]);
+// called from line 52 in `forever`
+// called from line 52 in `forever`
+// called from line 52 in `forever`
+// called from line 52 in `forever`
+// called from line 52 in `forever`
+// called from line 52 in `forever`
+// called from line 52 in `forever`
+// called from line 52 in `forever`
+// called from line 52 in `forever`
+// called from line 52 in `forever`
+// and 65525 more

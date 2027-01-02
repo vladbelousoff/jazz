@@ -11,7 +11,7 @@ greet(name: string) {
   }
   print("Hello, " + name);
 }
-greet(""); // Prints nothing
+greet("");
 greet("Ada"); // => Hello, Ada
 
 // Arguments can have names. Then their order doesn't matter
@@ -26,38 +26,7 @@ square(n: int) -> int {
   return n * n;
 }
 
-// Parameters are copies, so the caller doesn't notice changes
-countDown(n: int) -> string {
-  let text = "";
-  while n > 0 {
-    text += n.toString() + " ";
-    n -= 1;
-  }
-  return text + "go!";
-}
-let start = 3;
-print(countDown(start)); // => 3 2 1 go!
-print(start); // => 3
-
 // Functions only see their parameters, not the variables of the file.
 // Wrong, because `start` is one of those:
+// let start = 3;
 // readStart() -> int { return start; }
-
-// Functions can call themselves
-factorial(n: int) -> int {
-  if n <= 1 {
-    return 1;
-  }
-  return n * factorial(n - 1);
-}
-print(factorial(5)); // => 120
-
-// When `return` has nothing left to do after the call, this can go on
-// forever without running out of memory
-sumTo(n: int, total: int) -> int {
-  if n == 0 {
-    return total;
-  }
-  return sumTo(n - 1, total + n);
-}
-print(sumTo(10000, 0)); // => 50005000

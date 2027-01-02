@@ -1,30 +1,5 @@
 import syntax;
 
-print(syntax.tokenize("")); // => {"Ok":{"tokens":[{"kind":"End","line":1,"column":1}]}}
-
-showTokens(source: string) {
-  match syntax.tokenize(source) {
-    Ok(tokens) => {
-      for token in tokens {
-        print("{}:{} {}".format(token.line, token.column, token.kind));
-      }
-    },
-    Failed(error) => { print(error); },
-  }
-}
-showTokens("let a = -1 + 2.5; // Skipped\n\"a\\n\\u{42}\"");
-// => 1:1 {"Keyword":{"text":"let"}}
-// => 1:5 {"Ident":{"name":"a"}}
-// => 1:7 {"Punct":{"text":"="}}
-// => 1:9 {"Punct":{"text":"-"}}
-// => 1:10 {"Int":{"value":1}}
-// => 1:12 {"Punct":{"text":"+"}}
-// => 1:14 {"Float":{"value":2.5}}
-// => 1:17 {"Punct":{"text":";"}}
-// => 2:1 {"String":{"text":"a\nB"}}
-// => 2:12 syntax.TokenKind.End
-
-// Writes a tree with parentheses
 show(node: Node) -> string {
   return match node {
     Token(token) => match token.kind {
@@ -57,67 +32,131 @@ showResult(result: ParseResult) {
   }
 }
 
+// test: no text has only an end
+print(syntax.tokenize("")); // => {"Ok":{"tokens":[{"kind":"End","line":1,"column":1}]}}
+
+// test: every kind of token has its place
+showTokens(source: string) {
+  match syntax.tokenize(source) {
+    Ok(tokens) => {
+      for token in tokens {
+        print("{}:{} {}".format(token.line, token.column, token.kind));
+      }
+    },
+    Failed(error) => { print(error); },
+  }
+}
+showTokens("let a = -1 + 2.5; // Skipped\n\"a\\n\\u{42}\"");
+// => 1:1 {"Keyword":{"text":"let"}}
+// => 1:5 {"Ident":{"name":"a"}}
+// => 1:7 {"Punct":{"text":"="}}
+// => 1:9 {"Punct":{"text":"-"}}
+// => 1:10 {"Int":{"value":1}}
+// => 1:12 {"Punct":{"text":"+"}}
+// => 1:14 {"Float":{"value":2.5}}
+// => 1:17 {"Punct":{"text":";"}}
+// => 2:1 {"String":{"text":"a\nB"}}
+// => 2:12 syntax.TokenKind.End
+
+// test: an empty file is a program
 showResult(parse("")); // => program( end )
+
+// test: a field and an index make a tree
 showResult(parse("a.b[1];"));
 // => program( statement( expression_statement( index( member( name( a ) b ) literal( 1 ) ) ; ) ) end )
+
+// test: operators and types make a tree
 showResult(parse("f::<int>(-2.5 + x);"));
 // => program( statement( expression_statement( call( name( f ) type_args( :: < type( named_type( path( int ) ) ) > ) +( -( literal( 2.5 ) ) name( x ) ) ) ; ) ) end )
+
+// test: a named argument makes a tree
 showResult(parse("f(x: \"y\");"));
 // => program( statement( expression_statement( call( name( f ) none( ) named_arg( x : literal( y ) ) ) ; ) ) end )
 
-// Files
+// test: a file can be read
 showResult(parseFile("modules/empty.jz")); // => program( end )
+
+// test: a missing file is an error
 showResult(parseFile("missing.jz")); // => 0:0 Can't read missing.jz
 print(tokenizeFile("missing.jz"));
 // => {"Failed":{"error":{"message":"Can't read missing.jz","line":0,"column":0}}}
 
-// Mistakes in the grammar
+// test: `let` needs a name
 showResult(parse("let = 2;")); // => 1:5 Expected a name after `let`
-showResult(parse("let a = 2")); // => 1:10 Expected `;` after `2`
 showResult(parse("let \"a\\n\\\"\\\\é\";")); // => 1:5 Expected a name after `let`
+
+// test: a statement ends with `;`
+showResult(parse("let a = 2")); // => 1:10 Expected `;` after `2`
 showResult(parse("let a = 1.5 as int;")); // => 1:13 Expected `;` after `1.5`
-// Parameters have no defaults, only the fields of structs do
+showResult(parse("let a = 1\nlet b = 2;")); // => 1:10 Expected `;` after `1`
+
+// test: parameters have no defaults
 showResult(parse("f(a: int = 1) {}")); // => 1:10 Expected `,` or `)` after `int`
 showResult(parse("let f = (a: int = 1) => a;")); // => 1:17 Expected `,` or `)` after `int`
 showResult(parse("enum E { Hit(a: int = 1) }")); // => 1:21 Expected `,` or `)` after `int`
+
+// test: an import ends with `;` and has no other name
 showResult(parse("import std\nprint(1);")); // => 1:11 Expected `;` after `std`
 showResult(parse("import game as g;")); // => 1:13 Expected `;` after `game`
+
+// test: imports must be at the top of the file
 showResult(parse("let a = 1;\nimport late;")); // => 2:1 Imports must be at the top of the file
 showResult(parse("if (true) { import late; }")); // => 1:13 Imports must be at the top of the file
+
+// test: only declarations can be exported
 showResult(parse("f() { export let a = 1; }")); // => 1:7 Unexpected token `export`
 showResult(parse("export let a = 1;")); // => 1:8 Expected a declaration after `export`
 showResult(parse("export struct A impl {}")); // => 1:17 Expected `{` after `A`
+
+// test: the arms of a `match` need a comma between them
 showResult(parse("match a { A => 1 B => 2 }")); // => 1:18 Expected `,` or `}` after `1`
+
+// test: keywords can't be names
 showResult(parse("let a = match b { A => 1, else => 2 };")); // => 1:27 `else` is a keyword, use another name
 
-// Names can only have ASCII letters, also those of imported files
+// test: names can only have ASCII letters
 showResult(parse("let имя = 1;")); // => 1:5 Unexpected character `и`, names can only have ASCII letters
 showResult(parse("let größe = 1;")); // => 1:7 Unexpected character `ö`, names can only have ASCII letters
 showResult(parse("import modules.größe;"));
 // => 1:18 Unexpected character `ö`, names can only have ASCII letters
-
-// Mistakes in the tokens
-showResult(parse("let #")); // => 1:5 Unexpected character
 showResult(parse("1 € 2;")); // => 1:3 Unexpected character `€`, names can only have ASCII letters
+
+// test: a character can be unknown
+showResult(parse("let #")); // => 1:5 Unexpected character
+
+// test: a number has to fit into an int
 showResult(parse("99999999999;")); // => 1:12 The number doesn't fit into an int
+showResult(parse("print(2147483648);")); // => 1:7 The number doesn't fit into an int
+
+// test: a string has to end in its line
 showResult(parse("\"first\nsecond\";")); // => 1:7 Unterminated string
 showResult(parse("\"text\\\";")); // => 1:9 Unterminated string
+
+// test: a string can have a wrong escape sequence
 showResult(parse("\"é C:\\games\";"));
 // => 1:6 Unknown escape sequence `\g`, use `\\` for a backslash
 showResult(parse("\"\\u0041\";")); // => 1:2 Expected `\u{...}` with 1 to 6 hex digits
 showResult(parse("\"\\u{110000}\";")); // => 1:2 Invalid character in `\u{...}`
 
-// Errors say what is missing, at the end of the line where it's missing
-showResult(parse("let a = 1\nlet b = 2;")); // => 1:10 Expected `;` after `1`
+// test: a bracket has to be closed
 showResult(parse("f() {\n  g();")); // => 1:5 This `{` is never closed
+
+// test: comparing needs `==`
 showResult(parse("if a = 1 {}")); // => 1:6 `=` assigns a variable, compare with `==`
+
+// test: either all arguments have names, or none
 showResult(parse("f(1, b: 2);")); // => 1:6 Either all arguments have names, or none
+
+// test: only variables can be assigned
 showResult(parse("items[0] = 1;")); // => 1:10 Only variables can be assigned, arrays and structs never change
+
+// test: a type needs `::` before it
 showResult(parse("let o = empty<int>();")); // => 1:19 Types need `::` before them, like in `first::<int>(x)`
-showResult(parse("print(2147483648);")); // => 1:7 The number doesn't fit into an int
+
+// test: `if` has no value
 showResult(parse("let a = if b { 1 } else { 2 };")); // => 1:9 Expected an expression after `=`
 
-// Code that is nested too deeply is an error, not a crash
+// test: code that is nested too deeply is an error, not a crash
 times(text: string, count: int) -> string {
   return (0..count).reduce("", (all: string, i: int) => all + text);
 }
@@ -127,5 +166,6 @@ showResult(parse("let a = 1" + times(" + 1", 5000) + ";"));
 // => 1:1599 The code is nested too deeply, split it into parts
 match parse("let a = 1" + times(" + 1", 300) + ";") { Ok(_) => print("fine"), _ => {} } // => fine
 
-// And an unclosed bracket is found quickly, however many there are
-showResult(parse("let a = " + times("[", 100) + "1;")); // => 1:110 Expected `,` or `]` after `1`
+// test: an unclosed bracket is found quickly, however many there are
+showResult(parse("let a = " + (0..100).map((_: int) => "[").join("") + "1;"));
+// => 1:110 Expected `,` or `]` after `1`

@@ -1,0 +1,12 @@
+// Each {} becomes the next value, of any type
+print("{} has {} of {} hp".format("Ada", 70, 100)); // => Ada has 70 of 100 hp
+print("{} is at {}".format("Bob", [1.5, 2.0])); // => Bob is at [1.5,2.0]
+
+// Double the braces that should stay
+print("{{{}}}".format("Ada")); // => {Ada}
+
+// `toString` turns a single value into text
+print("hp: " + 70.toString()); // => hp: 70
+
+// Wrong, because + needs two strings here:
+// print("hp: " + 70);

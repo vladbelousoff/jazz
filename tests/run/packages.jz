@@ -1,57 +1,74 @@
-import shapes;
 import parts;
+import shapes;
 import tools;
 
-// The names of this file hide the imported ones, but not with their package
+// test: a name of this file hides an imported one
 struct Vec2 { z: int }
 origin() -> string { return "mine"; }
 print(origin()); // => mine
-print(shapes.origin()); // => 1
 print(Vec2 { z: 1 }); // => {"z":1}
+
+// test: a hidden name is still there with its package
+struct Vec2 { z: int }
+origin() -> string { return "mine"; }
+print(shapes.origin()); // => 1
 print(shapes.Vec2 {}); // => {"x":1,"y":2}
 
-// Other names work with and without the package
+// test: a function works with and without its package
 let side: shapes.Vec2 = square(3);
 print(side.area()); // => 9
 print(shapes.total([side, shapes.square(2)])); // => 15
+
+// test: a generic function of a package can have a type
 print(shapes.total::<shapes.Vec2>([])); // => 0
+
+// test: a member of an enum works with and without its package
 print(match shapes.State.Hit(4) { Idle => 0, Hit(amount) => amount }); // => 4
 print(State.Hit(1) == shapes.State.Hit(1)); // => true
+
+// test: a member prints its package
 print(shapes.State.Idle); // => shapes.State.Idle
 
-// Traits of other packages
+// test: a struct can have a trait of a package
 struct Box { size: shapes.Vec2 }
 struct Box impl shapes.Shape {
   area() -> int { return self.size.area(); }
   grow(by: shapes.Vec2) -> Box { return Box { size: self.size.grow(by) }; }
 }
 grown<T: shapes.Shape>(item: T) -> int { return item.grow(shapes.Vec2 {}).area(); }
-print(grown(Box { size: side })); // => 20
+print(grown(Box { size: square(3) })); // => 20
 
-// Every file has its own variables, also within a package
+// test: a variable can have the name of one in a package
 let speed = "mine";
 speed += "!";
 print(speed); // => mine!
+
+// test: a block and a closure can hide a variable of a package
 if true {
   let speed = 1;
   let both = () => "{} {}".format(shapes.origin(), speed);
   print(both()); // => 1 1
 }
 
-// A local variable hides a package
+// test: a local variable can hide a package
+struct Box { size: shapes.Vec2 }
 area(shapes: Box) -> int { return shapes.size.x; }
-print(area(Box { size: side })); // => 3
+print(area(Box { size: square(3) })); // => 3
 
-// Every file has its own private names, but others can use their values
+// test: a private name can be used in several files
 extra() -> string { return "mine"; }
 print(extra()); // => mine
 print(shapes.describe()); // => more
+
+// test: a function can return a struct that is private
 print(shapes.hide(3).value); // => 3
 
-// A package gives you all of its files
+// test: a package gives you all of its files
 print(parts.first()); // => 1
 print(parts.second()); // => 2
 print(double(5)); // => 10
+
+// test: a package can have structs and enums
 let tool: tools.Tool = tools.Tool { name: "saw" };
 print(tool); // => {"name":"saw"}
 print(tools.Kind.Big); // => tools.Kind.Big

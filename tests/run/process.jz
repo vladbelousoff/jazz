@@ -1,11 +1,11 @@
-import fs;
 import process;
-import result;
 
-// More is in tests/program.jz, because it needs a program to run
-let options = process.Options {};
-print(options); // => {"input":"","directory":null,"environment":{}}
-print(process.run(["there is no such program"], options));
+// test: all options have defaults
+print(process.Options {}); // => {"input":"","directory":null,"environment":{}}
+
+// test: a program can be missing
+print(process.run(["there is no such program"], process.Options {}));
 // => {"Failed":{"message":"Can't run there is no such program: No such file or directory"}}
 
+// test: a variable of the environment can be missing
 print(process.environment()["there is no such variable"]); // => null

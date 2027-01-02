@@ -1,0 +1,11 @@
+import testing;
+
+// test: a script uses the packages next to it
+jazz(["scripts/option.jz"]);
+// => the script
+// => next to the script
+
+// test: packages of `--packages` come before files next to the script
+jazz(["--packages", variable("JAZZ_SOURCE") + "/tests/packages/option", "scripts/option.jz"]);
+// => the option
+// => next to the script

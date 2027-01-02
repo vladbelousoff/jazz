@@ -1,21 +1,33 @@
 import json;
 
 struct Vec2 { x: float, y: float }
-enum State { Idle }
 
+// test: simple values can be encoded
 print(json.encode(1)); // => 1
 print(json.encode(0.5)); // => 0.5
-print(json.encode(1.0 / 0.0)); // => null
 print(json.encode(true)); // => true
 print(json.encode(null)); // => null
+
+// test: an infinite number is null
+print(json.encode(1.0 / 0.0)); // => null
+
+// test: a member of an enum is its name
+enum State { Idle }
 print(json.encode(State.Idle)); // => "Idle"
+
+// test: special characters are escaped
 print(json.encode("\"\\\n\r\t\u{1}é")); // => "\"\\\n\r\t\u0001é"
+
+// test: a function is a text
 print(json.encode((n: int) => n)); // => "<function closure>"
 
+// test: arrays and structs can be encoded
 let points = [Vec2 { x: 1.0, y: 2.5 }];
 print(json.encode(points)); // => [{"x":1.0,"y":2.5}]
 print(json.encode([json.encode(points)])); // => ["[{\"x\":1.0,\"y\":2.5}]"]
 
+// test: `pretty` can use two spaces
+let points = [Vec2 { x: 1.0, y: 2.5 }];
 print(json.pretty(points, json.Indent.TwoSpaces));
 // => [
 // =>   {
@@ -23,6 +35,8 @@ print(json.pretty(points, json.Indent.TwoSpaces));
 // =>     "y": 2.5
 // =>   }
 // => ]
+
+// test: `pretty` can use four spaces
 print(json.pretty(indent: json.Indent.FourSpaces, value: ["a": [1, 2], "b": []]));
 // => {
 // =>     "a": [
@@ -32,8 +46,8 @@ print(json.pretty(indent: json.Indent.FourSpaces, value: ["a": [1, 2], "b": []])
 // =>     "b": []
 // => }
 
-// A script can use the names of the library for itself
+// test: a script can use the names of the library for itself
 struct Indent { size: int }
 encode(items: [Vec2]) -> string { return "mine"; }
-print(encode(points)); // => mine
+print(encode([])); // => mine
 print(json.encode(Indent { size: 2 })); // => {"size":2}

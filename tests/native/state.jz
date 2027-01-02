@@ -1,5 +1,7 @@
+// test: a library is loaded once
 import ticket;
-import unused; // Its library is missing, but no function needs it
-
 print([ticket.next(), ticket.next()]); // => [1,2]
+
+// test: a library can be missing when no function needs it
+import unused;
 print(unused.one()); // => 1

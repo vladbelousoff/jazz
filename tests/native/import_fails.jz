@@ -1,2 +1,0 @@
-import fails;
-// fails: Error: The package `fails` can't start: No audio device

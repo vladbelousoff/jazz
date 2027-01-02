@@ -1,8 +1,15 @@
+// test: the items of an array have the same type
 let a = [1, "two"];
 // error 13: Items must have the same type, not int and string
+
+// test: only an array can be spread into an array
 let b = [..1];
 // error 10: Can't spread int into an array
+
+// test: the keys of a dictionary have the same type
 let c = ["a": 1, 2: 1];
 // error 18: Keys must have the same type, not string and int
+
+// test: a float can't be a key
 let d = [1.5: 1];
 // error 10: Dictionary keys must be int, bool, string or an enum, not float

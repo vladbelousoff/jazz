@@ -1,15 +1,26 @@
-import hello;
 import fast;
+import hello;
 
+// test: a script can call functions in C
 print(hello.add(20, 1)); // => 21
 print(hello.double(21)); // => 42
+
+// test: a function in C can call one of the script
 print(fast.each([1, 2, 3], (n: int) => n * n)); // => [1,4,9]
+
+// test: a function in C can return the value of another one
 print(hello.half(4)); // => 2
 
+// test: a type of the host has methods and prints its name
 let counter = fast.newCounter();
 print([counter.next(), counter.next()]); // => [1,2]
 print(counter); // => <fast.Counter>
+
+// test: a function in C can take and return a struct
 print(fast.swap(Point { x: 1, y: 2 })); // => {"x":2,"y":1}
+
+// test: a generic function in C knows the type
 print(fast.typeName([1.5])); // => [float]
 
+// test: a function in C can stop the script
 hello.half(3); // runtime error in `<main>`: 3 is odd

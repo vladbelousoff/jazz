@@ -1,4 +1,4 @@
-// `return f(...)` needs no stack, however often it happens
+// test: a function can call itself
 count(n: int, total: int) -> int {
   if n == 0 {
     return total;
@@ -7,6 +7,7 @@ count(n: int, total: int) -> int {
 }
 print(count(200000, 0)); // => 200000
 
+// test: two functions can call each other
 isEven(n: int) -> bool {
   if n == 0 {
     return true;
@@ -21,7 +22,7 @@ isOdd(n: int) -> bool {
 }
 print(isEven(200001)); // => false
 
-// Methods
+// test: a method can call itself
 struct Counter { left: int }
 struct Counter impl {
   run() -> Counter {
@@ -33,7 +34,7 @@ struct Counter impl {
 }
 print(Counter { left: 200000 }.run()); // => {"left":0}
 
-// The arguments trade places
+// test: the arguments can trade places
 rotate(a: string, b: string, c: [string], n: int) -> [string] {
   if n == 0 {
     return [a, b, ..c];
@@ -42,7 +43,7 @@ rotate(a: string, b: string, c: [string], n: int) -> [string] {
 }
 print(rotate("a", "b", [], 200001)); // => ["b","a","a"]
 
-// Two functions that need very different amounts of registers
+// test: the functions can need very different amounts of registers
 small(n: int) -> string {
   return large(n, "x", [n], n * 2, 1.5);
 }
@@ -56,6 +57,7 @@ large(n: int, text: string, items: [int], twice: int, half: float) -> string {
 }
 print(small(100000)); // => x[0,0,0]1.5
 
+// test: a parameter can be called
 through(f: (int) -> string, n: int) -> string {
   let unused = ["released before the call"];
   if n == 0 {
@@ -63,9 +65,9 @@ through(f: (int) -> string, n: int) -> string {
   }
   return through(f, n - 1);
 }
-print(through(small, 100000)); // => x[0,0,0]1.5
+print(through((n: int) => "done " + n.toString(), 100000)); // => done 0
 
-// From the middle of two loops
+// test: a call can come from the middle of two loops
 search(rows: [[int]], n: int) -> int {
   for row in rows {
     for item in row {

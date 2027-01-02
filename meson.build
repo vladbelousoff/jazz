@@ -1,12 +1,23 @@
 project('jazz', 'c',
+  version: '0.1.0',
   meson_version: '>=1.3.0',
   default_options: ['c_std=c17', 'cpp_std=c++20', 'b_ndebug=if-release'])
 
+fs = import('fs')
 cc = meson.get_compiler('c')
 system = host_machine.system()
 is_web = system == 'emscripten'
 is_shared = get_option('default_library') != 'static' and not is_web
 
+# The program looks for everything next to itself. On Windows, that is a directory
+# in PATH. Elsewhere, only a link goes there
+home = get_option('prefix')
+if system != 'windows'
+  home = home / 'jazz'
+endif
+
+copies = []
+subdir('include')
 include = include_directories('include')
 internal = include_directories('src')
 yyjson_dep = subproject('yyjson').get_variable('yyjson_dep')
@@ -68,13 +79,6 @@ sources = files(
   'src/jz_value_json.c',
 )
 
-# The program looks for everything next to itself. On Windows, that is a directory
-# in PATH. Elsewhere, only a link goes there
-home = get_option('prefix')
-if system != 'windows'
-  home = home / 'jazz'
-endif
-
 jz_kwargs = {
   'c_args': args,
   'include_directories': [include, internal],
@@ -119,8 +123,5 @@ if system != 'windows'
     pointing_to: '..' / 'jazz' / 'jazz')
 endif
 
-fs = import('fs')
-copies = []
-subdir('include')
 subdir('lib')
 subdir('tests')

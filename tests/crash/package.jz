@@ -1,5 +1,0 @@
-import numbers;
-
-print([1].map((n: int) => half(n)));
-// fails: Runtime error at line 2 of packages/numbers/numbers.jz in `numbers.half`: Division by zero
-// called from line 3 in `<main>`

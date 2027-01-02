@@ -1,13 +1,20 @@
-// Errors in another file have its name
 import modules.types;
 // fails: Error at modules/types.jz:1:26: Unknown type `Missing`
 // fails: Error at modules/types.jz:4:10: The returned value must be int, not string
 // fails: Error at modules/types.jz:7:16: `+` needs two ints, two floats or two strings, not int and float
 
+// test: a mistake in another file has its name
+// test: a struct can't have the name of an imported one
 export struct Point { x: int }
 // error 15: The type `Point` is already declared
+
+// test: a function can't have the name of an imported one
 export helper() {}
 // error 8: The function `helper` is already declared
-let origin = 0; // Each file has its own
+
+// test: each file has its own variables
+let origin = 0;
+
+// test: mistakes in this file are printed too
 let sum = 1 + "a";
 // error 13: `+` needs two ints, two floats or two strings, not int and string

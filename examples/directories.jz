@@ -1,0 +1,26 @@
+import fs;
+
+fs.createDirectory("saves");
+fs.write("saves/bob.txt", "level 1");
+fs.write("saves/ada.txt", "level 3");
+
+// The list is sorted by name
+match fs.list("saves") {
+  Ok(entries) => {
+    for entry in entries {
+      print("{} {}".format(entry.name, entry.kind));
+      fs.remove("saves/" + entry.name);
+    }
+  }
+  Failed(message) => { print(message); }
+}
+// => ada.txt fs.EntryKind.File
+// => bob.txt fs.EntryKind.File
+
+// This only works for an empty directory
+print(fs.remove("saves")); // => fs.WriteResult.Ok
+
+// `/` works on every system. `normalize` also turns the `\` that other programs
+// on Windows give you into one
+let path = fs.normalize("saves/ada.txt");
+print(path.split("/")); // => ["saves","ada.txt"]

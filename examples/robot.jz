@@ -1,0 +1,99 @@
+// A tiny language that moves a robot. The text becomes a tree of commands, and
+// running the tree draws a picture
+import result;
+
+enum Command {
+  Move,
+  Turn,
+  Repeat(times: int, body: [Command]),
+}
+
+// What was read, and the words that are left
+struct Parsed {
+  commands: [Command],
+  rest: [string],
+}
+
+parse(words: [string], isInner: bool) -> Result<Parsed> {
+  let commands: [Command] = [];
+  while words != [] {
+    let word = words[0];
+    words = words.slice(1, words.length());
+    match word {
+      "move" => { commands = [..commands, Command.Move]; }
+      "turn" => { commands = [..commands, Command.Turn]; }
+      "end" => {
+        if isInner {
+          return Result.Ok(Parsed { commands, rest: words });
+        }
+        return Result.Failed("`end` without `repeat`");
+      }
+      "repeat" => {
+        let times = [..words, ""][0].toInt();
+        if times == null {
+          return Result.Failed("`repeat` needs a number");
+        }
+        let inner = match parse(words.slice(1, words.length()), true) {
+          Ok(parsed) => parsed,
+          Failed(message) => { return Result.Failed(message); }
+        };
+        commands = [..commands, Command.Repeat(times, inner.commands)];
+        words = inner.rest;
+      }
+      _ => { return Result.Failed("What is `{}`?".format(word)); }
+    }
+  }
+  if isInner {
+    return Result.Failed("`repeat` without `end`");
+  }
+  return Result.Ok(Parsed { commands, rest: [] });
+}
+
+struct Robot {
+  x: int = 0,
+  y: int = 0,
+  dx: int = 1,
+  dy: int = 0,
+  picture: [string: bool] = ["0,0": true],
+}
+
+run(robot: Robot, commands: [Command]) -> Robot {
+  return commands.reduce(robot, (robot: Robot, command: Command) => match command {
+    Move => step(robot),
+    Turn => Robot { ..robot, dx: -robot.dy, dy: robot.dx },
+    Repeat(times, body) => (0..times).reduce(robot, (robot: Robot, _: int) => run(robot, body)),
+  });
+}
+
+step(robot: Robot) -> Robot {
+  let x = robot.x + robot.dx;
+  let y = robot.y + robot.dy;
+  return Robot { ..robot, x, y, picture: [..robot.picture, "{},{}".format(x, y): true] };
+}
+
+draw(program: string, width: int, height: int) {
+  match parse(program.split(" "), false) {
+    Ok(parsed) => {
+      let picture = run(Robot {}, parsed.commands).picture;
+      for y in 0..height {
+        print((0..width).map((x: int) =>
+          match picture["{},{}".format(x, y)] { null => ".", _ => "#" }).join(""));
+      }
+    }
+    Failed(message) => { print(message); }
+  }
+}
+
+draw("repeat 4 repeat 4 move end turn end", 5, 5);
+// => #####
+// => #...#
+// => #...#
+// => #...#
+// => #####
+draw("repeat 3 move move turn move turn turn turn end", 7, 4);
+// => ###....
+// => ..###..
+// => ....###
+// => ......#
+draw("repeat 3 move", 1, 1); // => `repeat` without `end`
+draw("move jump", 1, 1); // => What is `jump`?

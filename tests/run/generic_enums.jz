@@ -1,12 +1,9 @@
-import math;
-import result;
-
 enum Option<T> {
   None,
   Some(value: T),
 }
 
-// The type comes from the values
+// test: the type comes from the values
 print(Option.Some(1)); // => {"Some":{"value":1}}
 let name = Option.Some("Ada");
 match name {
@@ -14,7 +11,7 @@ match name {
   None => {}
 }
 
-// Or from where it goes
+// test: the type comes from the function that returns it
 find(items: [int], wanted: int) -> Option<int> {
   for i, item in items {
     if item == wanted {
@@ -25,12 +22,16 @@ find(items: [int], wanted: int) -> Option<int> {
 }
 print(find([5, 6], 6)); // => {"Some":{"value":1}}
 print(find([5, 6], 7)); // => Option.None
+
+// test: the type comes from the variable
 let none: Option<string> = Option.None;
 print(none == Option.None); // => true
 print(none == Option.Some("a")); // => false
+
+// test: the type can be written
 print(Option.Some::<?int>(null)); // => {"Some":{"value":null}}
 
-// Arrays and arms join what is known
+// test: items with different types are joined
 let items = [Option.None, Option.Some(2), Option.Some(null)];
 for item in items {
   print(match item {
@@ -41,41 +42,44 @@ for item in items {
 // => 0
 // => 2
 // => -1
-let picked = match items.length() > 2 {
+
+// test: arms with different types are joined
+let picked = match 3 > 2 {
   true => Option.Some("many"),
   false => Option.None,
 };
 print(picked); // => {"Some":{"value":"many"}}
 
-// Values never change, so a more general type is fine
-let wide: Option<?int> = find([1], 1);
-print(wide); // => {"Some":{"value":0}}
+// test: a more general type is fine, because values never change
+let narrow: Option<int> = Option.Some(1);
+let wide: Option<?int> = narrow;
+print(wide); // => {"Some":{"value":1}}
 let empty: Option<[string]> = Option.Some([]);
 print(empty); // => {"Some":{"value":[]}}
 
-// Structs, also the small ones in registers
+// test: a value can be a small struct
 struct Point {
   x: int,
   y: int,
-}
-struct Big {
-  name: string,
-  points: [Point],
 }
 let point = Option.Some(Point { x: 1, y: 2 });
 match point {
   Some(p) => { print(p.x + p.y); } // => 3
   None => {}
 }
+
+// test: a value can be ignored
 unused(big: Option<Big>) -> int {
   return match big {
     Some(_) => 1,
     None => 0,
   };
 }
-print(unused(Option.Some(Big { name: "a" + "b", points: [] }))); // => 1
+struct Big { name: string }
+print(unused(Option.Some(Big { name: "a" + "b" }))); // => 1
+print(unused(Option.None)); // => 0
 
-// Several parameters, and enums in enums
+// test: an enum can have several parameters
 enum Either<A, B> {
   Left(a: A),
   Right(b: B),
@@ -92,12 +96,15 @@ for side in sides {
 // => 1
 // => one
 // => 2 two
+
+// test: enums can be in enums
+enum Either<A, B> { Left(a: A), Right(b: B) }
 let nested: Option<Option<Either<int, [string]>>> =
   Option.Some(Option.Some(Either.Right(["a"])));
 print(nested);
 // => {"Some":{"value":{"Some":{"value":{"Right":{"b":["a"]}}}}}}
 
-// An enum can contain itself, and generic functions can use it
+// test: an enum can contain itself
 enum Tree<T> {
   Leaf,
   Node(left: Tree<T>, value: T, right: Tree<T>),
@@ -123,7 +130,7 @@ for text in ["c", "a", "b"] {
 }
 print(toArray(tree)); // => ["a","b","c"]
 
-// Functions in an enum
+// test: a value can be a function
 enum Action<T> {
   Call(f: (T) -> T),
   Skip,
@@ -136,20 +143,3 @@ run<T>(action: Action<T>, value: T) -> T {
 }
 print(run(Action.Call((n: int) => n * 2), 4)); // => 8
 print(run(Action.Skip, 4)); // => 4
-
-// The one of the library
-half(n: int) -> Result<int> {
-  if n % 2 == 1 {
-    return Result.Failed("{} is odd".format(n));
-  }
-  return Result.Ok(n / 2);
-}
-map<T, U>(from: Result<T>, f: (T) -> U) -> Result<U> {
-  return match from {
-    Ok(value) => Result.Ok(f(value)),
-    Failed(message) => Result.Failed(message),
-  };
-}
-print(map(half(8), (n: int) => math.abs(n - 9))); // => {"Ok":{"value":5}}
-print(map(half(7), (n: int) => "never"));
-// => {"Failed":{"message":"7 is odd"}}

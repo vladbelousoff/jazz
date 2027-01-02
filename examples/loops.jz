@@ -1,0 +1,42 @@
+// `for` goes through an array
+for name in ["Ada", "Bob"] {
+  print("Hello, " + name);
+}
+// => Hello, Ada
+// => Hello, Bob
+
+// Before the item, you can name its index
+for i, name in ["Ada", "Bob"] {
+  print("{}. {}".format(i + 1, name));
+}
+// => 1. Ada
+// => 2. Bob
+
+// Use .. to count. The last number isn't included
+for i in 0..3 {
+  print(i);
+}
+// => 0
+// => 1
+// => 2
+
+// `while` repeats as long as its condition is true
+let fuel = 100;
+while fuel >= 30 {
+  fuel -= 30;
+}
+print(fuel); // => 10
+
+// `continue` skips to the next round, and `break` leaves the loop
+for n in 1..100 {
+  if n % 2 == 0 {
+    continue;
+  }
+  if n > 5 {
+    break;
+  }
+  print(n);
+}
+// => 1
+// => 3
+// => 5

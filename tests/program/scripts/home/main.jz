@@ -1,0 +1,4 @@
+import json;
+import one;
+
+print(json.encode([one()]));

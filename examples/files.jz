@@ -1,18 +1,15 @@
-// Reading and writing text files. In the playground, they are gone
-// after each run. Otherwise paths start where you run `jazz`
+// Text files. In the playground, they are gone after each run. Otherwise paths
+// start where you run `jazz`
 import fs;
 
-// Anything can go wrong with files, so you get a `Result` or a `WriteResult`.
-// `write` replaces a file that exists
+// `write` replaces a file that exists. Anything can go wrong, so you get a
+// `WriteResult`, which you can also ignore
 match fs.write("scores.txt", "Ada: 10") {
-  Ok => { print("saved"); }, // => saved
-  Failed(message) => { print(message); },
+  Ok => { print("saved"); } // => saved
+  Failed(message) => { print(message); }
 }
-
-// `append` keeps what is there. You can also ignore the result
 fs.append("scores.txt", ", Bob: 7");
 
-// Use a default when a file can't be read
 readOr(path: string, other: string) -> string {
   return match fs.read(path) {
     Ok(text) => text,
@@ -25,26 +22,3 @@ print(readOr("missing.txt", "nothing")); // => nothing
 print(fs.exists("scores.txt")); // => true
 fs.remove("scores.txt");
 print(fs.exists("scores.txt")); // => false
-
-// Directories
-fs.createDirectory("saves");
-fs.write("saves/ada.txt", "level 3");
-fs.write("saves/bob.txt", "level 1");
-
-match fs.list("saves") {
-  Ok(entries) => {
-    for entry in entries {
-      if entry.kind == fs.EntryKind.File {
-        let path = "saves/" + entry.name;
-        print("{} has {}".format(path, readOr(path, "nothing")));
-        fs.remove(path);
-      }
-    }
-  },
-  Failed(message) => { print(message); },
-}
-// => saves/ada.txt has level 3
-// => saves/bob.txt has level 1
-
-// This only works for an empty directory
-print(fs.remove("saves")); // => fs.WriteResult.Ok

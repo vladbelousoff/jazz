@@ -1,2 +1,3 @@
+// test: two names in different files can't have the same id
 import p;
 // fails: Error at packages/p/p.jz:3:8: The names `ngstdqtxhxvh5b` and `p.n3bmkejdultbcp` have the same id, so rename one

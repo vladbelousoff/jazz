@@ -1,6 +1,7 @@
+// test: an error in a package shows its file
 import hello;
 
 print(hello.greet("Ada")); // => Hello Ada
 hello.fail();
 // fails: Runtime error at line 8 of packages/hello/hello.jz in `hello.fail`: The index 5 is out of range, the array has 1 item
-// called from line 4 in `<main>`
+// called from line 5 in `<main>`

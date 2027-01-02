@@ -1,0 +1,62 @@
+// Jazz reads the formulas, and this only has to calculate them
+import result;
+import syntax;
+
+evaluate(node: Node) -> ?float {
+  return match node {
+    Token(token) => match token.kind {
+      Int(value) => cast::<float>(value),
+      Float(value) => value,
+      _ => null,
+    },
+    Binary(op, lhs, rhs) => combine(op, evaluate(lhs), evaluate(rhs)),
+    Unary(op, operand) => combine(op, 0.0, evaluate(operand)),
+    // Parentheses, for example. Only one of the children has a value
+    Rule(_, children) => children
+      .map(evaluate)
+      .reduce(cast::<?float>(null), (found: ?float, value: ?float) => found ?? value),
+    _ => null,
+  };
+}
+
+combine(op: Token, a: ?float, b: ?float) -> ?float {
+  if a == null || b == null {
+    return null;
+  }
+  return match op.kind {
+    Punct(text) => match text {
+      "+" => a + b,
+      "-" => a - b,
+      "*" => a * b,
+      "/" => a / b,
+      _ => null,
+    },
+    _ => null,
+  };
+}
+
+calculate(formula: string) -> Result<float> {
+  match syntax.parse(formula + ";") {
+    Ok(root) => {
+      let value = evaluate(root);
+      if value == null {
+        return Result.Failed("This isn't only numbers");
+      }
+      return Result.Ok(value);
+    }
+    Failed(error) => {
+      return Result.Failed("{} at {}".format(error.message, error.column));
+    }
+  }
+}
+
+for formula in ["1 + 2 * 3", "-(1 + 2) * 3 / 4", "2 * x", "2 * * 3"] {
+  print("{} = {}".format(formula, match calculate(formula) {
+    Ok(value) => value.toString(),
+    Failed(message) => message,
+  }));
+}
+// => 1 + 2 * 3 = 7.0
+// => -(1 + 2) * 3 / 4 = -2.25
+// => 2 * x = This isn't only numbers
+// => 2 * * 3 = Expected an expression after `*` at 5

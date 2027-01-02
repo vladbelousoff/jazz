@@ -1,24 +1,39 @@
+// test: `prompt` prints a question and reads a line
 // stdin: Ada
-// stdin:
-// stdin:   two words 
-// stdin: Привет 🎮
-// stdin: named
-// stdin: value
-// stdin: last
 print(prompt("Name? ")); // => Name? Ada
+
+// test: a line can be empty
+// stdin:
 print(input() == ""); // => true
+
+// test: a line keeps its spaces
+// stdin:   two words 
 print("[{}]".format(input())); // => [  two words ]
+
+// test: a line can have any characters
+// stdin: Привет 🎮
 let text = input() ?? "";
 print("{} {}".format(text, text.length())); // => Привет 🎮 8
+
+// test: the question can be a named argument
+// stdin: named
 print(prompt(text: "> ")); // => > named
 
-// They are values like other functions
+// test: `prompt` is a value like other functions
+// stdin: value
 let ask = prompt;
 print(ask("? ")); // => ? value
 
+// test: a loop can read all lines
+// stdin: first
+// stdin: last
 let line = input();
 while line != null {
-  print(line + "!"); // => last!
+  print(line + "!");
   line = input();
 }
+// => first!
+// => last!
+
+// test: there is null after the last line
 print(prompt("More? ")); // => More? null

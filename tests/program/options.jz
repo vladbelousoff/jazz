@@ -1,0 +1,42 @@
+import process;
+import testing;
+
+// test: `--version` prints the version
+let result = start([variable("JAZZ"), "--version"], process.Options {});
+print(result.output.startsWith("jazz {} ".format(variable("JAZZ_VERSION")))); // => true
+
+// test: `--help` lists the options
+jazz(["--help"]);
+// => Usage: jazz [<option>...] <file> [<argument>...]
+// =>
+// => Runs a script, which gets all arguments after its path.
+// =>
+// =>   --ast                    Prints the syntax tree as JSON
+// =>   --bytecode               Prints the compiled instructions
+// =>   --check                  Finds mistakes without running the script
+// =>   --debug [<host>:]<port>  Waits for a debugger, then runs the script
+// =>   --help                   Prints this
+// =>   --packages <directory>   Also looks for packages in this directory
+// =>   --version                Prints the version and the system
+
+// test: a script is needed
+jazz([]);
+// => Usage: jazz [<option>...] <file> [<argument>...]
+// => `jazz --help` lists the options
+// => exit code 1
+
+// test: an option has to exist
+jazz(["--wrong", "scripts/echo.jz"]);
+// => Usage: jazz [<option>...] <file> [<argument>...]
+// => `jazz --help` lists the options
+// => exit code 1
+
+// test: `--debug` needs a port
+jazz(["--debug", "jazz", "scripts/echo.jz"]);
+// => Error: No debugger can connect to `jazz`: It has to be a port like 25299, or a host and a port like 0.0.0.0:25299
+// => exit code 1
+
+// test: `--packages` needs a directory that exists
+jazz(["--packages", "nowhere", "scripts/echo.jz"]);
+// => There is no directory nowhere
+// => exit code 1

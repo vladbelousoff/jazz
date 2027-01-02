@@ -1,0 +1,29 @@
+import fs;
+import process;
+import testing;
+
+// test: imports start next to the script, and paths in the working directory
+run([variable("JAZZ"), "scripts/main.jz"], process.Options {
+  directory: variable("JAZZ_SOURCE") + "/tests/paths",
+});
+// => next to the script
+// => next to the script!
+// => 1
+// => 2
+// => true
+// => -1
+
+// test: jazz runs from a directory with any characters
+// No single code page of Windows has all of them
+let home = "é_ж_猫";
+createDirectories(home);
+fs.copy(variable("JAZZ_SOURCE") + "/lib", home + "/lib");
+fs.copy("scripts/home", home);
+for file in [variable("JAZZ"), variable("JAZZ_LIBRARY")] {
+  fs.copy(file, home + "/" + nameOf(file));
+}
+run([home + "/" + nameOf(variable("JAZZ")), home + "/main.jz"], process.Options {}); // => [1]
+
+// test: `normalize` only replaces the backslashes of Windows
+let expected = match system().startsWith("windows") { true => "a/b/c", false => "a\\b/c" };
+print(fs.normalize("a\\b/c") == expected); // => true

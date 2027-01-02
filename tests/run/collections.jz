@@ -1,35 +1,51 @@
 enum State { Idle, Running }
 
-// Arrays
+// test: `..` adds the items of another array
 let ids = [1, 2, 3];
 print([..ids, 4, ..ids]); // => [1,2,3,4,1,2,3]
 print(ids); // => [1,2,3]
-print(ids[0] + ids[2]); // => 4
 print([..ids, ..ids] == [1, 2, 3, 1, 2, 3]); // => true
+
+// test: an index returns an item
+let ids = [1, 2, 3];
+print(ids[0] + ids[2]); // => 4
+
+// test: the items can have different types that fit together
 print([[], [1]]); // => [[],[1]]
 print([1, null, 3]); // => [1,null,3]
+
+// test: an array can be empty
 print(cast::<[int]>([])); // => []
 
-// Dictionaries. The order doesn't matter when they are compared
+// test: `..` adds the items of another dictionary, and later ones win
 let scores = ["Ada": 10, "Bob": 20];
 print([..scores, "Eve": 15, "Ada": 11]); // => {"Ada":11,"Bob":20,"Eve":15}
 print(scores); // => {"Ada":10,"Bob":20}
-print(scores["Zed"]); // => null
 print([..scores, ..["Bob": 0]]); // => {"Ada":10,"Bob":0}
+
+// test: an index returns a value or null
+let scores = ["Ada": 10, "Bob": 20];
+print(scores["Zed"]); // => null
 print((scores["Bob"] ?? 0) + 1); // => 21
 print(scores["A" + "da"]); // => 10
-print(scores == ["Bob": 20, "Ada": 10]); // => true
+
+// test: the order doesn't matter when dictionaries are compared
+print(["Ada": 10, "Bob": 20] == ["Bob": 20, "Ada": 10]); // => true
+
+// test: a dictionary can be empty
 print(cast::<[string: int]>([:])); // => {}
 
-// Other keys
+// test: the keys can be members of an enum
 let labels = [State.Idle: "idle", State.Running: "running"];
 print(labels[State.Running]); // => running
 print(labels); // => {"Idle":"idle","Running":"running"}
+
+// test: the keys can be bools and ints
 print([true: 1, false: 0][false]); // => 0
 print([true: "yes"]); // => {"true":"yes"}
 print([-7: "minus"]); // => {"-7":"minus"}
 
-// Large ones
+// test: a dictionary can be large
 squares(dict: [int: int], n: int) -> [int: int] {
   if n == 0 {
     return dict;
@@ -40,11 +56,12 @@ let table = squares([:], 500);
 print(table[7 * 321]); // => 103041
 print(table[1]); // => null
 
+// test: an array can be large
 let long = range(0, 1000).reduce(cast::<[int]>([]), (rest: [int], n: int) => [..rest, n]);
 print(long.length()); // => 1000
 print(long[999]); // => 999
 
-// Growing one of them leaves the others alone
+// test: an array that grows leaves the others alone
 grown(count: int) -> [[string]] {
   let items = ["a"];
   let kept = [items];
@@ -59,7 +76,7 @@ grown(count: int) -> [[string]] {
 print(grown(6));
 // => [["a"],["a","0"],["a","0","a","0"],["a","0","1","2","3","4"],["a","0","1","2","3","4","a","0","1","2","3","4"]]
 
-// An array of constants is made only once, which shouldn't show
+// test: a constant array stays the same when a copy of it changes
 constants(name: string) -> [[string]] {
   let names = ["a", "b\n"];
   let nested = [["a"], [], ["c", "d"]];
@@ -73,6 +90,8 @@ print(constants("x"));
 print(constants("y") == constants("y")); // => true
 print(constants("y"));
 // => [["a"],[],["c","d"],["a","b\n","y"],["a","y"],["a","b\n"]]
+
+// test: an array of constants can have items of any type
 mixed() -> string {
   let states: [?State] = [State.Idle, null];
   let numbers = [[1.5, -2.0], [0.0]];

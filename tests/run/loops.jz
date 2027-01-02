@@ -1,30 +1,43 @@
-// A loop over `range` counts without making an array
+// Loops over ranges count without making an array
 say(n: int) -> int {
   print("say {}".format(n));
   return n;
 }
 
-ranges() {
-  for i in range(3, 3) { print("never"); }
-  for i in range(5, -5) { print("never"); }
-  for i in range(say(1), say(4)) {
-    if i == 2 {
-      continue;
-    }
-    print(i);
-  }
-  for i in range(end: say(1), start: say(0)) { print(i); }
-}
-ranges();
-// => say 1
-// => say 4
+// test: a range leaves out its end
+for i in range(0, 3) { print(i); }
+// => 0
 // => 1
-// => 3
+// => 2
+
+// test: a range without numbers never runs
+for i in range(3, 3) { print("never"); }
+for i in range(5, -5) { print("never"); }
+
+// test: a range is evaluated once, before the loop
+for i in range(say(1), say(3)) { print(i); }
+// => say 1
+// => say 3
+// => 1
+// => 2
+
+// test: the arguments of a range run in the order of the call
+for i in range(end: say(1), start: say(0)) { print(i); }
 // => say 1
 // => say 0
 // => 0
 
-// It is too long for an array, and the numbers must not wrap around
+// test: `continue` goes to the next number
+for i in range(1, 4) {
+  if i == 2 {
+    continue;
+  }
+  print(i);
+}
+// => 1
+// => 3
+
+// test: a range can be too long for an array
 for i in range(-2147483647 - 1, 2147483647) {
   if i > -2147483647 {
     break;
@@ -33,11 +46,13 @@ for i in range(-2147483647 - 1, 2147483647) {
 }
 // => -2147483648
 // => -2147483647
+
+// test: a range can end at the largest number
 for i in range(2147483645, 2147483647) { print(i); }
 // => 2147483645
 // => 2147483646
 
-// Assignments in the loop don't change how often it runs
+// test: assignments in the loop don't change how often it runs
 changes(n: int) {
   for i in range(0, n) {
     n = 0;
@@ -49,14 +64,14 @@ changes(2);
 // => 10
 // => 11
 
-// Every round has its own variable
+// test: every round has its own variable
 let getters: [() -> int] = [];
 for i in range(0, 3) {
   getters = [..getters, () => i * 10];
 }
 print(getters.map((get: () -> int) => get())); // => [0,10,20]
 
-// Strings in the loop are released on every way out of it
+// test: strings are released on every way out of a loop
 seek(limit: int, wanted: string) -> int {
   for i in range(0, limit) {
     let text = i.toString() + "!";
@@ -78,12 +93,12 @@ seek(limit: int, wanted: string) -> int {
 print(seek(9, "3!4")); // => 3
 print(seek(9, "3!9")); // => -1
 
-// A range that isn't the one of a loop is still an array
+// test: a range in a variable is an array
 let kept = range(0, 3);
 for i in kept { kept = [..kept, i]; }
 print(kept); // => [0,1,2,0,1,2]
 
-// `continue` has to check the condition of `while` again
+// test: `continue` checks the condition of `while` again
 odd(limit: int) -> string {
   let found = "";
   let n = 0;
@@ -104,6 +119,7 @@ print(odd(4)); // => 13
 print(odd(100)); // => 1357
 print(odd(0) == ""); // => true
 
+// test: a condition can combine comparisons
 conditions(n: int) -> int {
   while n > 0 && (n > 5 || n == 3) { n -= 1; }
   while !(n == 9 || n < 0) { n += 1; }
@@ -113,14 +129,14 @@ conditions(n: int) -> int {
 print(conditions(8)); // => 9
 print(conditions(3)); // => 9
 
-// The condition runs once more than the body
+// test: the condition runs once more than the body
 let calls = 0;
 while say(calls) < 2 { calls += 1; }
 // => say 0
 // => say 1
 // => say 2
 
-// A condition that makes strings
+// test: a condition can make strings
 grow(text: string) -> string {
   while (text + "ab").length() < 6 {
     let longer = text + "é";
@@ -133,58 +149,68 @@ grow(text: string) -> string {
 }
 print(grow("x")); // => xééé
 
-skips() {
-  for n in [1, 2, 3] {
-    if n == 2 {
-      continue;
-    }
-    print(n);
+// test: `continue` works in loops over arrays
+for n in [1, 2, 3] {
+  if n == 2 {
+    continue;
   }
-  for text in ["a", "b" + "b", "c"] {
-    let loud = text + "!";
-    if text == "bb" {
-      continue;
-    }
-    print(loud);
-  }
+  print(n);
 }
-skips();
 // => 1
 // => 3
+
+// test: `continue` releases the strings of its round
+for text in ["a", "b" + "b", "c"] {
+  let loud = text + "!";
+  if text == "bb" {
+    continue;
+  }
+  print(loud);
+}
 // => a!
 // => c!
 
-// Ranges, they don't include the end
+// test: `..` makes a range without its end
 for i in 0..3 { print(i); }
 // => 0
 // => 1
 // => 2
 let end = 4;
 print(end - 1..end * 2); // => [3,4,5,6,7]
+
+// test: a range can be an array
 print([..0..2, 9]); // => [0,1,9]
 print((1..4).map((n: int) => n * n)); // => [1,4,9]
 print((3..1).length()); // => 0
 
-// With the index
+// test: a loop can also have the index
 for i, name in ["a", "b", "c"] {
   if name == "b" { continue; }
   print("{} {}".format(i, name));
 }
 // => 0 a
 // => 2 c
+
+// test: the index starts at 0, also for a range
 for i, n in 5..7 {
   i += n;
   print(i);
 }
 // => 5
 // => 7
+
+// test: the index works with small structs
 struct Spot { x: float, y: float }
 for i, spot in [Spot { x: 1.0, y: 2.0 }, Spot { x: 3.0, y: 4.0 }] { print([cast::<float>(i), spot.x, spot.y]); }
 // => [0.0,1.0,2.0]
 // => [1.0,3.0,4.0]
+
+// test: every round has its own index
 let indexes: [() -> int] = [];
 for i, _ in ["a", "b", "c"] { indexes = [..indexes, () => i]; }
 print(indexes.map((get: () -> int) => get())); // => [0,1,2]
+
+// test: loops with an index can be nested
 twins(names: [string]) -> ?int {
   for i, name in names {
     for j, other in names {

@@ -1,9 +1,0 @@
-import json;
-
-struct Half { value: int = 1 + divide(1, 0) }
-divide(a: int, b: int) -> int {
-  return a / b; // runtime error in `divide`: Division by zero
-}
-json.decode::<[Half]>("[{\"value\": 1}, {}]");
-// called from line 3 in `Half.value`
-// called from line 7 in `<main>`

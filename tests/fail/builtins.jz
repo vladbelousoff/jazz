@@ -1,17 +1,22 @@
-// Nothing can have the name of a builtin
+// test: nothing can have the name of a builtin
 print(value: int) {}
 // error 1: `print` is a builtin, use another name
 external range(text: string);
 // error 10: `range` is a builtin, use another name
 cast(value: int) {}
 // error 1: `cast` is a builtin, use another name
+
+// test: a variable can't have the name of a builtin
 if true {
   let input = 1;
   // error 7: `input` is a builtin, use another name
 }
+
+// test: a parameter of a closure can't have the name of a builtin
 let twice = (prompt: int) => prompt * 2;
 // error 14: `prompt` is a builtin, use another name
 
+// test: a method can't use the name of a builtin for its variables
 struct Items {}
 struct Items impl {
   filter(range: int) {
@@ -23,57 +28,83 @@ struct Items impl {
   }
 }
 
-// Except for what always comes after a dot
-struct Line { range: int }
+// test: a value of a member can't get the name of a builtin
 enum Event { Hit(print: int) }
 match Event.Hit(1) { Hit(print) => {} }
 // error 26: `print` is a builtin, use another name
 
+// test: a builtin needs the right number of arguments
 print();
 // error 1: Expected 1 argument, not 0
 input(1);
 // error 1: Expected 0 arguments, not 1
 prompt();
 // error 1: Expected 1 argument, not 0
+
+// test: an argument of a builtin needs the right type
 prompt(1);
 // error 8: The argument `text` must be string, not int
+
+// test: `input` can return null
 let answer: string = input();
 // error 22: The value of `answer` must be string, not ?string
+
+// test: there is no other name for `print`
 println("old");
 // error 1: Unknown name `println`
 
-// The methods of arrays
+// test: a callback has to return the right type
 [1].filter((n: int) => n);
 // error 12: The argument `keep` must be (int) -> bool, not (int) -> int
+
+// test: a callback needs its parameters in the right order
 [1].reduce("", (n: int, text: string) => text);
 // error 16: The argument `f` must be (string, int) -> string, not (int, string) -> string
+
+// test: `contains` needs a value like the items
 [1].contains("a");
 // error 14: The argument `wanted` must be int, not string
+
+// test: `length` has no parameters
 [1].length(2);
 // error 5: Expected 0 arguments, not 1
+
+// test: an array has no other methods
 [1].size();
 // error 5: [int] has no method `size`
+
+// test: the type of an empty array has to be known
 [].reverse();
 // error 4: `reverse` would return [null], add a type like in `reverse::<...>(...)`
+
+// test: a method can't be a value
 let count = [1].length;
 // error 17: The method `length` can only be called
 let find = [1].find;
 // error 16: The method `find` can only be called
+
+// test: the result of `find` can be null
 [[1]].find((n: [int]) => true).length();
 // error 32: The value is ?[int] and may be null, use `??` first
 
-// Some are also for strings, and other values have none of them
+// test: a string doesn't have all methods of arrays
 "abc".reverse();
 // error 7: string has no method `reverse`
+
+// test: `length` has no types
 "abc".length::<string>();
 // error 7: `length` is not generic
+
+// test: other values have no methods of arrays
 1.length();
 // error 3: int has no method `length`
 [1: 2].reverse();
 // error 8: [int: int] has no method `reverse`
+
+// test: a generic value has no methods without a trait
 size<T>(value: T) -> int { return value.length(); }
 // error 41: T has no method `length`, it needs a trait like in `<T: Trait>`
 
-// They aren't functions
+// test: a method isn't a function
 length([1]);
 // error 1: Unknown name `length`

@@ -1,0 +1,82 @@
+// Finds the shortest way through a maze. It walks in all directions at once, so
+// the first way that reaches the end is the shortest
+struct Spot {
+  x: int,
+  y: int,
+}
+struct Spot impl {
+  key() -> string { return "{},{}".format(self.x, self.y); }
+  neighbors() -> [Spot] {
+    return [
+      Spot { ..self, x: self.x + 1 },
+      Spot { ..self, y: self.y + 1 },
+      Spot { ..self, x: self.x - 1 },
+      Spot { ..self, y: self.y - 1 },
+    ];
+  }
+}
+
+let maze = [
+  "#########",
+  "#S..#...#",
+  "#.#.#.#.#",
+  "#.#...#.#",
+  "#.#####.#",
+  "#......E#",
+  "#########",
+];
+
+find(maze: [string], wanted: string) -> Spot {
+  for y, row in maze {
+    for x in 0..row.length() {
+      if row[x] == wanted {
+        return Spot { x, y };
+      }
+    }
+  }
+  return Spot { x: 0, y: 0 };
+}
+
+// Every spot remembers where it was reached from
+search(maze: [string]) -> [Spot] {
+  let start = find(maze, "S");
+  let end = find(maze, "E");
+  let from = [start.key(): start];
+  let edge = [start];
+  while edge != [] && from[end.key()] == null {
+    let next: [Spot] = [];
+    for spot in edge {
+      for neighbor in spot.neighbors() {
+        if maze[neighbor.y][neighbor.x] != "#" && from[neighbor.key()] == null {
+          from = [..from, neighbor.key(): spot];
+          next = [..next, neighbor];
+        }
+      }
+    }
+    edge = next;
+  }
+
+  let path = [end];
+  while path[0] != start {
+    let before = from[path[0].key()];
+    if before == null {
+      return [];
+    }
+    path = [before, ..path];
+  }
+  return path;
+}
+
+let path = search(maze);
+print("{} steps".format(path.length() - 1)); // => 10 steps
+for y, row in maze {
+  print((0..row.length()).map((x: int) =>
+    match row[x] == "." && path.contains(Spot { x, y }) { true => "*", false => row[x] }).join(""));
+}
+// => #########
+// => #S..#...#
+// => #*#.#.#.#
+// => #*#...#.#
+// => #*#####.#
+// => #******E#
+// => #########

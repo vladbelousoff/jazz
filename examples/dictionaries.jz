@@ -1,0 +1,30 @@
+// A dictionary finds a value by its key
+let scores = ["Ada": 10, "Bob": 20];
+print(scores["Ada"]); // => 10
+
+// The key may be missing. Then you get null, which ?? replaces
+print(scores["Eve"]); // => null
+print(scores["Eve"] ?? 0); // => 0
+
+// Dictionaries never change. Copy one with .. and add or replace some keys
+scores = [..scores, "Eve": 15, "Ada": 11];
+print(scores); // => {"Ada":11,"Bob":20,"Eve":15}
+
+// A loop goes through both, in the order that they were added
+for name, score in scores {
+  print("{} has {}".format(name, score));
+}
+// => Ada has 11
+// => Bob has 20
+// => Eve has 15
+
+print(scores.length()); // => 3
+print(scores.keys()); // => ["Ada","Bob","Eve"]
+print(scores.without("Bob")); // => {"Ada":11,"Eve":15}
+
+// An empty one is [:]. Keys can be int, bool, string or an enum
+let squares: [int: int] = [:];
+for n in 1..4 {
+  squares = [..squares, n: n * n];
+}
+print(squares); // => {"1":1,"2":4,"3":9}

@@ -1,5 +1,4 @@
-// Larger structs of numbers can be in registers while they are in a variable,
-// which should only show in the speed
+// Larger structs of numbers can be in registers while they are in a variable
 enum Mode { Slow, Fast }
 struct Vec3 { x: float, y: float, z: float = 0.5 }
 struct Body { at: Vec3, by: Vec3, id: int, mode: Mode = Mode.Slow, next: ?int = null }
@@ -13,6 +12,7 @@ step(body: Body) -> Body {
   return Body { ..body, at.x: body.at.x + body.by.x, at.y: body.at.y + body.by.y };
 }
 
+// test: a struct can change in a loop
 updates(count: int) -> Body {
   let body = Body { at: Vec3 { x: 0.0, y: 0.0 }, by: Vec3 { x: 0.5, y: 1.0 }, id: 1 };
   for i in range(0, count) {
@@ -32,7 +32,7 @@ print(updates(1));
 print(updates(4));
 // => {"at":{"x":0.5,"y":1.0,"z":0.5},"by":{"x":0.5,"y":1.5,"z":0.5},"id":7,"mode":"Fast","next":3}
 
-// A new struct can use the fields of the old one, and of another one
+// test: a new struct can use the fields of others
 swaps() -> string {
   let a = Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 3.0, y: 4.0 }, id: 1 };
   let b = Body { ..a, at: a.by, by: a.at, id: a.id + 1 };
@@ -47,7 +47,7 @@ swaps() -> string {
 print(swaps());
 // => {"at":{"x":0.5,"y":4.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":2,"mode":"Slow","next":null}{"at":{"x":1.0,"y":2.0,"z":0.5},"by":{"x":1.0,"y":2.0,"z":0.5},"id":3,"mode":"Fast","next":null}1.0
 
-// The old struct stays whole while its fields go somewhere else
+// test: an old struct stays whole when only a part of it changes
 taken(body: Body) -> float {
   let other = Body { ..body, at: Vec3 { ..body.at, x: body.at.x * 2.0 }, by: body.by };
   let sum = 0.0;
@@ -58,6 +58,7 @@ taken(body: Body) -> float {
 }
 print(taken(make(1))); // => 15.75
 
+// test: an old struct stays whole when its field goes to a function
 orElse(maybe: ?Vec3, other: Vec3) -> Vec3 { return maybe ?? other; }
 givenAway(body: Body) -> float {
   let other = Body { ..body, at: orElse(body.at, Vec3 { x: 7.0, y: 7.0 }), id: 3 };
@@ -69,7 +70,7 @@ givenAway(body: Body) -> float {
 }
 print(givenAway(make(1))); // => 12.75
 
-// Everywhere else they are objects
+// test: a struct can go to an array and a function
 passes(count: int) -> [Body] {
   let result: [Body] = [];
   for i in range(0, count) {
@@ -89,6 +90,25 @@ passes(count: int) -> [Body] {
 print(passes(4));
 // => [{"at":{"x":1.0,"y":2.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":1,"mode":"Slow","next":null},{"at":{"x":4.0,"y":6.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":1,"mode":"Slow","next":null},{"at":{"x":1.0,"y":2.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":3,"mode":"Slow","next":null},{"at":{"x":4.0,"y":6.0,"z":0.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":3,"mode":"Slow","next":null}]
 
+// test: a struct can go to an optional variable
+optional(body: Body) -> bool {
+  let local = Body { ..body, id: body.id + 1 };
+  let maybe: ?Body = local;
+  local = Body { ..local, id: 0 };
+  return maybe == local || (maybe ?? local).id != body.id + 1;
+}
+print(optional(make(5))); // => false
+
+// test: a struct can go to another struct
+packed(body: Body) -> string {
+  let local = Body { ..body, id: body.id + 1 };
+  let pack = Pack { body: local, name: "p" };
+  local = Body { ..local, id: 0 };
+  return "{} {} {}".format(pack.name, pack.body.id, local.id);
+}
+print(packed(make(5))); // => p 6 0
+
+// test: a struct can go to a dictionary, an enum and a closure at once
 wraps(id: int) -> string {
   let body = Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 3.0, y: 4.0 }, id: id };
   let n = body.at.x + body.at.y + body.by.x + body.by.y + body.at.z + body.by.z;
@@ -105,6 +125,7 @@ wraps(id: int) -> string {
 print(wraps(5));
 // => ["{\"at\":{\"x\":1.0,\"y\":2.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null}","{\"body\":{\"at\":{\"x\":1.0,\"y\":2.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null},\"name\":\"p\"}","5","{\"k\":{\"at\":{\"x\":1.0,\"y\":2.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null}}","{\"Two\":{\"a\":{\"at\":{\"x\":1.0,\"y\":2.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null},\"b\":{\"at\":{\"x\":4.0,\"y\":6.0,\"z\":0.5},\"by\":{\"x\":3.0,\"y\":4.0,\"z\":0.5},\"id\":5,\"mode\":\"Slow\",\"next\":null}}}","false","11.0"]
 
+// test: the value of an enum can be a struct
 unpacks(item: Item) -> float {
   return match item {
     One(body) => body.at.x + body.at.y + body.at.z + body.by.x + body.by.y + body.by.z
@@ -115,6 +136,7 @@ unpacks(item: Item) -> float {
 }
 print(unpacks(Item.One(make(1))) + unpacks(Item.Two(make(1), make(2)))); // => 10.5
 
+// test: a loop can return one of its structs
 picks(bodies: [Body], id: int) -> ?Body {
   for body in bodies {
     let sum = body.at.x + body.at.y + body.at.z + body.by.x + body.by.y + body.by.z;
@@ -129,6 +151,7 @@ print(picks([make(1), make(2)], 2));
 // => {"at":{"x":1.0,"y":2.0,"z":0.5},"by":{"x":0.5,"y":0.25,"z":0.0},"id":2,"mode":"Slow","next":null}
 print(picks([make(1), make(2)], 3)); // => null
 
+// test: a loop can return a struct that it changes
 early(id: int) -> Body {
   let body = Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 3.0, y: 4.0 }, id: id };
   while body.id < 10 {
@@ -142,7 +165,7 @@ print(early(3));
 print(early(4));
 // => {"at":{"x":1.0,"y":2.0,"z":1.5},"by":{"x":3.0,"y":4.0,"z":0.5},"id":16,"mode":"Slow","next":null}
 
-// Comparisons, also with objects and with optional ones
+// test: structs, objects and optional structs can be compared
 compares(other: Body, maybe: ?Body) -> [bool] {
   let body = Body { at: Vec3 { x: 1.0, y: 2.0 }, by: Vec3 { x: 0.5, y: 0.25, z: 0.0 }, id: 7 };
   let copy = Body { ..body, id: body.id };
@@ -154,7 +177,7 @@ compares(other: Body, maybe: ?Body) -> [bool] {
 print(compares(make(7), make(7))); // => [true,false,true,true,true,true,false,true,false,true]
 print(compares(make(8), null)); // => [true,false,true,false,false,false,true,true,false,false]
 
-// NaN is never equal to itself
+// test: a struct with NaN isn't equal to itself
 nan() -> [bool] {
   let odd = Body { at: Vec3 { x: 0.0 / 0.0, y: 1.0 }, by: Vec3 { x: 1.0, y: 1.0 }, id: 1 };
   let object = make(1);
@@ -163,7 +186,7 @@ nan() -> [bool] {
 }
 print(nan()); // => [false,false,false,true]
 
-// One with large structs in it is always an object
+// test: a struct with large structs in it is an object
 struct Huge { a: Body, b: Body }
 huge() -> string {
   let huge = Huge { a: make(1), b: make(2) };

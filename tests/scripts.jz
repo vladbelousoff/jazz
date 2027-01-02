@@ -1,14 +1,93 @@
-// Runs all scripts of a directory, see testing.jz. It uses a copy, because building
-// packages writes into them. What was built stays there, so the next time is faster
+// Tests scripts that say in comments what they print:
+//
+//   // test: numbers can be added
+//   print(1 + 2); // => 3
+//
+//   // test: a number and a string can't be added
+//   let a = 1 + "b";
+//   // error 11: `+` needs two ints, two floats or two strings, not int and string
+//
+//   // test: dividing by zero stops the script
+//   half(0); // runtime error in `half`: Division by zero
+//   // called from line 9 in `<main>`
+//
+//   // test: a mistake in an imported file is reported
+//   import broken; // fails: Error at broken.jz:1:5: Expected a name after `let`
+//
+//   // test: errors go to stderr
+//   console.error("Hello"); // stderr: Hello
+//
+//   // test: a script can read a line
+//   // stdin: Ada
+//   print(input()); // => Ada
+//
+// Each test runs alone, only with what is above the first one in its file. The
+// number after `error` is the column, and `fails` is for errors in other files. A
+// comment on a line of its own belongs to the code above it.
+//
+// The arguments are a directory or a script, where to put a copy, and the
+// libraries of its packages. The copy stays, so the next time is faster
 import fs;
 import process;
 import testing;
 
-// A package can have a library that Meson built already, like ticket.so
 let args = process.args();
-let jazz = args[0];
-let source = args[1];
-let directory = args[2];
+let isScript = args[0].endsWith(".jz");
+let source = match isScript { true => directoryOf(args[0]), false => args[0] };
+let directory = args[1];
+
+copyScripts(source, directory);
+fs.copy(variable("JAZZ_SOURCE") + "/tests/testing.jz", directory + "/testing.jz");
+for library in args.slice(2, args.length()) {
+  let package = nameOf(library).split(".")[0];
+  fs.copy(library, "{}/packages/{}/library.so".format(directory, package));
+}
+
+// What prints this is explained at https://testanything.org
+let scripts = match isScript { true => [nameOf(args[0])], false => scriptsIn(source) };
+let tests: [Test] = [];
+for script in scripts {
+  tests = [..tests, ..testsIn(script, linesOf(read(source + "/" + script)))];
+}
+
+print("1..{}".format(tests.length()));
+for test in tests {
+  let problem = check(directory, test);
+  if problem == null {
+    print("ok " + test.name);
+  } else {
+    print("not ok {}\n# In {}".format(test.name, test.script));
+    print("# " + problem.replace("\n", "\n# "));
+  }
+}
+
+struct Test {
+  name: string,
+  script: string,
+  lines: [string], // Others are empty, so the numbers of the lines stay right
+}
+
+testsIn(script: string, lines: [string]) -> [Test] {
+  let mark = "// test: ";
+  let starts = range(0, lines.length()).filter((i: int) => lines[i].startsWith(mark));
+  if starts == [] {
+    return [Test { name: script, script: script, lines: lines }];
+  }
+
+  return range(0, starts.length()).map((i: int) => {
+    let start = starts[i];
+    let end = [..starts, lines.length()][i + 1];
+    return Test {
+      name: lines[start].replace(mark, ""),
+      script: script,
+      lines: [
+        ..lines.slice(0, starts[0]),
+        ..range(starts[0], start).map((_: int) => ""),
+        ..lines.slice(start, end),
+      ],
+    };
+  });
+}
 
 copyScripts(from: string, to: string) {
   createDirectories(to);
@@ -21,13 +100,77 @@ copyScripts(from: string, to: string) {
     }
   }
 }
-copyScripts(source, directory);
-for library in args.slice(3, args.length()) {
-  let name = library.split("\\").join("/").split("/").reverse()[0].split(".")[0];
-  fs.copy(library, "{}/packages/{}/library.so".format(directory, name));
+
+directoryOf(path: string) -> string {
+  return path.slice(0, path.length() - nameOf(path).length() - 1);
 }
 
-runTests(scriptsIn(source).map((script: string) => Test {
-  name: script,
-  run: () => checkScript(jazz, [], directory, script),
-}));
+check(directory: string, test: Test) -> ?string {
+  fs.write(directory + "/" + test.script, test.lines.join("\n") + "\n");
+  let all = (mark: string) => commentsIn(test.lines, mark);
+  let text = (comment: Comment) => comment.text;
+
+  let mistakes = [
+    ..all("// error").map((it: Comment) => "Error at {}:{}".format(it.line, it.text)),
+    ..all("// runtime error")
+      .map((it: Comment) => "Runtime error at line {} {}".format(it.line, it.text)),
+    ..all("// fails:").map(text),
+  ];
+  let errors = [
+    ..mistakes,
+    ..all("// stderr:").map(text),
+    ..all("// called from").map((it: Comment) => "  called from " + it.text),
+    ..all("// and").map((it: Comment) => "  and " + it.text)
+      .filter((line: string) => line.endsWith(" more")), // Of a long list of callers
+  ];
+  let code = match mistakes == [] { true => 0, false => 1 };
+
+  let result = start([variable("JAZZ"), test.script], process.Options {
+    directory: directory,
+    input: all("// stdin:").map((it: Comment) => it.text + "\n").join(""),
+  });
+  return compare("output", all("// =>").map(text), linesOf(result.output))
+    ?? compare("errors", errors.sort(), linesOf(result.errors).sort())
+    ?? compare("exit code", [code.toString()], [result.code.toString()]);
+}
+
+struct Comment {
+  line: int, // Of the code that it is about
+  text: string,
+}
+
+commentsIn(lines: [string], mark: string) -> [Comment] {
+  let comments: [Comment] = [];
+  let code = 0;
+  for i in 0..lines.length() {
+    if !lines[i].trim().startsWith("//") {
+      code = i + 1;
+    }
+    let parts = (lines[i] + " ").split(mark + " ");
+    if parts.length() > 1 {
+      let text = parts.slice(1, parts.length()).join(mark + " ");
+      comments = [..comments, Comment { line: code, text: text.slice(0, text.length() - 1) }];
+    }
+  }
+  return comments;
+}
+
+linesOf(text: string) -> [string] {
+  let lines = text.split("\n");
+  return match text.endsWith("\n") || text == "" {
+    true => lines.slice(0, lines.length() - 1),
+    false => lines,
+  };
+}
+
+// Only shows the first difference
+compare(what: string, expected: [string], actual: [string]) -> ?string {
+  for i in 0..expected.length() + actual.length() {
+    let wanted = expected.slice(i, i + 1);
+    let got = actual.slice(i, i + 1);
+    if wanted != got {
+      return "Wrong {}\nexpected: {}\nactual:   {}".format(what, wanted, got);
+    }
+  }
+  return null;
+}

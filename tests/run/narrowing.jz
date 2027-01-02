@@ -1,9 +1,6 @@
-// After a comparison with null, an optional variable has the type without `?`
 struct Player { name: string, hp: int = 100, target: ?string = null }
-enum Event { Hit(amount: int), Died }
 
-let ada = Player { name: "Ada", target: "Bob" };
-
+// test: `if` and `else` know whether a variable is null
 nameOf(player: ?Player) -> string {
   if player != null {
     return player.name;
@@ -12,19 +9,20 @@ nameOf(player: ?Player) -> string {
   }
   return "never";
 }
-print(nameOf(ada)); // => Ada
+print(nameOf(Player { name: "Ada" })); // => Ada
 print(nameOf(null)); // => nobody
 
+// test: a check that returns counts for the rest of the function
 hpOf(player: ?Player) -> int {
   if player == null {
     return -1;
   }
   return player.hp;
 }
-print(hpOf(ada)); // => 100
+print(hpOf(Player { name: "Ada" })); // => 100
 print(hpOf(null)); // => -1
 
-// Fields have to be in a variable first
+// test: a method can check its field in a variable
 struct Player impl {
   aim() -> string {
     let target = self.target;
@@ -34,38 +32,46 @@ struct Player impl {
     return self.name + " aims at " + target;
   }
 }
-print(ada.aim()); // => Ada aims at Bob
+print(Player { name: "Ada", target: "Bob" }.aim()); // => Ada aims at Bob
 print(Player { name: "Bob" }.aim()); // => Bob waits
 
-// It works through `&&`, `||` and `!`
+// test: `&&` checks two variables
 check(a: ?int, b: ?int) -> string {
   if a != null && b != null {
     return (a + b).toString();
   }
+  return "null";
+}
+print(check(1, 2)); // => 3
+print(check(1, null)); // => null
+
+// test: `!` and `||` check the opposite
+check(a: ?int) -> string {
   if !(a == null || (a) < 5) {
     return "big " + a.toString();
   }
-  let small = a != null && a > 1;
-  let none = a == null || a < 0;
-  return "{} {}".format(small, none);
+  return "small or null";
 }
-print(check(1, 2)); // => 3
-print(check(5, null)); // => big 5
-print(check(2, null)); // => true false
-print(check(null, 1)); // => false true
+print(check(5)); // => big 5
+print(check(2)); // => small or null
+print(check(null)); // => small or null
 
-// An assignment counts as well
+// test: the right side of `&&` and `||` knows the left one
+check(a: ?int) -> [bool] { return [a != null && a > 1, a == null || a < 0]; }
+print(check(2)); // => [true,false]
+print(check(null)); // => [false,true]
+
+// test: a variable that gets a value isn't null
 fallback(player: ?Player) -> string {
   if player == null {
     player = Player { name: "new" };
   }
-  let name = player.name;
-  player = null;
-  return name + " " + nameOf(player);
+  return player.name;
 }
-print(fallback(null)); // => new nobody
-print(fallback(ada)); // => Ada nobody
+print(fallback(null)); // => new
+print(fallback(Player { name: "Ada" })); // => Ada
 
+// test: a declared type stays optional after an assignment
 let maybe: ?int = null;
 maybe = 5;
 print(maybe + 1); // => 6
@@ -73,7 +79,7 @@ maybe += 1;
 print([maybe, 2]); // => [6,2]
 print(maybe ?? 0); // => 6
 
-// Loops
+// test: a variable of a loop can start as null
 largest(items: [int]) -> ?int {
   let best: ?int = null;
   for item in items {
@@ -86,7 +92,7 @@ largest(items: [int]) -> ?int {
 print(largest([1, 3, 2])); // => 3
 print(largest([])); // => null
 
-// Only `break` leaves this loop, and the text is set there
+// test: only `break` leaves an endless loop, and sets the variable there
 search(items: [string]) -> string {
   let found: ?string = null;
   let i = 0;
@@ -101,6 +107,7 @@ search(items: [string]) -> string {
 }
 print(search(["a", "b"])); // => b
 
+// test: `while` can end when its variable becomes null
 countdown(value: ?int) -> int {
   let sum = 0;
   while value != null {
@@ -115,6 +122,7 @@ countdown(value: ?int) -> int {
 }
 print(countdown(4)); // => 10
 
+// test: `continue` skips null
 join(items: [?string]) -> string {
   let joined = "";
   for item in items {
@@ -127,7 +135,7 @@ join(items: [?string]) -> string {
 }
 print(join(["a", null, "b"])); // => ab
 
-// A closure has a copy, so later assignments change nothing there
+// test: a closure keeps the value that isn't null
 greet(name: ?string) -> () -> string {
   if name == null {
     return () => "Who?";
@@ -142,30 +150,40 @@ greet(name: ?string) -> () -> string {
 print(greet("Ada")()); // => Hello, Ada!
 print(greet(null)()); // => Who?
 
-// `match` narrows too
-damage(event: ?Event, bonus: ?int) -> int {
+// test: an arm for null counts for the rest of the function
+enum Event { Hit(amount: int), Died }
+amountOf(event: ?Event) -> int {
   match event {
-    null => { return 0; },
-    Hit(amount) => { bonus = amount + (bonus ?? 0); },
-    Died => { bonus = 1000; },
+    null => { return 0; }
+    _ => {}
   }
-  return bonus + match event { Hit(amount) => amount, Died => 1 };
+  return match event { Hit(amount) => amount, Died => 1 };
 }
-print(damage(null, 1)); // => 0
-print(damage(Event.Hit(5), 1)); // => 11
-print(damage(Event.Died, null)); // => 1001
+print(amountOf(null)); // => 0
+print(amountOf(Event.Hit(5))); // => 5
 
-// Variables outside of functions work the same, and calls can't change them
+// test: a variable that gets a value in every arm isn't null
+enum Event { Hit(amount: int), Died }
+total(event: Event, bonus: ?int) -> int {
+  match event {
+    Hit(amount) => { bonus = amount + (bonus ?? 0); }
+    Died => { bonus = 1000; }
+  }
+  return bonus + 1;
+}
+print(total(Event.Hit(5), 1)); // => 7
+print(total(Event.Died, null)); // => 1001
+
+// test: a call can't change a variable of the file
 let other: ?Player = null;
 if other == null {
-  other = ada;
+  other = Player { name: "Ada" };
 }
-print(other.name); // => Ada
-assignLocal(other: ?Player) { other = null; }
-assignLocal(other);
+assign(other: ?Player) { other = null; }
+assign(other);
 print(other.name); // => Ada
 
-// In generic functions, where T can be optional itself
+// test: a generic type can be optional itself
 last<T>(items: [T], fallback: ?T) -> T {
   let found: ?T = null;
   for item in items {
@@ -181,33 +199,45 @@ print(last(["a", "b"], null)); // => b
 print(last::<int>([], 7)); // => 7
 print(last::<?int>([1, 2], 7)); // => 2
 
-// Fields, also through other fields
-struct Spot { x: float = 0.0, y: float = 0.0 }
-struct Unit { name: ?string = null, hp: ?int = null, at: ?Spot = null, leader: ?Unit = null }
-let unit = Unit { name: "A" + "da", hp: 5, at: Spot { x: 3.0 }, leader: Unit { name: "Bob" } };
+// test: a field can be checked
+struct Unit { name: ?string = null }
+let unit = Unit { name: "A" + "da" };
 if unit.name != null { print(unit.name + "!"); } // => Ada!
+
+// test: a field that is a struct can be checked
+struct Spot { x: float, y: float }
+struct Unit { at: ?Spot = null }
+let unit = Unit { at: Spot { x: 3.0, y: 0.0 } };
 if unit.at != null {
   let at = unit.at;
   let later = () => unit.at.x + at.x;
   print([unit.at.x, later()]); // => [3.0,6.0]
   print(Spot { ..unit.at, y: 1.0 }); // => {"x":3.0,"y":1.0}
 }
+
+// test: a field of a field can be checked
+struct Unit { name: ?string = null, leader: ?Unit = null }
+let unit = Unit { leader: Unit { name: "Bob" } };
 if unit.leader != null && unit.leader.name != null { print(unit.leader.name.length()); } // => 3
 if unit.leader == null || unit.leader.name == null { print("none"); } else { print(unit.leader.name); }
 // => Bob
-describe(unit: Unit) -> string {
-  if unit.at == null { return "nowhere"; }
-  let name = match unit.name { null => "nobody", _ => unit.name + "!" };
-  return "{} {}".format(unit.at.x + 1.0, name);
-}
-print(describe(unit)); // => 4.0 Ada!
-print(describe(Unit {})); // => nowhere
+
+// test: an arm can use the field that it checked
+struct Unit { name: ?string }
+greet(unit: Unit) -> string { return match unit.name { null => "nobody", _ => unit.name + "!" }; }
+print(greet(Unit { name: "Ada" })); // => Ada!
+print(greet(Unit { name: null })); // => nobody
+
+// test: `while` can check a field
+struct Unit { hp: ?int }
+let unit = Unit { hp: 5 };
 while unit.hp != null {
   print(unit.hp - 1); // => 4
   unit = Unit { ..unit, hp: null };
 }
 
-// Small structs keep their fields in registers
+// test: the fields of a small struct can be checked
+struct Spot { x: float, y: float }
 struct Small { hp: ?int = null, at: ?Spot = null }
 sum(small: Small) -> float {
   if small.hp != null && small.at != null { return cast::<float>(small.hp) + small.at.x + small.at.y; }

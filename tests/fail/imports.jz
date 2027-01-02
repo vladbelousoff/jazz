@@ -1,8 +1,15 @@
+// test: a file can be missing
 import missing;
 // error 8: Can't read the module `missing` from missing.jz, and no package is called `missing`
+
+// test: an import in another file can fail
 import modules.nested_import;
 // fails: Error at modules/nested_import.jz:1:8: Can't read the module `nowhere` from nowhere.jz, and no package is called `nowhere`
+
+// test: another file can have a mistake in its grammar
 import modules.syntax;
 // fails: Error at modules/syntax.jz:1:5: Expected a name after `let`
+
+// test: another file can have a mistake in its tokens
 import modules.string;
 // fails: Error at modules/string.jz:1:15: Unterminated string

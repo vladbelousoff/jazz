@@ -1,7 +1,0 @@
-// The total, the results and the captured text have to be released
-let names = ["a" + "b", "c" + "d"];
-describe(mark: string, items: [string]) -> [string] {
-  return range(0, 3).map((i: int) => items.reduce(mark, (text: string, one: string) => text + one + items[i])); // runtime error in `describe`: The index 2 is out of range, the array has 2 items
-}
-describe("-" + "-", names);
-// called from line 6 in `<main>`

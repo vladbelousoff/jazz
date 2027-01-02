@@ -1,0 +1,59 @@
+// test: an index after the last item stops the script
+let ids = [1, 2, 3];
+print(ids[3]); // runtime error in `<main>`: The index 3 is out of range, the array has 3 items
+
+// test: an index after the last character stops the script
+let text = "é!";
+print(text[1]); // => !
+print(text[2]); // runtime error in `<main>`: The index 2 is out of range, the string has 2 characters
+
+// test: `with` needs an index of the array
+replace(items: [string], index: int) -> [string] {
+  return items.with(index, "x" + "y"); // runtime error in `replace`: The index 2 is out of range, the array has 2 items
+}
+replace(["a" + "b", "c"], 2);
+// called from line 14 in `<main>`
+
+// test: a negative index in a small array stops the script
+pick(index: int) -> int {
+  let items = [1, 2, index];
+  return items[index]; // runtime error in `pick`: The index -1 is out of range, the array has 3 items
+}
+
+print(pick(0)); // => 1
+print(pick(-1));
+// called from line 24 in `<main>`
+
+// test: a constant index can be too large for a small array
+last(n: int) -> int {
+  let items = [n];
+  return items[1]; // runtime error in `last`: The index 1 is out of range, the array has 1 item
+}
+
+print(last(1));
+// called from line 33 in `<main>`
+
+// test: a loop can count too far
+pick(items: [string]) {
+  for i in range(0, 3) {
+    let text = "item " + i.toString();
+    print(text + ": " + items[i]); // runtime error in `pick`: The index 1 is out of range, the array has 1 item
+  }
+}
+
+pick(["a"]); // => item 0: a
+// called from line 44 in `<main>`
+
+// test: an index can be wrong while a small struct is made
+struct Vec2 { x: float, y: float }
+
+pick(items: [Vec2], index: int, by: float) -> Vec2 {
+  let kept = Vec2 { ..items[0], y: 2.0 };
+  let more = by + 1.0;
+  return Vec2 { ..kept, x: items[index].x + more };
+  // runtime error in `pick`: The index 2 is out of range, the array has 2 items
+}
+
+print(pick([Vec2 { x: 1.0, y: 0.0 }], 0, 1.0)); // => {"x":3.0,"y":2.0}
+[Vec2 { x: 1.0, y: 1.0 }].map((item: Vec2) => pick([item, item], 2, 1.0));
+// called from line 58 in `<main>`

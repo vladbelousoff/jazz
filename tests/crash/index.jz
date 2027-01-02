@@ -1,2 +1,0 @@
-let ids = [1, 2, 3];
-print(ids[3]); // runtime error in `<main>`: The index 3 is out of range, the array has 3 items

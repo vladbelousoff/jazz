@@ -34,7 +34,7 @@ filesIn(root: string, path: string) -> [string] {
         let inner = path + "/" + entry.name;
         if entry.kind == fs.EntryKind.Directory {
           files = [..files, ..filesIn(root, inner)];
-        } else if inner.contains(".jz") || entry.name == "jazz.json" {
+        } else if inner.endsWith(".jz") || entry.name == "jazz.json" {
           files = [..files, inner];
         }
       }
@@ -46,7 +46,7 @@ filesIn(root: string, path: string) -> [string] {
 
 // A browser can't load the library of a package
 let files = [..filesIn(root, "lib"), ..filesIn(root, "examples")].filter((path: string) =>
-  path != "examples/dice.jz" && !path.contains("examples/packages/random/"));
+  path != "examples/dice.jz" && !path.startsWith("examples/packages/random/"));
 
 let parts = [
   "files": files
@@ -59,7 +59,7 @@ let parts = [
 ];
 let html = readFile(root + "/web/index.html");
 for name, text in parts {
-  html = html.split("{{" + name + "}}").join(text);
+  html = html.replace("{{" + name + "}}", text);
 }
 
 match fs.write(output, html) {

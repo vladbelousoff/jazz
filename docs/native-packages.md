@@ -306,8 +306,9 @@ vm.build_packages("jazz");   // jz_vm_build_packages in C
 ```
 
 The first is enough for packages that have a library for your system. **The second allows running
-Meson** for the others. It gets the directory of Jazz, with [include](../include), its shared library, and on
-Windows also `jz.lib`.
+Meson** for the others. It gets a directory with the shared library of Jazz, on Windows also `jz.lib`, and
+[include](../include). Add the `jz_version.h` to `include` that Meson makes in
+`subprojects/jazz/include` of your build directory.
 
 **Libraries need Jazz as a shared library**, so ship `jz.dll`, `libjz.so` or `libjz.dylib` with your
 program:

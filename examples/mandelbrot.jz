@@ -1,0 +1,68 @@
+// The Mandelbrot set. Every character is a point, and its shade tells how long
+// the point takes to run away
+struct Complex {
+  re: float,
+  im: float,
+}
+struct Complex impl {
+  // self * self + c
+  next(c: Complex) -> Complex {
+    return Complex {
+      re: self.re * self.re - self.im * self.im + c.re,
+      im: 2.0 * self.re * self.im + c.im,
+    };
+  }
+
+  isFar() -> bool {
+    return self.re * self.re + self.im * self.im > 4.0;
+  }
+}
+
+roundsOf(c: Complex, limit: int) -> int {
+  let z = Complex { re: 0.0, im: 0.0 };
+  for round in 0..limit {
+    if z.isFar() {
+      return round;
+    }
+    z = z.next(c);
+  }
+  return limit;
+}
+
+draw(width: int, height: int) {
+  let shades = " .:-=+*#%@";
+  let limit = 30;
+  for y in 0..height {
+    let line = "";
+    for x in 0..width {
+      let rounds = roundsOf(Complex {
+        re: cast::<float>(x) / cast::<float>(width) * 3.0 - 2.1,
+        im: cast::<float>(y) / cast::<float>(height - 1) * 2.4 - 1.2,
+      }, limit);
+      line += shades[rounds * (shades.length() - 1) / limit];
+    }
+    print("|" + line + "|");
+  }
+}
+draw(56, 21);
+// => |                                                        |
+// => |                             .......-......             |
+// => |                          .........::=-:......          |
+// => |                       ..........:#+%@++:......         |
+// => |                     ........:::::-@@@@@:::......       |
+// => |                  .........:-@@=@@@@@@@@@@*-==#:..      |
+// => |              ............-@=@@@@@@@@@@@@@@@@+::...     |
+// => |        .......:-:::@:::::@@@@@@@@@@@@@@@@@@@@@=:...    |
+// => |    ..........:::@@@@@@@--@@@@@@@@@@@@@@@@@@@@@-....    |
+// => |   .........:+--@@@@@@@@@#@@@@@@@@@@@@@@@@@@@@@:....    |
+// => |  @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@-:.....    |
+// => |   .........:+--@@@@@@@@@#@@@@@@@@@@@@@@@@@@@@@:....    |
+// => |    ..........:::@@@@@@@--@@@@@@@@@@@@@@@@@@@@@-....    |
+// => |        .......:-:::@:::::@@@@@@@@@@@@@@@@@@@@@=:...    |
+// => |              ............-@=@@@@@@@@@@@@@@@@+::...     |
+// => |                  .........:-@@=@@@@@@@@@@*-==#:..      |
+// => |                     ........:::::-@@@@@:::......       |
+// => |                       ..........:#+%@++:......         |
+// => |                          .........::=-:......          |
+// => |                             .......-......             |
+// => |                                                        |

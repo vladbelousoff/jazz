@@ -1,76 +1,99 @@
 apply(value: int, f: (int) -> int) -> int { return f(value); }
 
+// test: a closure needs the right types
 apply(1, (x: float) => 1);
 // error 10: The argument `f` must be (int) -> int, not (float) -> int
 apply(1, (x: int) => "a");
 // error 10: The argument `f` must be (int) -> int, not (int) -> string
+
+// test: a closure needs the right number of parameters
 apply(1, () => 1);
 // error 10: The argument `f` must be (int) -> int, not () -> int
 
-// Their parameters have no names for the caller
+// test: a closure has no named arguments
 let one = (x: int) => x;
 one(x: 1);
 // error 5: Named arguments need a function that is known by name
+
+// test: an argument of a closure needs the right type
+let one = (x: int) => x;
 one("a");
 // error 5: Argument 1 must be int, not string
 
+// test: the type of the result has to be known
 let unclear = () => null;
 // error 21: The type of null is not known here, add one with `cast`
 let empty = () => { return []; };
 // error 28: The type of [] is not known here, add one with `cast`
+
+// test: a parameter can't be declared twice
 let twice = (a: int, a: int) => a;
 // error 22: The parameter `a` is already declared
+
+// test: a variable of a closure is gone outside of it
 let hidden = (() => { let inside = 1; return inside; })() + inside;
 // error 61: Unknown name `inside`
 
-outer() {
-  let count = 1;
-  let add = (n: int) => {
-    count += n;
-    // error 5: The closure can't assign to `count`, it only has a copy
-  };
+// test: a closure can't assign to a variable that it copied
+let count = 1;
+let add = (n: int) => {
+  count += n;
+  // error 3: The closure can't assign to `count`, it only has a copy
+};
 
-  let mixed = (n: int) => {
-    if n > 0 {
-      return 1;
-    }
-    return "text";
-    // error 12: A closure must always return the same type, not int and string
-  };
-
-  let half = (n: int) => {
-    if n > 0 {
-      return 1;
-    }
-  };
-  // error 3: The closure must return a value on every path
-
-  let partly = (n: int) => {
-    if n > 0 {
-      return;
-    }
+// test: a closure always returns the same type
+let mixed = (n: int) => {
+  if n > 0 {
     return 1;
-    // error 12: A closure must always return the same type, not nothing and int
-  };
-
-  for n in [1] {
-    let stop = () => { break; };
-    // error 24: `break` needs a loop around it
   }
+  return "text";
+  // error 10: A closure must always return the same type, not int and string
+};
 
-  let forever = (n: int) => forever(n);
-  // error 29: Unknown name `forever`
+// test: a closure returns a value on every path or nowhere
+let half = (n: int) => {
+  if n > 0 {
+    return 1;
+  }
+};
+// error 1: The closure must return a value on every path
+let partly = (n: int) => {
+  if n > 0 {
+    return;
+  }
+  return 1;
+  // error 10: A closure must always return the same type, not nothing and int
+};
+
+// test: a closure can't end the loop around it
+for n in [1] {
+  let stop = () => { break; };
+  // error 22: `break` needs a loop around it
 }
-let none = () => { return outer(); };
+
+// test: a closure can't call itself
+let forever = (n: int) => forever(n);
+// error 27: Unknown name `forever`
+
+// test: a closure can't return the value of a function without one
+nothing() {}
+let none = () => { return nothing(); };
 // error 27: The expression has no value
 
+// test: a function type without an arrow has no result
 notify(f: (int)) {
   let result = f(1);
   // error 16: The expression has no value
   f("a");
   // error 5: Argument 1 must be int, not string
 }
+
+// test: a closure for it can't return a value
+notify(f: (int)) {}
 notify((n: int) => n);
 // error 8: The argument `f` must be (int), not (int) -> int
+
+// test: a closure without a result doesn't fit where one is needed
+notify(f: (int)) {}
 apply(1, (n: int) => notify((m: int) => {}));
 // error 10: The argument `f` must be (int) -> int, not (int)

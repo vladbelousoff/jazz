@@ -1,26 +1,43 @@
+// test: `slice` returns a part
 let items = ["b" + "1", "a" + "1", "c" + "1"];
-
 print(items.slice(1, 3)); // => ["a1","c1"]
 print(items.slice(0, 2)); // => ["b1","a1"]
+
+// test: `slice` stops at the ends of the array
+let items = ["b" + "1", "a" + "1", "c" + "1"];
 print(items.slice(-5, 99)); // => ["b1","a1","c1"]
 print(items.slice(2, 1)); // => []
 print(items.slice(-2, -1)); // => []
 print([1, 2].slice(-2147483647, 2147483647)); // => [1,2]
 
+// test: `with` replaces one item and leaves the original alone
+let items = ["b" + "1", "a" + "1", "c" + "1"];
 print(items.with(1, "x")); // => ["b1","x","c1"]
 print(items); // => ["b1","a1","c1"]
+
+// test: `with` can replace an item with null
 let maybe: [?int] = [1, 2];
 print(maybe.with(0, null)); // => [null,2]
 
+// test: `sort` returns a sorted copy
+let items = ["b" + "1", "a" + "1", "c" + "1"];
 print(items.sort()); // => ["a1","b1","c1"]
 print(items); // => ["b1","a1","c1"]
+
+// test: `sort` can sort numbers
 print([3, -1, 2, -2147483647].sort()); // => [-2147483647,-1,2,3]
 print([1.5, -0.5, 0.0 / 0.0, 0.25].sort()); // => [-0.5,0.25,1.5,null]
 print([1].sort()); // => [1]
+
+// test: `sort` puts NaN at the end
+print([0.0 / 0.0, 1.5, -0.5].sort()); // => [-0.5,1.5,null]
+
+// test: an empty array can be sorted
 let none: [int] = [];
 print(none.sort()); // => []
 print(none.sortBy((a: int, b: int) => a < b)); // => []
 
+// test: `sortBy` keeps the order of equal items
 struct Player {
   name: string,
   hp: int,
@@ -36,21 +53,28 @@ names(players: [Player]) -> string {
   return players.map((player: Player) => player.name).join(" ");
 }
 
-// Equal ones keep their order
 print(names(players.sortBy((a: Player, b: Player) => a.hp < b.hp)));
 // => Bob Dan Ada Cid Eve
 print(names(players.sortBy((a: Player, b: Player) => a.hp > b.hp)));
 // => Eve Ada Cid Bob Dan
 print(names(players)); // => Ada Bob Cid Dan Eve
 
-// Wrong answers change the order, but nothing gets lost
-print(names(players.sortBy((a: Player, b: Player) => true)).length()); // => 19
+// test: `sortBy` loses nothing when the answers are wrong
+print([1, 2, 3, 4, 5].sortBy((a: int, b: int) => true).sort()); // => [1,2,3,4,5]
 
+// test: `sortBy` can sort arrays of any length
+reversed(count: int) -> bool {
+  let numbers = (0..count).map((n: int) => count - n).sortBy((a: int, b: int) => a < b);
+  return numbers == 1..count + 1;
+}
+print([0, 1, 2, 3, 5, 8, 100, 1000].all(reversed)); // => true
+
+// test: `join` puts a text between the items
 print(["a", "b"].join(", ")); // => a, b
 print(["a"].join(", ")); // => a
 print([].join(", ") == ""); // => true
 
-// Without a second owner, all of these reuse the array
+// test: `with` can change an array in a loop
 sieve(count: int) -> [int] {
   let isPrime = (0..count).map((n: int) => n > 1);
   for n in 2..count {
@@ -64,6 +88,7 @@ sieve(count: int) -> [int] {
 }
 print(sieve(30)); // => [2,3,5,7,11,13,17,19,23,29]
 
+// test: `slice` can shrink an array in a loop
 drain(stack: [string]) -> string {
   let text = "";
   while stack.length() > 0 {
@@ -72,12 +97,7 @@ drain(stack: [string]) -> string {
   }
   return text;
 }
+let items = ["b" + "1", "a" + "1", "c" + "1"];
 print(drain(items)); // => c1a1b1
 print(drain(["x" + "y", "z"])); // => zxy
 print(items.length()); // => 3
-
-reversed(count: int) -> bool {
-  let numbers = (0..count).map((n: int) => count - n).sortBy((a: int, b: int) => a < b);
-  return numbers == 1..count + 1;
-}
-print([0, 1, 2, 3, 5, 8, 100, 1000].all(reversed)); // => true

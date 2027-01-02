@@ -7,78 +7,18 @@ let facing = Direction.Left;
 print(facing); // => Direction.Left
 print(facing == Direction.Right); // => false
 
-// Members can carry values
-enum Event {
-  Hit(amount: int, critical: bool),
-  Heal(amount: int),
-  Died,
+// `match` picks the arm for the member
+turn(direction: Direction) -> Direction {
+  return match direction {
+    Left => Direction.Right,
+    Right => Direction.Left,
+  };
 }
-let hit = Event.Hit(10, true);
-print(hit); // => {"Hit":{"amount":10,"critical":true}}
-print(hit == Event.Hit(critical: true, amount: 10)); // => true
-
-// `match` picks the arm for the member, and names its values
-apply(hp: int, event: Event) -> int {
-  match event {
-    Hit(amount, critical) => {
-      if critical {
-        return hp - amount * 2;
-      }
-      return hp - amount;
-    }
-    Heal(amount) => { return hp + amount; }
-    Died => { return 0; }
-  }
-}
-print(apply(100, hit)); // => 80
-print(apply(100, Event.Heal(5))); // => 105
+print(turn(facing)); // => Direction.Right
 
 // Wrong, because every member needs an arm:
-// match hit { Died => {} }
+// match facing { Left => print("left") }
 
-// `match` can also be a value. `_` skips a value, or stands for all
-// other members
-describe(event: Event) -> string {
-  return match event {
-    Hit(amount, _) => "hit for {}".format(amount),
-    _ => "something else",
-  };
-}
-print(describe(hit)); // => hit for 10
-print(describe(Event.Died)); // => something else
-
-// An arm without a value can leave with `return`, `break` or `continue`
-halfDamage(event: Event) -> string {
-  let half = match event {
-    Hit(amount, _) => amount / 2,
-    _ => { return "no damage"; }
-  };
-  return "{} damage".format(half);
-}
-print(halfDamage(hit)); // => 5 damage
-print(halfDamage(Event.Died)); // => no damage
-
-// An enum can contain itself. This one is a formula
-enum Formula {
-  Number(value: int),
-  Add(left: Formula, right: Formula),
-  Multiply(left: Formula, right: Formula),
-}
-
-evaluate(formula: Formula) -> int {
-  return match formula {
-    Number(value) => value,
-    Add(left, right) => evaluate(left) + evaluate(right),
-    Multiply(left, right) => evaluate(left) * evaluate(right),
-  };
-}
-
-// 2 * (3 + 4)
-print(evaluate(Formula.Multiply(
-  Formula.Number(2),
-  Formula.Add(Formula.Number(3), Formula.Number(4)),
-))); // => 14
-
-// Members without values can be the keys of a dictionary
+// Members can be the keys of a dictionary
 let keys = [Direction.Left: "A", Direction.Right: "D"];
 print(keys[facing]); // => A

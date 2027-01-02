@@ -81,6 +81,38 @@ jz_fs_load(const char* path, char** text, size_t* length)
 }
 
 bool
+jz_fs_normalize(jz_script* script,
+                const jz_value* args,
+                size_t arg_count,
+                jz_value* result,
+                void* user)
+{
+  (void)script;
+  (void)user;
+  const char* path;
+  size_t length;
+  if (arg_count != 1 || !jz_get_string(args[0], &path, &length)) {
+    return false;
+  }
+
+  char* copy = malloc(length + 1);
+  if (!copy) {
+    return false;
+  }
+
+  memcpy(copy, path, length + 1);
+#ifdef _WIN32
+  for (char* c = copy; (c = strchr(c, '\\')) != NULL;) {
+    *c = '/';
+  }
+#endif
+
+  bool ok = jz_new_string(copy, length, result);
+  free(copy);
+  return ok;
+}
+
+bool
 jz_fs_read(jz_script* script,
            const jz_value* args,
            size_t arg_count,

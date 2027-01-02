@@ -1,90 +1,129 @@
-// A callback that only returns an expression runs without a call. The result
-// has to be the same as with a function from a variable, which is called
-struct Vec2 { x: int, y: int }
-struct Player { name: string, hp: int = 1, at: Vec2 = Vec2 { x: 0, y: 0 } }
-
+// A callback that only returns an expression runs without a call, unlike a
+// function from a variable
 say(n: int) -> int {
   print("say {}".format(n));
   return n;
 }
 
-// The captured values are still there in the next round, and after the loop
-captures(mark: string, k: int) {
-  let more = [k, 1];
-  let hero = Player { name: mark + "p" };
+struct Player { name: string, hp: int = 1 }
+struct Vec2 { x: int, y: int }
+
+// test: the result is the same as with a call
+check(mark: string) {
   let add = (n: int) => mark + n.toString() + mark;
   print([1, 2].map((n: int) => mark + n.toString() + mark) == [1, 2].map(add));
-  print([1, 2].map((n: int) => [..more, n]));
-  print([1, 2].map((n: int) => Player { ..hero, hp: n }.hp + hero.hp));
-  print(["a", "b"].map((a: string) => ["c", mark].map((b: string) => a + b + mark)));
-  print([mark, hero.name, more.toString()]);
 }
-captures("-" + "", 7);
-// => true
-// => [[7,1,1],[7,1,2]]
-// => [2,3]
-// => [["ac-","a--"],["bc-","b--"]]
-// => ["-","-p","[7,1]"]
+check("-" + "-"); // => true
 
-// Strings, arrays and structs grow in the total
-totals(words: [string]) {
+// test: a captured array is still there in the next round
+check(more: [int]) {
+  print([1, 2].map((n: int) => [..more, n]));
+  print(more);
+}
+check([7, 1]);
+// => [[7,1,1],[7,1,2]]
+// => [7,1]
+
+// test: a captured struct is still there in the next round
+check(hero: Player) {
+  print([1, 2].map((n: int) => Player { ..hero, hp: n }.hp + hero.hp));
+  print(hero.name);
+}
+check(Player { name: "a" + "b" });
+// => [2,3]
+// => ab
+
+// test: a callback can be in a callback
+check(mark: string) {
+  print(["a", "b"].map((a: string) => ["c", mark].map((b: string) => a + b + mark)));
+  print(mark);
+}
+check("-" + "");
+// => [["ac-","a--"],["bc-","b--"]]
+// => -
+
+// test: a string can grow in the total
+check(words: [string]) {
   print(words.reduce("", (text: string, word: string) => text + word));
   print(words.reduce("", (text: string, word: string) => word + text));
-  print(words.reduce("x", (text: string, word: string) => word));
-  print(words.reduce("x", (text: string, word: string) => text));
-  print(words.reduce(cast::<[string]>([]), (list: [string], word: string) => [..list, word]));
-  print([1, 2].reduce(Vec2 { x: 1, y: 0 }, (at: Vec2, n: int) => Vec2 { x: at.y, y: at.x + n }));
-  print(words.reduce(Player { name: "" }, (p: Player, word: string) => Player { ..p, name: p.name + word }).name);
   print(words);
 }
-totals(["a" + "b", "c", "é" + "d"]);
+check(["a" + "b", "c", "é" + "d"]);
 // => abcéd
 // => édcab
+// => ["ab","c","éd"]
+
+// test: the total can be the last item or stay the same
+check(words: [string]) {
+  print(words.reduce("x", (text: string, word: string) => word));
+  print(words.reduce("x", (text: string, word: string) => text));
+}
+check(["a" + "b", "é" + "d"]);
 // => éd
 // => x
-// => ["ab","c","éd"]
-// => {"x":2,"y":2}
-// => abcéd
-// => ["ab","c","éd"]
 
-// The items stay for the result, even when the test uses them up
+// test: an array can grow in the total
+check(words: [string]) {
+  print(words.reduce(cast::<[string]>([]), (list: [string], word: string) => [..list, word]));
+}
+check(["a" + "b", "c"]); // => ["ab","c"]
+
+// test: a struct can change in the total
+check(words: [string]) {
+  print(words.reduce(Player { name: "" }, (p: Player, word: string) => Player { ..p, name: p.name + word }).name);
+}
+check(["a" + "b", "c"]); // => abc
+
+// test: a small struct can change in the total
+print([1, 2].reduce(Vec2 { x: 1, y: 0 }, (at: Vec2, n: int) => Vec2 { x: at.y, y: at.x + n }));
+// => {"x":2,"y":2}
+
+// test: the items stay for the result, even when the test uses them up
 let team = [Player { name: "a" + "b" }, Player { name: "c", hp: 5 }];
-let points = [Vec2 { x: 1, y: 2 }, Vec2 { x: 3, y: 4 }];
 print(team.filter((p: Player) => p.name + "" == "ab").map((p: Player) => p.name)); // => ["ab"]
 print(team.find((p: Player) => p.hp > 1 && p.name != "") == team[1]); // => true
+
+// test: small structs can be tested
+let points = [Vec2 { x: 1, y: 2 }, Vec2 { x: 3, y: 4 }];
 print(points.filter((p: Vec2) => p == Vec2 { x: 3, y: 4 })); // => [{"x":3,"y":4}]
 print(points.find((p: Vec2) => p.x == 9)); // => null
-print(["a", "b" + ""].any((text: string) => text + "!" == "b!")); // => true
-print(["a", "b"].all((text: string) => text == "a" || text.length() > 1)); // => false
 print(points.all((p: Vec2) => p.x < p.y)); // => true
 
-// These stop early too
+// test: strings can be tested
+print(["a", "b" + ""].any((text: string) => text + "!" == "b!")); // => true
+print(["a", "b"].all((text: string) => text == "a" || text.length() > 1)); // => false
+
+// test: `find` stops at the first item that fits
 print([1, 2, 3].find((n: int) => say(n) == 2));
 // => say 1
 // => say 2
 // => 2
+
+// test: `all` stops at the first item that doesn't fit
 print([1, 2, 3].all((n: int) => say(n) < 1));
 // => say 1
 // => false
 
-// A range is only a counter here
+// test: a range is only a counter
 print(range(-1, 2).map((n: int) => n * n)); // => [1,0,1]
 print(range(2, -2).map((n: int) => n)); // => []
 print(range(0, 9).filter((n: int) => n % 3 == 0)); // => [0,3,6]
 print(range(2147483645, 2147483647).find((n: int) => n % 2 == 0)); // => 2147483646
 print(range(-2147483647 - 1, 2147483647).any((n: int) => n > -2147483647)); // => true
 
-// The arguments are evaluated in the order they are written
+// test: the arguments run in the order they are written
 print(range(end: say(4), start: say(2)).reduce(f: (sum: int, n: int) => sum + n, start: say(5)));
 // => say 4
 // => say 2
 // => say 5
 // => 10
 
-// The result can replace what the callback reads
+// test: the result can replace the array that the callback reads
 let words = ["a" + "b", "c"];
 words = words.map((word: string) => word + words.length().toString());
 print(words); // => ["ab2","c2"]
+
+// test: the result can replace the number that the callback reads
 let count = 3;
 count = range(0, count).reduce(count, (sum: int, n: int) => sum * count + n);
 print(count); // => 86

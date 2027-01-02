@@ -256,7 +256,17 @@ let point = add(Point { x: 1, y: 2 }, 3);
 print(point.x);
 )";
 
-TEST_CASE("a breakpoint stops the script and shows its variables")
+static void
+finish(program& running, editor& client)
+{
+  client.request("setBreakpoints", R"({"source":{"path":"game.jz"}})");
+  client.request("continue");
+  CHECK(client.event("terminated"));
+  client.request("disconnect");
+  CHECK(running.finish());
+}
+
+TEST_CASE("a breakpoint moves to the next line with code, or isn't there")
 {
   program running(script);
   editor client(running.port());
@@ -265,42 +275,69 @@ TEST_CASE("a breakpoint stops the script and shows its variables")
   CHECK(client.breakpoints.number("/body/breakpoints/0/line") == 4);
   CHECK(client.breakpoints.number("/body/breakpoints/1/line") == 9);
   CHECK_FALSE(client.breakpoints.flag("/body/breakpoints/2/verified"));
+  client.event("stopped");
+  finish(running, client);
+}
 
+TEST_CASE("a breakpoint stops the script, which can go on to the next one")
+{
+  program running(script);
+  editor client(running.port());
+  client.attach("game.jz", R"({"line":4},{"line":9})");
   CHECK(client.event("stopped").text("/body/reason") == "breakpoint");
   CHECK(client.place() == "<main>:9");
-  CHECK(client.evaluate("names") == R"(["Ada", "Bob"])");
-  CHECK(client.evaluate("names[1]") == R"("Bob")");
-  CHECK(client.evaluate(R"(ages[\"Ada\"])") == "36");
-  CHECK(client.evaluate("point") == "");
-  CHECK(client.evaluate("names[2]") == "");
-  CHECK(client.evaluate("names +") == "");
-
   client.request("continue");
   CHECK(client.event("stopped"));
   CHECK(client.place() == "add:4");
   CHECK(client.place(1) == "<main>:9");
+  finish(running, client);
+}
+
+TEST_CASE("an expression shows a variable, an item or nothing")
+{
+  program running(script);
+  editor client(running.port());
+  client.attach("game.jz", R"({"line":9})");
+  client.event("stopped");
+  CHECK(client.evaluate("names") == R"(["Ada", "Bob"])");
+  CHECK(client.evaluate("names[1]") == R"("Bob")");
+  CHECK(client.evaluate(R"(ages[\"Ada\"])") == "36");
+  CHECK(client.evaluate("point") == ""); /* Not set yet */
+  CHECK(client.evaluate("names[2]") == "");
+  CHECK(client.evaluate("names +") == "");
+  finish(running, client);
+}
+
+TEST_CASE("the variables of a function have names, types and fields")
+{
+  program running(script);
+  editor client(running.port());
+  client.attach("game.jz", R"({"line":4})");
+  client.event("stopped");
   CHECK(client.evaluate("x") == "4");
   CHECK(client.evaluate("point") == "Point { x: 1, y: 2 }");
 
+  auto variables = [&](const message& from, const char* path) {
+    return client.request("variables", "{\"variablesReference\":"
+                                         + std::to_string(from.number(path)) + "}");
+  };
   message scopes = client.request("scopes", R"({"frameId":2})");
   CHECK(scopes.size("/body/scopes") == 2);
-  message locals = client.request(
-    "variables", "{\"variablesReference\":"
-                   + std::to_string(scopes.number(
-                     "/body/scopes/0/variablesReference"))
-                   + "}");
+  message locals = variables(scopes, "/body/scopes/0/variablesReference");
   CHECK(locals.size("/body/variables") == 3);
   CHECK(locals.text("/body/variables/0/name") == "point");
   CHECK(locals.text("/body/variables/0/type") == "Point");
-  message fields = client.request(
-    "variables", "{\"variablesReference\":"
-                   + std::to_string(locals.number(
-                     "/body/variables/0/variablesReference"))
-                   + "}");
+  message fields = variables(locals, "/body/variables/0/variablesReference");
   CHECK(fields.text("/body/variables/1/name") == "y");
   CHECK(fields.text("/body/variables/1/value") == "2");
+  finish(running, client);
+}
 
-  client.request("continue");
+TEST_CASE("the editor gets what the script prints")
+{
+  program running(script);
+  editor client(running.port());
+  client.attach("game.jz", "");
   CHECK(client.event("output").text("/body/output") == "4\n");
   CHECK(client.event("terminated"));
   client.request("disconnect");
@@ -323,30 +360,32 @@ TEST_CASE("steps go over, into and out of functions")
   CHECK(running.finish());
 }
 
-TEST_CASE("callbacks can be debugged, and a range is still no array")
+TEST_CASE("steps go through the calls of a callback")
 {
-  program running(R"(let all = [1, 2].map((n: int) => n * 2);
-let min = -2147483647;
-let found = range(min, 2147483647).find((n: int) =>
-  n > min);
-)");
+  program running("let all = [1, 2].map((n: int) => n * 2);\nprint(all);\n");
   editor client(running.port());
-  client.attach("game.jz", R"({"line":4})", R"({"stopOnEntry":true})");
+  client.attach("game.jz", "", R"({"stopOnEntry":true})");
   CHECK(client.event("stopped"));
   CHECK(client.step("stepIn") == "closure:1");
   CHECK(client.evaluate("n") == "1");
   CHECK(client.step("stepIn") == "closure:1");
   CHECK(client.evaluate("n") == "2");
   CHECK(client.step("stepOut") == "<main>:2");
-  client.request("continue");
+  finish(running, client);
+}
+
+TEST_CASE("a range is still no array in a debugger")
+{
+  program running(R"(let min = -2147483647;
+let found = range(min, 2147483647).find((n: int) =>
+  n > min);
+)");
+  editor client(running.port());
+  client.attach("game.jz", R"({"line":3})");
   CHECK(client.event("stopped").text("/body/reason") == "breakpoint");
-  CHECK(client.place() == "<main>:4");
+  CHECK(client.place() == "<main>:3");
   CHECK(client.evaluate("n") == "-2147483647");
-  client.request("setBreakpoints", R"({"source":{"path":"game.jz"}})");
-  client.request("continue");
-  CHECK(client.event("terminated"));
-  client.request("disconnect");
-  CHECK(running.finish());
+  finish(running, client);
 }
 
 TEST_CASE("an error stops where it happens")
@@ -369,7 +408,7 @@ print(half(0));
   CHECK_FALSE(running.finish());
 }
 
-TEST_CASE("a running script can be paused and stopped")
+TEST_CASE("a running script can be paused")
 {
   program running("let n = 0;\nwhile true {\n  n += 1;\n}\n");
   editor client(running.port());
@@ -378,7 +417,16 @@ TEST_CASE("a running script can be paused and stopped")
   CHECK(client.request("pause").flag("/success"));
   CHECK(client.event("stopped").text("/body/reason") == "pause");
   CHECK(client.place() == "<main>:3");
-  client.request("continue");
+  client.request("terminate");
+  client.request("disconnect");
+  CHECK_FALSE(running.finish());
+}
+
+TEST_CASE("a running script can be stopped")
+{
+  program running("while true {}");
+  editor client(running.port());
+  client.attach("game.jz", "");
   client.request("terminate");
   CHECK(client.event("terminated"));
   client.request("disconnect");
@@ -444,6 +492,12 @@ TEST_CASE("a wrong address is reported")
   }
   CHECK(reports == 5);
   CHECK_FALSE(jz_vm_wait_for_debugger(vm));
+  jz_vm_free(vm);
+}
+
+TEST_CASE("an address can have a host")
+{
+  jz_vm* vm = jz_vm_new();
   CHECK(jz_vm_debug(vm, "127.0.0.1:0") != 0);
   jz_vm_free(vm);
 }

@@ -1,0 +1,19 @@
+// Numbers and strings have an order
+print([3, 1, 2].sort()); // => [1,2,3]
+print(["kiwi", "fig"].sort()); // => ["fig","kiwi"]
+
+// For anything else, say what comes first
+struct Player {
+  name: string,
+  score: int,
+}
+let players = [
+  Player { name: "Ada", score: 20 },
+  Player { name: "Bob", score: 30 },
+  Player { name: "Eve", score: 20 },
+];
+let names = (sorted: [Player]) => sorted.map((player: Player) => player.name);
+
+// Ada and Eve have the same score, so they keep their order
+print(names(players.sortBy((a: Player, b: Player) => a.score > b.score)));
+// => ["Bob","Ada","Eve"]

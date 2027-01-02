@@ -1,45 +1,10 @@
+// + joins strings
 let name = "Ada";
-let hp = 70;
-
-// + joins strings. Everything else needs `toString` first
 print("Hello, " + name); // => Hello, Ada
-print("hp: " + hp.toString()); // => hp: 70
 
-// `format` is often shorter. Each {} becomes the next value
-print("{} has {} of {} hp".format(name, hp, 100));
-// => Ada has 70 of 100 hp
-print("{} is at {}".format(name, [1.5, 2.0]));
-// => Ada is at [1.5,2.0]
-
-// Double the braces that should stay
-print("{{{}}}".format(name)); // => {Ada}
-
-// Single characters. The first one has the index 0
+// An index gives you one character, and the first one is 0
 print(name[0]); // => A
 print(name[name.length() - 1]); // => a
-
-// There is no loop for strings, but one for their indexes works
-let spelled = "";
-for i in 0..name.length() {
-  spelled += name[i] + ".";
-}
-print(spelled); // => A.d.a.
-
-// Take a part, from the first index up to the second one
-print("sword.png".slice(0, 5)); // => sword
-
-// Look for a text, or split it there. [string] has a `join`
-print("sword.png".contains(".png")); // => true
-print("1,2,3".split(",")); // => ["1","2","3"]
-print("abc".split("")); // => ["a","b","c"]
-
-// Turn it into a number, or null if it isn't one
-print("12".toInt()); // => 12
-print("twelve".toInt()); // => null
-print("1.5".toFloat() ?? 0.0); // => 1.5
-
-// Compare like in a dictionary, but all big letters come first
-print("apple" < "banana"); // => true
 
 // Strings can have any character, and each counts as one
 print("né🎮".length()); // => 3
@@ -52,4 +17,7 @@ print("two\nlines");
 print("say \"hi\""); // => say "hi"
 print("C:\\games"); // => C:\games
 print("\u{1F3AE}"); // => 🎮
-// \t is a tab, and \r a carriage return
+
+// Comparing works like in a dictionary, but all big letters come first
+print("apple" < "banana"); // => true
+print("apple" < "Banana"); // => false

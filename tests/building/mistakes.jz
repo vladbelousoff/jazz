@@ -1,0 +1,23 @@
+import fs;
+import process;
+import testing;
+
+usePackages(["bad_code"]);
+
+// Every compiler says it in its own way, but all of them start with the file
+printStart(file: string) {
+  let errors = start([variable("JAZZ"), "project/import_bad_code.jz"], process.Options {}).errors;
+  print(errors.split(file)[0]);
+  print(errors.split("All of it is in ")[1].trim().replace(system(), "<system>"));
+}
+
+// test: a mistake in the code is shown
+printStart("bad_code.c");
+// => Error: Can't build the package `bad_code`: 
+// => project/packages/bad_code/build/<system>/build.log
+
+// test: a mistake in meson.build is shown
+fs.write("project/packages/bad_code/meson.build", "project(");
+printStart("meson.build:1:");
+// => Error: Can't build the package `bad_code`: 
+// => project/packages/bad_code/build/<system>/build.log
