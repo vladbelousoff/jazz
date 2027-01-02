@@ -6017,6 +6017,7 @@ jz_check_declare_builtins(jz_checker* checker, const jz_token* token)
   const jz_builtin dictionary[] = {
     {".length", 2, {{"self", dict}}, &jz_type_int},
     {".keys", 2, {{"self", dict}}, keys},
+    {".with", 2, {{"self", dict}, {"key", k}, {"value", v}}, dict},
     {".without", 2, {{"self", dict}, {"key", k}}, dict},
   };
   checker->dict_methods = jz_check_new_builtins(

@@ -130,6 +130,71 @@ print(choose(null, start).items); // => [1,9]
 print(choose(start, start).items); // => [1]
 print(start.items); // => [1]
 
+// test: an update that reads the old value leaves copies alone
+count(words: [string], counts: [string: int]) -> [[string: int]] {
+  let before = counts;
+  for word in words {
+    counts = counts.with(word, (counts[word] ?? 0) + 1);
+  }
+  return [before, counts];
+}
+print(count(["a", "b", "a"], ["b": 5])); // => [{"b":5},{"b":6,"a":2}]
+
+// test: every step of an update that reads the old value can be kept
+let items = [1];
+let steps = [items];
+for i in 0..3 {
+  items = [..items, items[items.length() - 1] * 2];
+  items = items.with(0, items[0] + 1);
+  steps = [..steps, items];
+}
+print(steps); // => [[1],[2,2],[3,2,4],[4,2,4,8]]
+
+// test: an array can be added to itself
+double(items: [string]) -> [string] {
+  items = [..items, ..items];
+  return [..items, ..items, items[0]];
+}
+print(double(["a" + "b"])); // => ["ab","ab","ab","ab","ab"]
+
+// test: a field can be added to itself in an update
+double(state: State) -> State {
+  return State { ..state, items: [..state.items, ..state.items, state.items[0]] };
+}
+let start = State { items: [1, 2] };
+print(double(start).items); // => [1,2,1,2,1]
+print(start.items); // => [1,2]
+
+// test: a closure keeps the value from before the update
+keep(items: [int]) -> [int] {
+  let get = () => items;
+  items = items.with(0, get()[0] + items[0]);
+  return [..get(), ..items];
+}
+print(keep([1, 2])); // => [1,2,2,2]
+
+// test: an argument can be made of the one before it
+both(items: [int], more: [int]) -> [[int]] { return [items, more]; }
+add(items: [int]) -> [[int]] { return both(items, [..items, 9]); }
+print(add([1])); // => [[1],[1,9]]
+
+// test: two fields can swap their values in an update
+struct Pair { a: [int], b: [int] }
+swap(pair: Pair) -> Pair {
+  return Pair { ..pair, a: [..pair.b, pair.a[0]], b: [..pair.a, pair.b[0]] };
+}
+let pair = Pair { a: [1], b: [2] };
+print(swap(swap(pair))); // => {"a":[1,2,2],"b":[2,1,1]}
+print(pair); // => {"a":[1],"b":[2]}
+
+// test: many updates that read the old value are fast
+struct Counter { counts: [int: int] = [:] }
+let counter = Counter {};
+for i in 0..200000 {
+  counter = Counter { ..counter, counts: counter.counts.with(i, (counter.counts[i - 1] ?? 0) + 1) };
+}
+print(counter.counts.length()); // => 200000
+
 // test: a value that nothing uses is released
 ["un" + "used"].length();
 ("un" + "used").length();

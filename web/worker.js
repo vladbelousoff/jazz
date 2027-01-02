@@ -1,7 +1,7 @@
 /*
  * Runs one script in the background, so that the page can stop it. The page
  * puts the engine in front of this code, and starts a new worker for each run.
- * To debug, it also sets `debugs` before that.
+ * To debug, or for a script with a window, it also sets `waits` before that.
  */
 
 const OUTPUT_LIMIT = 1 << 20; // Bytes
@@ -9,11 +9,11 @@ const UNBATCHED_WRITES = 1000;
 const BATCH_TIME = 50; // Milliseconds
 
 /*
- * A script that is debugged has to wait for the page, which needs JavaScript
+ * These scripts have to wait for the page, which needs JavaScript
  * Promise Integration. Without that, or to just run a script, the engine gets
  * functions that do nothing instead.
  */
-if (!self.debugs) {
+if (!self.waits) {
   WebAssembly.Suspending = function (fn) { return fn; };
   WebAssembly.promising = (fn) => fn;
 }
@@ -68,7 +68,18 @@ const editor = {
   },
 };
 
-const engine = createJazz({ thisProgram: "/jazz", editor });
+/* The window of web/raylib.cpp, which is a canvas on the page */
+const screen = {
+  keys: [],
+
+  async show(pixels, width, height) {
+    flush();
+    postMessage({ type: "frame", pixels, width, height }, [pixels.buffer]);
+    await new Promise(requestAnimationFrame);
+  },
+};
+
+const engine = createJazz({ thisProgram: "/jazz", editor, screen });
 engine.catch(() => {}); // Reported when a script needs it
 
 const decoders = { out: new TextDecoder(), err: new TextDecoder() };
@@ -183,6 +194,8 @@ async function run({ files, directory, args, input }) {
 onmessage = ({ data }) => {
   if (data.debug) {
     editor.receive(data.debug);
+  } else if (data.key) {
+    screen.keys.push(data.key);
   } else {
     run(data);
   }

@@ -1,0 +1,12 @@
+Without this, it prints a line to stdout for every window
+
+--- a/src/external/rlsw.h
++++ b/src/external/rlsw.h
+@@ -773,7 +773,6 @@
+ 
+ // Simple log system to avoid printf() calls if required
+ // NOTE: Avoiding those calls, also avoids const strings memory usage
+-#define RLSW_SUPPORT_LOG_INFO
+ #if defined(RLSW_SUPPORT_LOG_INFO)
+     #include <stdio.h>
+     #define SW_LOG(...) printf(__VA_ARGS__)

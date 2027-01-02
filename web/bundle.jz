@@ -44,14 +44,19 @@ filesIn(root: string, path: string) -> [string] {
   return files;
 }
 
-// A browser can't load the library of a package
-let files = [..filesIn(root, "lib"), ..filesIn(root, "examples")].filter((path: string) =>
+// A browser can't load the library of a package. But the engine has raylib, which
+// the examples in web/examples use
+let files = [
+  ..filesIn(root, "lib"),
+  ..filesIn(root, "examples"),
+  ..filesIn(root, "web/examples"),
+].filter((path: string) =>
   path != "examples/dice.jz" && !path.startsWith("examples/packages/random/"));
 
 let parts = [
   "files": files
     .map((path: string) => "<script type=\"text/plain\" data-path=\"{}\">\n{}</script>\n"
-      .format(path, readScript(root + "/" + path)))
+      .format(path.replace("web/", ""), readScript(root + "/" + path)))
     .join(""),
   "worker": readScript(root + "/web/worker.js"),
   "page": readScript(root + "/web/page.js"),

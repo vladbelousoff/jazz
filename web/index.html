@@ -158,6 +158,7 @@ section + section { border-inline-start: 1px solid var(--line); }
 #views button[aria-pressed=true] { color: var(--ink); box-shadow: inset 0 -2px var(--ink); }
 #views button:focus-visible { outline-offset: -3px; }
 #status { margin-inline-start: auto; padding-inline-start: 12px; color: var(--quiet); font-size: 13px; text-align: end; }
+#screen { flex: none; align-self: center; max-width: 100%; margin-top: 10px; }
 #output {
   flex: 1;
   margin: 0;
@@ -297,6 +298,7 @@ try {
     </div>
     <span id="status" role="status"></span>
   </div>
+  <canvas id="screen" tabindex="0" aria-label="Window of the script. It gets the arrow keys" hidden></canvas>
   <pre id="output" tabindex="0" aria-label="Output"></pre>
   <div id="debugger" role="group" aria-label="Debugger" hidden>
     <div id="steps">

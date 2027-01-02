@@ -194,6 +194,7 @@ struct jz_expr
       jz_expr* object;
       size_t field;
       bool can_take; /* An update replaces it, found by the compiler */
+      bool is_late;  /* See jz_is_read_late, found by the compiler */
     } field;
     struct
     {
@@ -243,6 +244,28 @@ jz_is_deferred_update(const jz_expr* expr)
 {
   return expr->structure.base && expr->structure.base->kind == JZ_EXPR_LOCAL
       && expr->structure.init_count <= JZ_DEFERRED_FIELDS_MAX;
+}
+
+/*
+ * The same goes for the arguments of a call, like in `a.with(0, a[1])`. Those
+ * that only read a local, or a field that an update replaces, come after the
+ * others.
+ */
+static inline bool
+jz_is_read_late(const jz_expr* expr)
+{
+  return expr->kind == JZ_EXPR_LOCAL
+      || (expr->kind == JZ_EXPR_FIELD && expr->field.is_late);
+}
+
+/* And for `[..a, a[0]]`, where the first item comes after the others */
+static inline bool
+jz_is_deferred_extension(const jz_expr* expr)
+{
+  size_t count = expr->collection.item_count;
+  return count > 1 && count <= JZ_DEFERRED_FIELDS_MAX
+      && expr->collection.items[0].spread
+      && jz_is_read_late(expr->collection.items[0].value);
 }
 
 typedef enum

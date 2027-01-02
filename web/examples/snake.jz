@@ -1,0 +1,81 @@
+// A small game, drawn with raylib. Steer with the arrow keys, and eat the
+// apples. Escape ends it
+import raylib;
+
+struct Cell { x: int, y: int }
+
+// Every round makes a new game out of the old one
+struct Game {
+  snake: [Cell] = [Cell { x: 6, y: 8 }], // The head comes first
+  direction: Cell = Cell { x: 1, y: 0 },
+  moved: Cell = Cell { x: 1, y: 0 }, // The last one that it went in
+  apple: Cell = Cell { x: 16, y: 8 },
+}
+
+columns() -> int { return 24; }
+rows() -> int { return 16; }
+
+struct Game impl {
+  // The snake can turn left and right, but not around
+  steer() -> Game {
+    let turns = [
+      Key.Left: Cell { x: -1, y: 0 },
+      Key.Right: Cell { x: 1, y: 0 },
+      Key.Up: Cell { x: 0, y: -1 },
+      Key.Down: Cell { x: 0, y: 1 },
+    ];
+    for key, turn in turns {
+      if raylib.isKeyPressed(key) && (turn.x == 0) != (self.moved.x == 0) {
+        return Game { ..self, direction: turn };
+      }
+    }
+    return self;
+  }
+
+  // Behind the last column comes the first one
+  move() -> Game {
+    let moved = self.direction;
+    let head = Cell {
+      x: (self.snake[0].x + moved.x + columns()) % columns(),
+      y: (self.snake[0].y + moved.y + rows()) % rows(),
+    };
+    if self.snake.contains(head) {
+      return Game {};
+    }
+    if head == self.apple {
+      let x = raylib.getRandomValue(0, columns() - 1);
+      let y = raylib.getRandomValue(0, rows() - 1);
+      return Game { ..self, moved, snake: [head, ..self.snake], apple: Cell { x, y } };
+    }
+    let rest = self.snake.slice(0, self.snake.length() - 1);
+    return Game { ..self, moved, snake: [head, ..rest] };
+  }
+
+  draw() {
+    raylib.beginDrawing();
+    raylib.clearBackground(Color { r: 24, g: 26, b: 32 });
+    raylib.drawCircle(self.apple.x * 20 + 10, self.apple.y * 20 + 10, 8.0,
+      Color { r: 230, g: 80, b: 70 });
+    for cell in self.snake {
+      raylib.drawRectangle(cell.x * 20 + 1, cell.y * 20 + 1, 18, 18,
+        Color { r: 110, g: 200, b: 120 });
+    }
+    raylib.drawText("{}".format(self.snake.length() - 1), 10, 8, 20,
+      Color { r: 220, g: 220, b: 225 });
+    raylib.endDrawing();
+  }
+}
+
+raylib.initWindow(columns() * 20, rows() * 20, "Snake");
+let game = Game {};
+let time = 0.0;
+while !raylib.windowShouldClose() {
+  game = game.steer();
+  time += raylib.getFrameTime();
+  if time > 0.12 {
+    game = game.move();
+    time = 0.0;
+  }
+  game.draw();
+}
+raylib.closeWindow();

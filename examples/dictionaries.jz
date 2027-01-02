@@ -18,6 +18,9 @@ for name, score in scores {
 // => Bob has 20
 // => Eve has 15
 
+// To change one key, `with` is shorter. It adds the key if it's missing
+print(scores.with("Bob", 21)); // => {"Ada":11,"Bob":21,"Eve":15}
+
 print(scores.length()); // => 3
 print(scores.keys()); // => ["Ada","Bob","Eve"]
 print(scores.without("Bob")); // => {"Ada":11,"Eve":15}
@@ -25,6 +28,6 @@ print(scores.without("Bob")); // => {"Ada":11,"Eve":15}
 // An empty one is [:]. Keys can be int, bool, string or an enum
 let squares: [int: int] = [:];
 for n in 1..4 {
-  squares = [..squares, n: n * n];
+  squares = squares.with(n, n * n);
 }
 print(squares); // => {"1":1,"2":4,"3":9}

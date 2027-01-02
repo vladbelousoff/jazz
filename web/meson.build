@@ -1,7 +1,9 @@
 # The playground, a single page that has everything it needs inside. The engine
 # is the same program as on the command line, and gets its files from the page
-engine = executable('jazz', jazz_sources, 'host.c',
-  dependencies: [jazz_dep, yyjson_dep],
+add_languages('cpp', native: false)
+raylib_dep = subproject('raylib').get_variable('raylib_dep')
+engine = executable('jazz', jazz_sources, 'host.c', 'raylib.cpp',
+  dependencies: [jazz_dep, yyjson_dep, raylib_dep],
   link_args: [
     '-sJSPI', # Lets a script stand still, see worker.js
     '-sMODULARIZE',

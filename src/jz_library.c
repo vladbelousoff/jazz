@@ -485,6 +485,18 @@ jz_library_with(jz_script* script,
 {
   (void)arg_count;
   (void)user;
+  if (args[0].tag == JZ_TAG_DICT) {
+    *result = jz_library_take(&args[0]);
+    jz_value key = jz_library_take(&args[1]);
+    jz_value value = jz_library_take(&args[2]);
+    if (!jz_dict_set(result, key, value)) {
+      jz_value_clear(&key);
+      jz_value_clear(&value);
+      return false;
+    }
+    return true;
+  }
+
   size_t count = jz_value_array(args[0])->count;
   int32_t index = args[1].i32;
   if (index < 0 || (size_t)index >= count) {

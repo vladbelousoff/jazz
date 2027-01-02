@@ -14,10 +14,9 @@ const GROUPS = [
   ["Using the library", [
     "output", "input", "arguments", "json", "files", "directories", "math", "parsing",
   ]],
-  ["Talking to C and C++", ["externals"]],
-  ["Games", ["battle", "adventure", "save_game"]],
-  ["Algorithms", ["life", "mandelbrot", "queens", "maze", "routes"]],
-  ["Tools", ["words", "undo", "calculator", "robot"]],
+  ["Talking to C and C++", ["externals", "snake"]],
+  ["Algorithms", ["life", "mandelbrot", "queens"]],
+  ["Tools", ["words", "undo"]],
 ];
 
 const STARTER = `import json;
@@ -419,7 +418,7 @@ const engineUrl = (...start) => URL.createObjectURL(new Blob(
   [...start, $("engine").textContent, "\n", $("worker").textContent],
   { type: "text/javascript" }));
 const runUrl = engineUrl();
-const debugUrl = engineUrl("self.debugs = true;\n");
+const waitingUrl = engineUrl("self.waits = true;\n"); // See worker.js
 
 let spare = new Worker(runUrl); // Already loads the engine for the next run
 let running = null;
@@ -431,6 +430,7 @@ function setStatus(text) {
 function clear() {
   stop();
   output.replaceChildren();
+  $("screen").hidden = true;
   setStatus("");
 }
 
@@ -481,6 +481,40 @@ function linkErrors() {
   paintLines();
 }
 
+/* A window of raylib. It gets the keys right away, so that a game can start */
+function showWindow({ pixels, width, height }) {
+  const screen = $("screen");
+  if (screen.hidden) {
+    Object.assign(screen, { width, height, hidden: false });
+    screen.focus();
+  }
+  screen.getContext("2d").putImageData(
+    new ImageData(new Uint8ClampedArray(pixels.buffer), width, height), 0, 0);
+}
+
+const WINDOW_KEYS = { // With the numbers that raylib has for them
+  Space: 32, Escape: 256, Enter: 257,
+  ArrowRight: 262, ArrowLeft: 263, ArrowDown: 264, ArrowUp: 265,
+};
+
+function sendKey(event, sign) {
+  const key = WINDOW_KEYS[event.code];
+  if (key && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    if (!event.repeat) {
+      running?.postMessage({ key: key * sign });
+    }
+  }
+}
+
+$("screen").onkeydown = (event) => sendKey(event, 1);
+$("screen").onkeyup = (event) => sendKey(event, -1);
+$("screen").onblur = () => {
+  for (const key of Object.values(WINDOW_KEYS)) {
+    running?.postMessage({ key: -key });
+  }
+};
+
 function formatTime(time) {
   return time < 1000 ? `${Math.max(1, Math.round(time))} ms` : `${(time / 1000).toFixed(1)} s`;
 }
@@ -500,6 +534,12 @@ function finish({ ok, time }) {
 
 function run(view = "run", debugs = false) {
   clear();
+  const waits = debugs || (view === "run" && /^import raylib;/m.test(textOf(current)));
+  if (waits && !("Suspending" in WebAssembly)) {
+    setStatus("This browser can't pause scripts yet. A current Chrome or Edge can");
+    return;
+  }
+
   marked.clear();
   paintLines();
   for (const button of $("views").children) {
@@ -514,9 +554,9 @@ function run(view = "run", debugs = false) {
     files[placeOf(path)] = text;
   }
 
-  const worker = debugs ? new Worker(debugUrl) : spare;
+  const worker = waits ? new Worker(waitingUrl) : spare;
   running = worker;
-  if (!debugs) {
+  if (!waits) {
     spare = new Worker(runUrl);
   }
   worker.onmessage = ({ data }) => {
@@ -528,6 +568,8 @@ function run(view = "run", debugs = false) {
     } else if (data.type === "limit") {
       stop();
       setStatus("Stopped, because it printed too much");
+    } else if (data.type === "frame") {
+      showWindow(data);
     } else if (data.type === "debug") {
       receive(session, data.message);
     } else {
@@ -545,7 +587,7 @@ function run(view = "run", debugs = false) {
     files,
     directory: DIRECTORY,
     args: [...options, current, ...args],
-    input: $("input").value,
+    input: $("input").hidden ? "" : $("input").value, // raylib looks for keys in it
   });
   $("run").textContent = "Stop";
   setStatus("Running");
@@ -573,13 +615,7 @@ let session = null;
 let values = {}; // What was shown at the last stop, to mark what changed
 const expanded = new Set(); // Paths of variables
 
-function debug() {
-  if (!("Suspending" in WebAssembly)) {
-    setStatus("This browser can't pause scripts yet. A current Chrome or Edge can");
-    return;
-  }
-  run("run", true);
-}
+const debug = () => run("run", true);
 
 function startSession(worker) {
   const mine = { worker, main: shown, sequence: 0, answers: new Map(), stop: 0 };

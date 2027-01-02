@@ -1,7 +1,7 @@
 # Learning Jazz
 
 **Each example covers one topic**, and takes a minute or two. If you're new, go through them in order.
-The **last three groups are whole programs** that put it all together.
+The **last two groups are whole programs** that put it all together.
 
 The best place for that is the **[playground](https://vladbelousoff.github.io/jazz/)**, where you can
 change and run them.
@@ -57,21 +57,14 @@ change and run them.
 | **Talking to C and C++** | |
 | [externals.jz](externals.jz) | Functions and types that come from your program |
 | [dice.jz](dice.jz) | A package with a library, in [packages/random](packages/random). Not in the playground |
-| **Games** | |
-| [battle.jz](battle.jz) | Ada against a dragon, with a bit of everything |
-| [adventure.jz](adventure.jz) | A text adventure that reads your commands |
-| [save_game.jz](save_game.jz) | Saving as JSON, and loading what an older version has saved |
+| [snake.jz](../web/examples/snake.jz) | A small game, drawn with [raylib](https://www.raylib.com). Only in the playground |
 | **Algorithms** | |
 | [life.jz](life.jz) | Conway's Game of Life |
 | [mandelbrot.jz](mandelbrot.jz) | A fractal made of characters |
 | [queens.jz](queens.jz) | Eight queens on a chess board, with a search that goes back |
-| [maze.jz](maze.jz) | The shortest way through a maze |
-| [routes.jz](routes.jz) | The shortest route between cities, with a generic heap |
 | **Tools** | |
 | [words.jz](words.jz) | Counting words, and a chart |
 | [undo.jz](undo.jz) | A text editor with undo and redo |
-| [calculator.jz](calculator.jz) | Formulas that Jazz reads and the script calculates |
-| [robot.jz](robot.jz) | A tiny language with its own parser, which draws pictures |
 
 ## Imports and packages
 

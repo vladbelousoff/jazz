@@ -1,0 +1,6 @@
+{
+  "name": "raylib",
+  "version": "1.0.0",
+  "files": ["raylib.jz"],
+  "description": "Windows, drawing and keys, only in the playground"
+}

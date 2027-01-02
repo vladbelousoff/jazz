@@ -1,0 +1,36 @@
+// A small part of https://www.raylib.com. Everything `external` is in
+// web/raylib.cpp
+export struct Color {
+  r: int, // From 0 to 255, like the others
+  g: int,
+  b: int,
+  a: int = 255,
+}
+
+export enum Key { Left, Right, Up, Down, Space, Enter }
+
+export external initWindow(width: int, height: int, title: string);
+export external closeWindow();
+
+// Also true after the Escape key
+export external windowShouldClose() -> bool;
+
+// Everything is drawn between these two. The second one waits for the next frame
+export external beginDrawing();
+export external endDrawing();
+
+export external clearBackground(color: Color);
+export external drawRectangle(x: int, y: int, width: int, height: int, color: Color);
+export external drawCircle(x: int, y: int, radius: float, color: Color);
+export external drawText(text: string, x: int, y: int, size: int, color: Color);
+
+// The seconds since the last frame
+export external getFrameTime() -> float;
+
+export external isKeyDown(key: Key) -> bool;
+
+// Only true in the first frame
+export external isKeyPressed(key: Key) -> bool;
+
+// Both `min` and `max` can come up
+export external getRandomValue(min: int, max: int) -> int;

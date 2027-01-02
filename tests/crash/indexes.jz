@@ -57,3 +57,17 @@ pick(items: [Vec2], index: int, by: float) -> Vec2 {
 print(pick([Vec2 { x: 1.0, y: 0.0 }], 0, 1.0)); // => {"x":3.0,"y":2.0}
 [Vec2 { x: 1.0, y: 1.0 }].map((item: Vec2) => pick([item, item], 2, 1.0));
 // called from line 58 in `<main>`
+
+// test: an argument can fail before the array is read
+change(items: [string]) -> [string] {
+  return items.with(0, items[5] + "x"); // runtime error in `change`: The index 5 is out of range, the array has 1 item
+}
+change(["a" + "b"]);
+// called from line 65 in `<main>`
+
+// test: an item can fail before the array is read
+extend(items: [string]) -> [string] {
+  return [..items, "a" + "b", items[5]]; // runtime error in `extend`: The index 5 is out of range, the array has 1 item
+}
+extend(["a" + "b"]);
+// called from line 72 in `<main>`

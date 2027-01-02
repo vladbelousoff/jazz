@@ -175,7 +175,8 @@ and objects, and [what to ship](docs/embedding.md#imports) with your program.
 ## The playground
 
 The [playground](https://vladbelousoff.github.io/jazz/) is Jazz compiled to WebAssembly. Your
-scripts never leave the browser. Click a line number and then "Debug" to
+scripts never leave the browser. It also has a bit of [raylib](https://www.raylib.com), for games like
+[snake.jz](web/examples/snake.jz). Click a line number and then "Debug" to
 [stop there](docs/debugging.md#in-the-playground). To build it, install
 [Emscripten](https://emscripten.org/docs/getting_started/downloads.html). You also need a normal `jazz`
 in `build`, because a [Jazz script](web/bundle.jz) puts the page together:

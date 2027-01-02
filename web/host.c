@@ -100,7 +100,8 @@ jazz_register_host(jz_vm* vm)
 {
   static size_t width = offsetof(host_texture, width);
   static size_t height = offsetof(host_texture, height);
-  return jz_vm_register(vm, "playSound", "(string)", host_play_sound, NULL,
+  return jazz_register_raylib(vm)
+      && jz_vm_register(vm, "playSound", "(string)", host_play_sound, NULL,
                         NULL)
       && jz_vm_register(vm, "loadTexture", "(string) -> Texture",
                         host_load_texture, NULL, NULL)

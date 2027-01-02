@@ -101,6 +101,10 @@ let find = [1].find;
 [1: 2].reverse();
 // error 8: [int: int] has no method `reverse`
 
+// test: `with` keeps the types of the dictionary
+["a": 1].with("b", "two");
+// error 20: The argument `value` must be int, not string
+
 // test: a generic value has no methods without a trait
 size<T>(value: T) -> int { return value.length(); }
 // error 41: T has no method `length`, it needs a trait like in `<T: Trait>`

@@ -3,6 +3,9 @@ import testing;
 // test: `--check` needs no functions of a program
 jazz(["--check", "scripts/crash.jz"]); // =>
 
+// test: the game of the playground has no mistakes
+jazz(["--check", variable("JAZZ_SOURCE") + "/web/examples/snake.jz"]); // =>
+
 // test: without `--check`, the functions of a program have to exist
 jazz(["scripts/crash.jz"]);
 // => Error at 3:10: The host has no function `explode`

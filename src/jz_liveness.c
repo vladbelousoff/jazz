@@ -313,6 +313,29 @@ jz_live_field(jz_liveness* liveness, jz_expr* expr)
   jz_live_use(liveness, object);
 }
 
+/* Has to come before the first visit of what is evaluated with the field */
+static void
+jz_live_find_late(const jz_liveness* liveness, jz_expr* expr)
+{
+  if (expr->kind != JZ_EXPR_FIELD) {
+    return;
+  }
+
+  const jz_expr* object = expr->field.object;
+  expr->field.is_late = false;
+  const jz_live_update* update =
+    object->kind == JZ_EXPR_LOCAL ? liveness->update : NULL;
+  for (; update; update = update->parent) {
+    const jz_expr* target = update->expr;
+    for (size_t i = 0; i < target->structure.init_count; ++i) {
+      const jz_field_init* init = &target->structure.inits[i];
+      expr->field.is_late |=
+        target->structure.base->variable == object->variable
+        && init->path_length == 1 && init->path[0] == expr->field.field;
+    }
+  }
+}
+
 static void
 jz_live_struct(jz_liveness* liveness, jz_expr* expr)
 {
@@ -384,16 +407,14 @@ jz_live_match(jz_liveness* liveness,
 }
 
 static void
-jz_live_call(jz_liveness* liveness, jz_expr* expr)
+jz_live_args(jz_liveness* liveness, const jz_expr* expr, bool late)
 {
-  if (jz_is_array_length(expr)) {
-    jz_live_items(liveness, expr->call.args[0].value);
-    return;
-  }
-
   bool is_direct = jz_is_direct_call(expr);
   for (size_t i = expr->call.arg_count; i > 0; --i) {
     const jz_call_arg* arg = &expr->call.args[i - 1];
+    if (jz_is_read_late(arg->value) != late) {
+      continue;
+    }
     if (is_direct) {
       const jz_type* function = expr->call.function->type;
       jz_live_as(liveness, arg->value,
@@ -402,9 +423,46 @@ jz_live_call(jz_liveness* liveness, jz_expr* expr)
       jz_live_boxed(liveness, arg->value);
     }
   }
+}
+
+static void
+jz_live_call(jz_liveness* liveness, jz_expr* expr)
+{
+  if (jz_is_array_length(expr)) {
+    jz_live_items(liveness, expr->call.args[0].value);
+    return;
+  }
+
+  for (size_t i = 0; i < expr->call.arg_count; ++i) {
+    jz_live_find_late(liveness, expr->call.args[i].value);
+  }
+  jz_live_args(liveness, expr, true);
+  jz_live_args(liveness, expr, false);
 
   if (!expr->call.function) {
     jz_live_expr(liveness, expr->call.callee);
+  }
+}
+
+static void
+jz_live_collection(jz_liveness* liveness, jz_expr* expr)
+{
+  const jz_collection_item* items = expr->collection.items;
+  size_t first = 0;
+  if (expr->collection.item_count > 0) {
+    jz_live_find_late(liveness, items[0].value);
+  }
+  if (jz_is_deferred_extension(expr)) {
+    jz_live_boxed(liveness, items[0].value);
+    first = 1;
+  }
+
+  for (size_t i = expr->collection.item_count; i > first; --i) {
+    const jz_collection_item* item = &items[i - 1];
+    jz_live_boxed(liveness, item->value);
+    if (item->key) {
+      jz_live_expr(liveness, item->key);
+    }
   }
 }
 
@@ -483,13 +541,7 @@ jz_live_expr(jz_liveness* liveness, jz_expr* expr)
       break;
     case JZ_EXPR_ARRAY:
     case JZ_EXPR_DICT:
-      for (size_t i = expr->collection.item_count; i > 0; --i) {
-        const jz_collection_item* item = &expr->collection.items[i - 1];
-        jz_live_boxed(liveness, item->value);
-        if (item->key) {
-          jz_live_expr(liveness, item->key);
-        }
-      }
+      jz_live_collection(liveness, expr);
       break;
     default:
       break;

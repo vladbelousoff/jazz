@@ -1,4 +1,4 @@
-// The `syntax` package reads Jazz code. calculator.jz makes something of it
+// The `syntax` package reads Jazz code
 import syntax;
 
 // Tokens are the words of the code

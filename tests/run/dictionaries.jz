@@ -68,6 +68,32 @@ print(empty.without("a")); // => {}
 print(["b": 2, "a": 1].keys()); // => ["b","a"]
 print([true: 1].keys()); // => [true]
 
+// test: `with` replaces a value and leaves the original and the order alone
+let scores = ["b": 2, "a": 1, "c": 3];
+print(scores.with("a", 9)); // => {"b":2,"a":9,"c":3}
+print(scores); // => {"b":2,"a":1,"c":3}
+
+// test: `with` adds a missing key at the end
+print(["b": 2].with("a", 1)); // => {"b":2,"a":1}
+
+// test: `with` can store null
+let maybe: [string: ?int] = ["a": 1];
+print(maybe.with("a", null)); // => {"a":null}
+
+// test: `with` can change a dictionary in a loop
+let items: [string: [string]] = [:];
+for i in 0..100 {
+  let key = "key" + (i % 3).toString();
+  items = items.with(key, [..items[key] ?? [], i.toString()]);
+}
+print(items.keys()); // => ["key0","key1","key2"]
+print((items["key1"] ?? []).length()); // => 33
+
+// test: `with` can store a small struct
+struct Point { x: int, y: int }
+let points = [1: Point { x: 1, y: 2 }].with(2, Point { x: 3, y: 4 });
+print(points); // => {"1":{"x":1,"y":2},"2":{"x":3,"y":4}}
+
 // test: `without` leaves the original and the order alone
 let scores = ["b": 2, "a": 1, "c": 3];
 let fewer = scores.without("a").without("missing");

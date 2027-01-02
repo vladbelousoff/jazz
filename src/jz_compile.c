@@ -1254,9 +1254,11 @@ jz_args_width(const jz_expr* expr, size_t count)
   return (int)width;
 }
 
-/* The arguments go into consecutive registers, which start at the top */
 static void
-jz_compile_args_at(jz_compiler* compiler, const jz_expr* expr, int first)
+jz_compile_some_args(jz_compiler* compiler,
+                     const jz_expr* expr,
+                     int first,
+                     bool late)
 {
   size_t count = expr->call.arg_count;
   bool is_direct = jz_is_direct_call(expr);
@@ -1267,6 +1269,9 @@ jz_compile_args_at(jz_compiler* compiler, const jz_expr* expr, int first)
 
   for (size_t i = 0; i < count; ++i) {
     const jz_call_arg* arg = &expr->call.args[i];
+    if (jz_is_read_late(arg->value) != late) {
+      continue;
+    }
     int reg = first + jz_args_width(expr, arg->slot);
     size_t end = in_order ? i + 1 : count;
     jz_alloc_until(compiler, first + jz_args_width(expr, end));
@@ -1278,6 +1283,14 @@ jz_compile_args_at(jz_compiler* compiler, const jz_expr* expr, int first)
       jz_compile_boxed(compiler, arg->value, reg);
     }
   }
+}
+
+/* The arguments go into consecutive registers, which start at the top */
+static void
+jz_compile_args_at(jz_compiler* compiler, const jz_expr* expr, int first)
+{
+  jz_compile_some_args(compiler, expr, first, false);
+  jz_compile_some_args(compiler, expr, first, true);
 }
 
 /*
@@ -1607,6 +1620,53 @@ jz_fill_constant(jz_compiler* compiler, const jz_expr* expr, jz_value* out)
   }
 }
 
+/* An item that is evaluated, but not in the array or dictionary yet */
+typedef struct
+{
+  jz_operand other; /* Only for a spread */
+  int key;          /* Only for a dictionary */
+  int value;
+} jz_ready_item;
+
+static jz_ready_item
+jz_compile_item(jz_compiler* compiler, const jz_collection_item* item)
+{
+  jz_ready_item ready = {0};
+  if (item->spread) {
+    ready.other = jz_compile_borrowed(compiler, item->value);
+    return ready;
+  }
+
+  if (item->key) {
+    ready.key = jz_alloc_register(compiler);
+    jz_compile_expr(compiler, item->key, ready.key);
+  }
+  ready.value = jz_alloc_register(compiler);
+  jz_compile_boxed(compiler, item->value, ready.value);
+  return ready;
+}
+
+static void
+jz_emit_item(jz_compiler* compiler,
+             const jz_collection_item* item,
+             jz_ready_item ready,
+             bool is_dict,
+             int dest)
+{
+  if (item->spread) {
+    jz_emit_abc(compiler, item->value->line,
+                is_dict ? JZ_OP_EXTEND_DICT : JZ_OP_EXTEND,
+                dest, ready.other.reg, 0);
+    jz_finish_operand(compiler, item->value->line, ready.other);
+  } else if (is_dict) {
+    jz_emit_abc(compiler, item->key->line, JZ_OP_SET_KEY,
+                dest, ready.key, ready.value);
+  } else {
+    jz_emit_abc(compiler, item->value->line, JZ_OP_APPEND,
+                dest, ready.value, 0);
+  }
+}
+
 static void
 jz_compile_collection(jz_compiler* compiler, const jz_expr* expr, int dest)
 {
@@ -1623,6 +1683,20 @@ jz_compile_collection(jz_compiler* compiler, const jz_expr* expr, int dest)
     return;
   }
 
+  int top = compiler->top;
+  if (jz_is_deferred_extension(expr)) {
+    jz_ready_item ready[JZ_DEFERRED_FIELDS_MAX];
+    for (i = 1; i < count; ++i) {
+      ready[i] = jz_compile_item(compiler, &items[i]);
+    }
+    jz_compile_expr(compiler, items[0].value, dest);
+    for (i = 1; i < count; ++i) {
+      jz_emit_item(compiler, &items[i], ready[i], is_dict, dest);
+    }
+    compiler->top = top;
+    return;
+  }
+
   if (count > 0 && items[0].spread) {
     jz_compile_expr(compiler, items[0].value, dest);
     i = 1;
@@ -1632,27 +1706,9 @@ jz_compile_collection(jz_compiler* compiler, const jz_expr* expr, int dest)
     jz_emit_abx(compiler, expr->line, JZ_OP_NEW_ARRAY, dest, count);
   }
 
-  int top = compiler->top;
   for (; i < count; ++i) {
-    if (items[i].spread) {
-      jz_operand other = jz_compile_borrowed(compiler, items[i].value);
-      jz_emit_abc(compiler, items[i].value->line,
-                  is_dict ? JZ_OP_EXTEND_DICT : JZ_OP_EXTEND,
-                  dest, other.reg, 0);
-      jz_finish_operand(compiler, items[i].value->line, other);
-    } else if (is_dict) {
-      int key = jz_alloc_register(compiler);
-      jz_compile_expr(compiler, items[i].key, key);
-      int value = jz_alloc_register(compiler);
-      jz_compile_boxed(compiler, items[i].value, value);
-      jz_emit_abc(compiler, items[i].key->line, JZ_OP_SET_KEY,
-                  dest, key, value);
-    } else {
-      int value = jz_alloc_register(compiler);
-      jz_compile_boxed(compiler, items[i].value, value);
-      jz_emit_abc(compiler, items[i].value->line, JZ_OP_APPEND,
-                  dest, value, 0);
-    }
+    jz_ready_item ready = jz_compile_item(compiler, &items[i]);
+    jz_emit_item(compiler, &items[i], ready, is_dict, dest);
     compiler->top = top;
   }
 }
@@ -2700,8 +2756,12 @@ jz_compile_inline_call(jz_compiler* compiler, const jz_expr* expr, int dest)
   bool is_flat = kind == JZ_INLINE_REDUCE && jz_type_is_flat(expr->type);
   int total = is_flat ? jz_alloc_registers(compiler, expr->type) : dest;
   int loop = jz_alloc_width(compiler, 3); /* See JZ_OP_NEXT */
-  for (size_t i = 0; i < expr->call.arg_count; ++i) {
-    const jz_expr* value = expr->call.args[i].value;
+  size_t arg_count = expr->call.arg_count;
+  for (size_t i = 0; i < 2 * arg_count; ++i) {
+    const jz_expr* value = expr->call.args[i % arg_count].value;
+    if (jz_is_read_late(value) != (i >= arg_count)) {
+      continue;
+    }
     if (value == callback) {
       jz_compile_inline_captures(compiler, callback);
     } else if (value != items) {

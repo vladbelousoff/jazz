@@ -16,7 +16,7 @@ wordsOf(text: string) -> [string] {
 count(words: [string]) -> [Entry] {
   let counts: [string: int] = [:];
   for word in words {
-    counts = [..counts, word: (counts[word] ?? 0) + 1];
+    counts = counts.with(word, (counts[word] ?? 0) + 1);
   }
   return counts.keys().map((word: string) => Entry { word, count: counts[word] ?? 0 });
 }
